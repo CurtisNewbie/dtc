@@ -16,13 +16,6 @@ import (
 
 const TableTicket = "ticket"
 
-// Trace_id and created_by ride the create hook; updated_by and trace_id ride the update hook.
-func init() {
-	onlyTicket := func(table string) bool { return table == TableTicket }
-	dbquery.PrepareCreateModelHook(onlyTicket)
-	dbquery.PrepareUpdateModelHook(onlyTicket)
-}
-
 const (
 	StatusDraft  = "draft"
 	StatusReady  = "ready"

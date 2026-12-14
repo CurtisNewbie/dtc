@@ -21,9 +21,8 @@ main.go                 // miso.BootstrapServer, nothing else
 conf.yml                // miso config
 internal/server/        // bootstrap wiring, callbacks, version
 internal/config/        // props and defaults; sqlite path
-internal/web/           // route registration (misoapi generated body)
-internal/domain/        // domain logic
-internal/repo/          // data access
+internal/ticket/        // ticket model, queries, transitions
+internal/web/           // handlers and misoapi-generated registration
 internal/static/        // embedded frontend, served at /static
 doc/agents/             // workflow docs
 ```

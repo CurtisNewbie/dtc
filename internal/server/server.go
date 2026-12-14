@@ -9,6 +9,7 @@ import (
 	"github.com/CurtisNewbie/dtc/internal/static"
 	"github.com/CurtisNewbie/dtc/internal/ticket"
 	"github.com/CurtisNewbie/dtc/internal/web"
+	"github.com/curtisnewbie/miso/middleware/dbquery"
 	"github.com/curtisnewbie/miso/middleware/sqlite"
 	"github.com/curtisnewbie/miso/miso"
 	"github.com/curtisnewbie/miso/util/cli"
@@ -18,6 +19,12 @@ func init() {
 
 	// default name of the app
 	miso.SetDefProp(miso.PropAppName, "dtc")
+
+	// ticket is the only table with the audit columns; the hooks write created_by/updated_by and
+	// trace_id, and must be registered before miso bootstraps
+	onlyTicket := func(table string) bool { return table == ticket.TableTicket }
+	dbquery.PrepareCreateModelHook(onlyTicket)
+	dbquery.PrepareUpdateModelHook(onlyTicket)
 
 	// apply the ticket table schema once the sqlite component is connected
 	miso.RegisterBootstrapCallback(miso.ComponentBootstrap{
