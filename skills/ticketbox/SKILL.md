@@ -1,0 +1,135 @@
+---
+name: ticketbox
+description: Read and move tickets in the local dtc ticketbox over HTTP — list the ready ones, take one into followed, finish it into done, or hand a bad one back to ready. Use this whenever the user mentions the ticketbox, the ticket box or dtc, talks about ready/draft/followed/done tickets, asks what is ready to pick up, asks you to start, take, follow or finish a ticket, or gives a ticket record id, even when they never name the API. Not for remote trackers such as Jira or GitHub issues.
+---
+
+# Ticket box
+
+dtc is a local ticket box. One ticket records an idea together with the approach already decided for
+working on it: `title`, `home` (the repo it belongs to), `description` (the approach) and `status`.
+Agents read tickets here and move them along; the user creates them.
+
+Base URL is `http://127.0.0.1:7788` unless `conf.yml` sets another port. There is no auth. Every
+response is `{errorCode, msg, error, data}`, and `error: true` means the call failed. A refused
+connection means the box is not running — ask the user to start it (`go run .` in the dtc repo)
+instead of starting a server yourself.
+
+Lifecycle:
+
+- `draft → ready → followed → done` is the forward path. Work passes through `followed`: a move
+  straight from `ready` to `done` is refused.
+- from `followed` a ticket may also go back to `ready`.
+- `closed` can be entered from draft, ready or followed, and only reopens to `draft`.
+- `done` is terminal and read-only.
+
+## 1. See what is ready
+
+```sh
+curl -s 'http://127.0.0.1:7788/ticket/list?status=ready&page=1&size=50' \
+  | jq '.data.tickets[] | {id, home, title}'
+```
+
+`size` defaults to 20; a request above 200 is rejected rather than trimmed, so 200 is the ceiling.
+`page` starts at 1 and `page=0` means the first page. `status` is optional — leave it out and you get
+every status, drafts included — so always pass `status=ready` for this queue.
+
+## 2. Narrow to one repo
+
+`home` is a case-insensitive substring filter over the home column only, so it also finds a home
+stored as `curtisnewbie/miso`:
+
+```sh
+curl -s 'http://127.0.0.1:7788/ticket/list?status=ready&home=miso&page=1&size=50' \
+  | jq '.data.tickets[] | {id, title, description}'
+```
+
+`q` is the other filter. On its own it searches title, home and description together; next to a
+`home` filter it searches title and description only, because the repo is already fixed and a home
+match would just re-match whatever the filter caught. Use `home` when the user names a repo, `q`
+when they name a word.
+
+## 3. Take a ticket into followed
+
+The `id` in the response is the record id. There is no get-by-id call, so when the user hands you an
+id, find it through `/ticket/list`: fetch without `status` and page until the entry with that id
+shows up. Before you write code, read the ticket's `description` — it holds the approach already
+chosen — and move the ticket to `followed` with one sentence saying what you are going to do:
+
+```sh
+curl -s -X POST 'http://127.0.0.1:7788/ticket/status' \
+  -H 'Content-Type: application/json' \
+  -d '{"id":"201M9SR9ZX1ACCWSRVHM6RW6PY0","status":"followed","remark":"Add an exact home filter to /ticket/list"}'
+```
+
+The remark is required by this workflow even though the API accepts it empty: it is how the user sees
+which ticket you took and why. Keep it to one line; the ticket description is where the plan belongs.
+
+While a ticket is `followed`, its title, home and description are frozen — `/ticket/update` answers
+`TICKET_READ_ONLY`. The text is the user's, so do not rewrite it even where it is editable: say what
+needs correcting and hand the ticket back to ready (step 5).
+
+Every entry also carries `status`, `nextStatuses` and `editable`. Read them instead of guessing which
+move is legal.
+
+## 4. Finish it into done
+
+```sh
+curl -s -X POST 'http://127.0.0.1:7788/ticket/status' \
+  -H 'Content-Type: application/json' \
+  -d '{"id":"201M9SR9ZX1ACCWSRVHM6RW6PY0","status":"done","remark":"Implemented in a1b2c3d; tests green"}'
+```
+
+The remark is required here too, and it is the durable record of the work: name the commit, the
+files, or the verification that proves it landed. A remark is written only by the move that enters
+followed or done, and there is no way to edit it afterwards — `done` is terminal — so say the true
+thing the first time.
+
+## 5. Hand it back to ready
+
+A ticket that is wrong, unclear, already solved, not worth doing, or blocked does not belong in
+followed. Confirm with the user first — one sentence on why, since they wrote the ticket — and only
+then move it back:
+
+```sh
+curl -s -X POST 'http://127.0.0.1:7788/ticket/status' \
+  -H 'Content-Type: application/json' \
+  -d '{"id":"201M9SR9ZX1ACCWSRVHM6RW6PY0","status":"ready","remark":""}'
+```
+
+The remark must be empty for any target other than followed or done, or the call fails with
+`VALIDATION_FAILED`. The followed remark is kept as history and is replaced if the ticket is taken
+again.
+
+## Core endpoints
+
+| Call | Purpose |
+|---|---|
+| `GET /ticket/list?status=ready&home=<repo>&q=<word>&page=1&size=50` | list tickets, filtered and paged |
+| `POST /ticket/status` `{id, status, remark}` | move one ticket along |
+
+`/ticket/create`, `/ticket/update`, `/ticket/delete` and `/ticket/restore` exist but belong to the
+user's side of the box; reach for them only when the user asks for that specific change.
+`doc/api.md` in the dtc repo documents them.
+
+## Failures
+
+Print `errorCode` and `msg` as they come back rather than guessing at a cause.
+
+- `VALIDATION_FAILED` — `/ticket/list`: negative `page` or `size`, `size` above 200, a `status` that is
+  not one of the five. `/ticket/status`: an unknown target status, or a remark on a move that takes
+  none.
+- `INVALID_TRANSITION` — the target is not in the ticket's `nextStatuses`, most often `ready → done`.
+- `TICKET_READ_ONLY` — `/ticket/update` on a followed, done, closed or deleted ticket; any status move
+  on a `done` or deleted ticket; on a `closed` ticket anything but reopening to draft.
+- `TICKET_NOT_FOUND` — the record id is wrong; list again rather than retrying.
+
+## Rules
+
+- Take one ticket per request. If the user wants several, ask which one to start with.
+- Never rewrite a ticket's own text. It is the user's statement of the idea; correcting it is their
+  call, not yours.
+- Do not touch drafts: a draft is not ready for work, even when its title matches. Close the loop
+  with the user if a draft looks like the thing they meant.
+- Do not move a ticket to `closed`; that is the user's judgement.
+- Do not mark a ticket `done` before the work is verified. A false `done` is unrecoverable, because
+  `done` is terminal.

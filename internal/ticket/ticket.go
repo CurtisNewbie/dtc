@@ -339,6 +339,7 @@ type ListParam struct {
 	Page     int
 	Size     int
 	Keyword  string
+	Home     string
 	Statuses []string
 }
 
@@ -384,7 +385,17 @@ func list(rail miso.Rail, db *gorm.DB, p ListParam, deleted bool) (ListResult, e
 		q = q.Table(TableTicket).Eq("deleted", deleted)
 		if p.Keyword != "" {
 			like := likePattern(p.Keyword)
-			q = q.Where(`lower(title) LIKE lower(?) ESCAPE '\' OR lower(home) LIKE lower(?) ESCAPE '\' OR lower(description) LIKE lower(?) ESCAPE '\'`, like, like, like)
+			match := `lower(title) LIKE lower(?) ESCAPE '\' OR lower(description) LIKE lower(?) ESCAPE '\'`
+			args := []any{like, like}
+			// A home-filtered listing already picks its repo, so the keyword must not match homes again.
+			if p.Home == "" {
+				match += ` OR lower(home) LIKE lower(?) ESCAPE '\'`
+				args = append(args, like)
+			}
+			q = q.Where(match, args...)
+		}
+		if p.Home != "" {
+			q = q.Where(`lower(home) LIKE lower(?) ESCAPE '\'`, likePattern(p.Home))
 		}
 		if len(p.Statuses) > 0 {
 			q = q.In("status", p.Statuses)

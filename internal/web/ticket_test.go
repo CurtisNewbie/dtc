@@ -470,6 +470,7 @@ func TestListTicketsEndpointFilters(t *testing.T) {
 		`{"title":"Beta ready","home":"dtc","description":"d","status":"ready"}`,
 		`{"title":"Gamma done","home":"dtc","description":"d","status":"ready"}`,
 		`{"title":"Delta followed","home":"dtc","description":"d","status":"ready"}`,
+		`{"title":"Epsilon closed","home":"OtherRepo","description":"d","status":"draft"}`,
 	}
 	for _, body := range bodies {
 		if rec := serve(t, engine, http.MethodPost, "/ticket/create", body); rec.Code != http.StatusOK {
@@ -482,6 +483,9 @@ func TestListTicketsEndpointFilters(t *testing.T) {
 	if err := db.Exec("UPDATE "+ticket.TableTicket+" SET status = ? WHERE title = ?", ticket.StatusFollowed, "Delta followed").Error; err != nil {
 		t.Fatalf("mark followed: %v", err)
 	}
+	if err := db.Exec("UPDATE "+ticket.TableTicket+" SET status = ? WHERE title = ?", ticket.StatusClosed, "Epsilon closed").Error; err != nil {
+		t.Fatalf("mark closed: %v", err)
+	}
 
 	cases := []struct {
 		name  string
@@ -493,6 +497,10 @@ func TestListTicketsEndpointFilters(t *testing.T) {
 		{"trimmed keyword", "?q=%20alpha%20", []string{"Alpha ready", "Alpha draft"}},
 		{"keyword and status", "?q=%20alpha%20&status=ready", []string{"Alpha ready"}},
 		{"followed only", "?status=followed", []string{"Delta followed"}},
+		{"home substring", "?home=otherrepo", []string{"Epsilon closed"}},
+		{"home and status", "?home=dtc&status=ready", []string{"Beta ready", "Alpha ready"}},
+		{"home makes keyword skip home", "?home=other&q=otherrepo", nil},
+		{"home keeps keyword on title", "?home=other&q=epsilon", []string{"Epsilon closed"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

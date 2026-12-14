@@ -279,6 +279,88 @@ func TestListTicketsKeywordMatchesTitleHomeAndDescription(t *testing.T) {
 	}
 }
 
+func TestListTicketsFiltersByHomeOnly(t *testing.T) {
+	db := newDB(t)
+	rail := miso.EmptyRail()
+
+	byHome, err := Create(rail, db, CreateParam{Title: "alpha", Home: "Portal-web", Description: "nothing", Status: StatusDraft})
+	if err != nil {
+		t.Fatalf("Create home ticket: %v", err)
+	}
+	if _, err := Create(rail, db, CreateParam{Title: "portal ticket", Home: "dtc", Description: "nothing", Status: StatusDraft}); err != nil {
+		t.Fatalf("Create control ticket: %v", err)
+	}
+
+	cases := []struct {
+		name   string
+		home   string
+		wantID string
+	}{
+		{"substring", "portal", byHome.RecordId},
+		{"case folding", "PORTAL-WEB", byHome.RecordId},
+		{"title is not searched", "portal ticket", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			res, err := List(rail, db, ListParam{Home: c.home})
+			if err != nil {
+				t.Fatalf("List: %v", err)
+			}
+			if int(res.Total) != len(res.Tickets) {
+				t.Fatalf("total = %d, tickets = %d", res.Total, len(res.Tickets))
+			}
+			if c.wantID == "" {
+				if res.Total != 0 {
+					t.Fatalf("tickets = %+v, want none", res.Tickets)
+				}
+				return
+			}
+			if res.Total != 1 || len(res.Tickets) != 1 || res.Tickets[0].RecordId != c.wantID {
+				t.Fatalf("tickets = %+v, want only id %q", res.Tickets, c.wantID)
+			}
+		})
+	}
+}
+
+func TestListTicketsKeywordSkipsHomeUnderHomeFilter(t *testing.T) {
+	db := newDB(t)
+	rail := miso.EmptyRail()
+
+	byHomeOnly, err := Create(rail, db, CreateParam{Title: "alpha", Home: "Portal", Description: "nothing", Status: StatusDraft})
+	if err != nil {
+		t.Fatalf("Create home ticket: %v", err)
+	}
+	byTitle, err := Create(rail, db, CreateParam{Title: "portal work", Home: "Portal", Description: "nothing", Status: StatusDraft})
+	if err != nil {
+		t.Fatalf("Create title ticket: %v", err)
+	}
+
+	cases := []struct {
+		name string
+		home string
+		want []string
+	}{
+		{"keyword reaches home without a home filter", "", []string{byTitle.RecordId, byHomeOnly.RecordId}},
+		{"keyword skips home under a home filter", "portal", []string{byTitle.RecordId}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			res, err := List(rail, db, ListParam{Keyword: "portal", Home: c.home})
+			if err != nil {
+				t.Fatalf("List: %v", err)
+			}
+			if len(res.Tickets) != len(c.want) {
+				t.Fatalf("tickets = %+v, want %d", res.Tickets, len(c.want))
+			}
+			for i, id := range c.want {
+				if res.Tickets[i].RecordId != id {
+					t.Fatalf("tickets[%d] = %q, want %q", i, res.Tickets[i].RecordId, id)
+				}
+			}
+		})
+	}
+}
+
 func TestListTicketsKeywordTreatsWildcardsLiterally(t *testing.T) {
 	db := newDB(t)
 	rail := miso.EmptyRail()

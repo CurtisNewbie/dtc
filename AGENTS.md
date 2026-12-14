@@ -58,3 +58,8 @@ Single-context: `GLOSSARY.md` and `doc/adr/` at the repo root. See `doc/agents/d
 ### Code review
 
 Read before writing and when reviewing code. See `doc/agents/code-review.md`.
+
+### Ticket box
+
+An agent picks up, follows and finishes the app's tickets over the HTTP API. See
+`skills/ticketbox/SKILL.md`.

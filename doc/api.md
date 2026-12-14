@@ -416,6 +416,7 @@
   - "page": 
   - "size": 
   - "q": 
+  - "home": 
   - "status": 
 - JSON Response:
     - "errorCode": (string) error code
@@ -448,7 +449,7 @@
         - "nextStatuses": ([]string) 
 - cURL:
   ```sh
-  curl -X GET 'http://localhost:7788/ticket/list?page=&size=&q=&status='
+  curl -X GET 'http://localhost:7788/ticket/list?page=&size=&q=&home=&status='
   ```
 
 - Miso HTTP Client (experimental, demo may not work):
@@ -487,12 +488,13 @@
   }
 
   // List tickets, paged and filtered
-  func ListTickets(rail miso.Rail, page string, size string, q string, status string) (ListTicketRes, error) {
+  func ListTickets(rail miso.Rail, page string, size string, q string, home string, status string) (ListTicketRes, error) {
   	var res miso.GnResp[ListTicketRes]
   	err := miso.NewDynClient(rail, "/ticket/list", "dtc").
   		AddQuery("page", page).
   		AddQuery("size", size).
   		AddQuery("q", q).
+  		AddQuery("home", home).
   		AddQuery("status", status).
   		Get().
   		Json(&res)
@@ -561,8 +563,9 @@
     let page: any | null = null;
     let size: any | null = null;
     let q: any | null = null;
+    let home: any | null = null;
     let status: any | null = null;
-    this.http.get<any>(`/dtc/ticket/list?page=${page}&size=${size}&q=${q}&status=${status}`)
+    this.http.get<any>(`/dtc/ticket/list?page=${page}&size=${size}&q=${q}&home=${home}&status=${status}`)
       .subscribe({
         next: (resp) => {
           if (resp.error) {
@@ -586,6 +589,7 @@
   - "page": 
   - "size": 
   - "q": 
+  - "home": 
   - "status": 
 - JSON Response:
     - "errorCode": (string) error code
@@ -618,7 +622,7 @@
         - "nextStatuses": ([]string) 
 - cURL:
   ```sh
-  curl -X GET 'http://localhost:7788/ticket/deleted?page=&size=&q=&status='
+  curl -X GET 'http://localhost:7788/ticket/deleted?page=&size=&q=&home=&status='
   ```
 
 - Miso HTTP Client (experimental, demo may not work):
@@ -657,12 +661,13 @@
   }
 
   // List deleted tickets, paged and filtered
-  func ListDeletedTickets(rail miso.Rail, page string, size string, q string, status string) (ListTicketRes, error) {
+  func ListDeletedTickets(rail miso.Rail, page string, size string, q string, home string, status string) (ListTicketRes, error) {
   	var res miso.GnResp[ListTicketRes]
   	err := miso.NewDynClient(rail, "/ticket/deleted", "dtc").
   		AddQuery("page", page).
   		AddQuery("size", size).
   		AddQuery("q", q).
+  		AddQuery("home", home).
   		AddQuery("status", status).
   		Get().
   		Json(&res)
@@ -731,8 +736,9 @@
     let page: any | null = null;
     let size: any | null = null;
     let q: any | null = null;
+    let home: any | null = null;
     let status: any | null = null;
-    this.http.get<any>(`/dtc/ticket/deleted?page=${page}&size=${size}&q=${q}&status=${status}`)
+    this.http.get<any>(`/dtc/ticket/deleted?page=${page}&size=${size}&q=${q}&home=${home}&status=${status}`)
       .subscribe({
         next: (resp) => {
           if (resp.error) {

@@ -19,6 +19,7 @@ type ListTicketReq struct {
 	Page     int      `json:"page" form:"page"`
 	Size     int      `json:"size" form:"size"`
 	Q        string   `json:"q" form:"q"`
+	Home     string   `json:"home" form:"home"`
 	Statuses []string `json:"status" form:"status"`
 }
 
@@ -106,6 +107,7 @@ func listTickets(rail miso.Rail, req ListTicketReq, deleted bool) (ListTicketRes
 		Page:     req.Page,
 		Size:     req.Size,
 		Keyword:  strings.TrimSpace(req.Q),
+		Home:     strings.TrimSpace(req.Home),
 		Statuses: req.Statuses,
 	}
 	list := ticket.List
