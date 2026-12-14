@@ -135,6 +135,7 @@
     background: #fff;
   }
   textarea { resize: vertical; }
+  #f-description, #t-edit-description { min-height: 16rem; }
   .detail { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; }
   .detail dt { color: #57606a; font-weight: 500; }
   .detail dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
@@ -142,6 +143,38 @@
   #t-status select { min-width: 9rem; }
   #confirm-dialog { width: min(24rem, 92vw); }
   #confirm-dialog .dialog-body p { margin: 0; }
+  #create-dialog { width: min(46rem, 94vw); }
+  #ticket-dialog { width: min(56rem, 94vw); }
+  .draft-chip {
+    position: absolute;
+    top: 50%;
+    right: 10px;
+    transform: translateY(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    min-width: 6.5rem;
+    padding: 8px;
+    border: 1px solid #d0d5da;
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .12);
+    font-size: 11px;
+    text-align: center;
+  }
+  .draft-chip[hidden] { display: none; }
+  .draft-chip-age { color: #57606a; }
+  .draft-chip-discard {
+    padding: 0;
+    border: none;
+    background: none;
+    color: #57606a;
+    font-size: 11px;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  dialog.has-draft .dialog-body { padding-right: 8.5rem; }
 </style>
 </head>
 <body>
@@ -203,7 +236,7 @@
         <select id="f-status" name="status" required></select>
       </label>
       <label>Description
-        <textarea id="f-description" name="description" rows="6" required></textarea>
+        <textarea id="f-description" name="description" rows="12" required></textarea>
       </label>
       <p id="form-error" class="error" hidden></p>
     </div>
@@ -212,6 +245,12 @@
       <button class="primary" type="submit">Create</button>
     </footer>
   </form>
+  <div id="create-draft" class="draft-chip" hidden>
+    <span>Unsaved draft</span>
+    <span id="create-draft-age" class="draft-chip-age"></span>
+    <button id="create-draft-resume" type="button">Resume</button>
+    <button id="create-draft-discard" class="draft-chip-discard" type="button">Discard</button>
+  </div>
 </dialog>
 
 <dialog id="ticket-dialog">
@@ -236,7 +275,7 @@
         <input id="t-edit-home" name="home" type="text" required>
       </label>
       <label>Description
-        <textarea id="t-edit-description" name="description" rows="6"></textarea>
+        <textarea id="t-edit-description" name="description" rows="12"></textarea>
       </label>
     </form>
     <p id="t-error" class="error" hidden></p>
@@ -247,6 +286,12 @@
     <button id="t-delete" type="button" hidden>Delete</button>
     <button id="t-close" type="button">Close</button>
   </footer>
+  <div id="ticket-draft" class="draft-chip" hidden>
+    <span>Unsaved draft</span>
+    <span id="ticket-draft-age" class="draft-chip-age"></span>
+    <button id="ticket-draft-resume" type="button">Resume</button>
+    <button id="ticket-draft-discard" class="draft-chip-discard" type="button">Discard</button>
+  </div>
 </dialog>
 
 <dialog id="confirm-dialog">
@@ -574,15 +619,204 @@
     if (!state.statusesLoaded || state.tab === 'deleted') {
       return;
     }
+    window.clearTimeout(draftTimers.create);
     byId('create-form').reset();
     byId('form-error').hidden = true;
     renderStatusOptions();
+    renderDraftChip('create');
     byId('page-error').hidden = true;
     byId('create-dialog').showModal();
   }
 
   function closeDialog() {
     byId('create-dialog').close();
+  }
+
+  // Unsaved work is kept in localStorage, per New Ticket and per ticket id, for seven days. The
+  // dialog offers it back through a side chip, so closing the dialog by accident costs nothing.
+  var draftTimers = {};
+
+  function draftStoreKey(kind) {
+    if (kind === 'create') {
+      return 'dtc.draft.new';
+    }
+    return openedTicket ? 'dtc.draft.ticket.' + openedTicket.id : null;
+  }
+
+  function draftFields(kind) {
+    if (kind === 'create') {
+      return {
+        title: byId('f-title').value,
+        home: byId('f-home').value,
+        description: byId('f-description').value,
+        status: byId('f-status').value
+      };
+    }
+    return {
+      title: byId('t-edit-title').value,
+      home: byId('t-edit-home').value,
+      description: byId('t-edit-description').value
+    };
+  }
+
+  function draftBaseline(kind) {
+    if (kind === 'create' || !openedTicket) {
+      return { title: '', home: '', description: '' };
+    }
+    return {
+      title: openedTicket.title,
+      home: openedTicket.home,
+      description: openedTicket.description
+    };
+  }
+
+  function readDraft(key) {
+    if (!key) {
+      return null;
+    }
+    var raw;
+    try {
+      raw = window.localStorage.getItem(key);
+    } catch (e) {
+      return null;
+    }
+    if (!raw) {
+      return null;
+    }
+    var draft;
+    try {
+      draft = JSON.parse(raw);
+    } catch (e) {
+      dropDraft(key);
+      return null;
+    }
+    if (!draft || !draft.fields || !draft.savedAt) {
+      dropDraft(key);
+      return null;
+    }
+    if (Date.now() - draft.savedAt > 7 * 24 * 60 * 60 * 1000) {
+      dropDraft(key);
+      return null;
+    }
+    return draft;
+  }
+
+  function writeDraft(key, fields) {
+    try {
+      window.localStorage.setItem(key, JSON.stringify({ fields: fields, savedAt: Date.now() }));
+    } catch (e) {
+      // storage full or blocked: drafts are best effort
+    }
+  }
+
+  function dropDraft(key) {
+    if (!key) {
+      return;
+    }
+    try {
+      window.localStorage.removeItem(key);
+    } catch (e) {
+      // ignore
+    }
+  }
+
+  // The status is part of a draft but never makes one: the text fields carry the work.
+  function draftHasChanges(kind) {
+    var fields = draftFields(kind);
+    var base = draftBaseline(kind);
+    return fields.title !== base.title || fields.home !== base.home || fields.description !== base.description;
+  }
+
+  function saveDraft(kind) {
+    var key = draftStoreKey(kind);
+    if (!key) {
+      return;
+    }
+    if (draftHasChanges(kind)) {
+      writeDraft(key, draftFields(kind));
+    } else {
+      dropDraft(key);
+    }
+    renderDraftChip(kind);
+  }
+
+  function scheduleDraftSave(kind) {
+    var dialog = draftChipNodes(kind).dialog;
+    if (!dialog.open) {
+      return;
+    }
+    window.clearTimeout(draftTimers[kind]);
+    draftTimers[kind] = window.setTimeout(function () { saveDraft(kind); }, 500);
+  }
+
+  function flushDraft(kind) {
+    window.clearTimeout(draftTimers[kind]);
+    saveDraft(kind);
+  }
+
+  function draftAge(savedAt) {
+    var minutes = Math.floor((Date.now() - savedAt) / 60000);
+    if (minutes < 1) {
+      return 'just now';
+    }
+    if (minutes < 60) {
+      return minutes + 'm ago';
+    }
+    var hours = Math.floor(minutes / 60);
+    if (hours < 24) {
+      return hours + 'h ago';
+    }
+    return Math.floor(hours / 24) + 'd ago';
+  }
+
+  function draftChipNodes(kind) {
+    if (kind === 'create') {
+      return { dialog: byId('create-dialog'), chip: byId('create-draft'), age: byId('create-draft-age') };
+    }
+    return { dialog: byId('ticket-dialog'), chip: byId('ticket-draft'), age: byId('ticket-draft-age') };
+  }
+
+  function renderDraftChip(kind) {
+    var nodes = draftChipNodes(kind);
+    var draft = readDraft(draftStoreKey(kind));
+    var usable = !!draft && (kind === 'create' || (openedTicket && openedTicket.editable));
+    var fields = draftFields(kind);
+    var differs = usable && (fields.title !== draft.fields.title ||
+      fields.home !== draft.fields.home ||
+      fields.description !== draft.fields.description);
+    if (!differs) {
+      nodes.chip.hidden = true;
+      nodes.dialog.classList.remove('has-draft');
+      return;
+    }
+    nodes.age.textContent = draftAge(draft.savedAt);
+    nodes.chip.hidden = false;
+    nodes.dialog.classList.add('has-draft');
+  }
+
+  function resumeDraft(kind) {
+    var draft = readDraft(draftStoreKey(kind));
+    if (!draft) {
+      return;
+    }
+    if (kind === 'create') {
+      byId('f-title').value = draft.fields.title || '';
+      byId('f-home').value = draft.fields.home || '';
+      byId('f-description').value = draft.fields.description || '';
+      if (draft.fields.status) {
+        byId('f-status').value = draft.fields.status;
+      }
+    } else if (openedTicket) {
+      byId('t-edit-title').value = draft.fields.title || '';
+      byId('t-edit-home').value = draft.fields.home || '';
+      byId('t-edit-description').value = draft.fields.description || '';
+    }
+    renderDraftChip(kind);
+  }
+
+  function discardDraft(kind) {
+    dropDraft(draftStoreKey(kind));
+    renderDraftChip(kind);
   }
 
   function askConfirm(title, message, okLabel, danger, withRemark) {
@@ -629,6 +863,7 @@
     byId('t-deleted-badge').hidden = !ticket.restorable;
     renderEditFields(ticket);
     renderStatusRow(ticket);
+    renderDraftChip('ticket');
   }
 
   function renderEditFields(ticket) {
@@ -701,6 +936,7 @@
       showTicketError(err.message);
       return;
     }
+    dropDraft(draftStoreKey('ticket'));
     closeTicket();
     await refresh(state.page);
   }
@@ -718,6 +954,11 @@
     } catch (err) {
       showPageError(err.message);
       return;
+    }
+    try {
+      window.localStorage.removeItem('dtc.draft.ticket.' + ticket.id);
+    } catch (e) {
+      // ignore
     }
     if (byId('ticket-dialog').open) {
       closeTicket();
@@ -788,6 +1029,7 @@
     }
     showTicketError('');
     await refresh(state.page);
+    dropDraft(draftStoreKey('ticket'));
     renderTicket(updated);
   }
 
@@ -827,6 +1069,8 @@
       showFormError(err.message);
       return;
     }
+    dropDraft(draftStoreKey('create'));
+    byId('create-form').reset();
     closeDialog();
     await refresh(1);
   }
@@ -868,6 +1112,14 @@
     });
     byId('next').addEventListener('click', function () { refresh(state.page + 1); });
     byId('cancel').addEventListener('click', closeDialog);
+    byId('create-draft-resume').addEventListener('click', function () { resumeDraft('create'); });
+    byId('create-draft-discard').addEventListener('click', function () { discardDraft('create'); });
+    byId('ticket-draft-resume').addEventListener('click', function () { resumeDraft('ticket'); });
+    byId('ticket-draft-discard').addEventListener('click', function () { discardDraft('ticket'); });
+    byId('create-form').addEventListener('input', function () { scheduleDraftSave('create'); });
+    byId('t-edit-form').addEventListener('input', function () { scheduleDraftSave('ticket'); });
+    byId('create-dialog').addEventListener('close', function () { flushDraft('create'); });
+    byId('ticket-dialog').addEventListener('close', function () { flushDraft('ticket'); });
     byId('create-form').addEventListener('submit', submitCreate);
     byId('t-edit-form').addEventListener('submit', function (event) {
       event.preventDefault();
