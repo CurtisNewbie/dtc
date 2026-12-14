@@ -30,7 +30,8 @@ func TestEntryCarriesEditableAndNextStatuses(t *testing.T) {
 		next     []string
 	}{
 		{StatusDraft, true, []string{StatusReady, StatusClosed}},
-		{StatusReady, true, []string{StatusDone, StatusClosed}},
+		{StatusReady, true, []string{StatusFollowed, StatusClosed}},
+		{StatusFollowed, false, []string{StatusDone, StatusReady, StatusClosed}},
 		{StatusDone, false, []string{}},
 		{StatusClosed, false, []string{StatusDraft}},
 	}
@@ -67,7 +68,7 @@ func TestStatusTransitionReturnsUpdatedEntry(t *testing.T) {
 	draft := seedTicket(t, db, StatusDraft)
 	time.Sleep(10 * time.Millisecond)
 
-	entry, err := Transition(rail, db, draft.RecordId, StatusReady)
+	entry, err := Transition(rail, db, draft.RecordId, StatusReady, "")
 	if err != nil {
 		t.Fatalf("Transition: %v", err)
 	}
@@ -77,8 +78,8 @@ func TestStatusTransitionReturnsUpdatedEntry(t *testing.T) {
 	if !entry.Editable {
 		t.Fatal("ready ticket should be editable")
 	}
-	if !slices.Equal(entry.NextStatuses, []string{StatusDone, StatusClosed}) {
-		t.Fatalf("nextStatuses = %v, want [done closed]", entry.NextStatuses)
+	if !slices.Equal(entry.NextStatuses, []string{StatusFollowed, StatusClosed}) {
+		t.Fatalf("nextStatuses = %v, want [followed closed]", entry.NextStatuses)
 	}
 }
 
@@ -89,7 +90,7 @@ func TestStatusTransitionLegalPairs(t *testing.T) {
 	walk := func(t *testing.T, id string, targets ...string) {
 		t.Helper()
 		for _, target := range targets {
-			entry, err := Transition(rail, db, id, target)
+			entry, err := Transition(rail, db, id, target, "")
 			if err != nil {
 				t.Fatalf("Transition to %q: %v", target, err)
 			}
@@ -99,14 +100,20 @@ func TestStatusTransitionLegalPairs(t *testing.T) {
 		}
 	}
 
-	t.Run("draft to ready to done", func(t *testing.T) {
-		walk(t, seedTicket(t, db, StatusDraft).RecordId, StatusReady, StatusDone)
+	t.Run("draft to ready to followed to done", func(t *testing.T) {
+		walk(t, seedTicket(t, db, StatusDraft).RecordId, StatusReady, StatusFollowed, StatusDone)
 	})
 	t.Run("draft to closed to draft", func(t *testing.T) {
 		walk(t, seedTicket(t, db, StatusDraft).RecordId, StatusClosed, StatusDraft, StatusReady)
 	})
 	t.Run("ready to closed", func(t *testing.T) {
 		walk(t, seedTicket(t, db, StatusReady).RecordId, StatusClosed)
+	})
+	t.Run("followed back to ready and followed again", func(t *testing.T) {
+		walk(t, seedTicket(t, db, StatusReady).RecordId, StatusFollowed, StatusReady, StatusFollowed)
+	})
+	t.Run("followed to closed", func(t *testing.T) {
+		walk(t, seedTicket(t, db, StatusReady).RecordId, StatusFollowed, StatusClosed)
 	})
 }
 
@@ -129,7 +136,7 @@ func TestStatusTransitionUnknownId(t *testing.T) {
 	db := newDB(t)
 	rail := miso.EmptyRail()
 
-	_, err := Transition(rail, db, "424242", StatusReady)
+	_, err := Transition(rail, db, "424242", StatusReady, "")
 	if code := errorCode(err); code != ErrCodeTicketNotFound {
 		t.Fatalf("Transition unknown id err = %v (code %q), want %q", err, code, ErrCodeTicketNotFound)
 	}
@@ -142,7 +149,7 @@ func TestDoneTicketIsReadOnly(t *testing.T) {
 
 	for _, target := range []string{StatusDraft, StatusReady, StatusClosed, StatusDone} {
 		t.Run(target, func(t *testing.T) {
-			_, err := Transition(rail, db, done.RecordId, target)
+			_, err := Transition(rail, db, done.RecordId, target, "")
 			if code := errorCode(err); code != ErrCodeTicketReadOnly {
 				t.Fatalf("Transition done to %q err = %v (code %q), want %q", target, err, code, ErrCodeTicketReadOnly)
 			}
@@ -161,6 +168,7 @@ func TestEnsureEditableRejectsReadOnlyTickets(t *testing.T) {
 	}{
 		{"draft", Ticket{RecordId: "t1", Status: StatusDraft}, true},
 		{"ready", Ticket{RecordId: "t2", Status: StatusReady}, true},
+		{"followed", Ticket{RecordId: "t7", Status: StatusFollowed}, false},
 		{"done", Ticket{RecordId: "t3", Status: StatusDone}, false},
 		{"closed", Ticket{RecordId: "t4", Status: StatusClosed}, false},
 		{"deleted draft", Ticket{RecordId: "t5", Status: StatusDraft, Deleted: true}, false},
@@ -191,17 +199,18 @@ func TestStatusTransitionRejectsIllegalPairs(t *testing.T) {
 		targets []string
 		code    string
 	}{
-		{StatusDraft, []string{StatusDraft, StatusDone}, ErrCodeInvalidTransition},
-		{StatusReady, []string{StatusReady, StatusDraft}, ErrCodeInvalidTransition},
+		{StatusDraft, []string{StatusDraft, StatusFollowed, StatusDone}, ErrCodeInvalidTransition},
+		{StatusReady, []string{StatusReady, StatusDraft, StatusDone}, ErrCodeInvalidTransition},
+		{StatusFollowed, []string{StatusFollowed, StatusDraft}, ErrCodeInvalidTransition},
 		// A closed ticket is read-only for status changes; only reopening to draft may proceed.
-		{StatusClosed, []string{StatusClosed, StatusReady, StatusDone}, ErrCodeTicketReadOnly},
+		{StatusClosed, []string{StatusClosed, StatusReady, StatusFollowed, StatusDone}, ErrCodeTicketReadOnly},
 	}
 	for _, c := range cases {
 		for _, target := range c.targets {
 			t.Run(c.from+" to "+target, func(t *testing.T) {
 				entry := seedTicket(t, db, c.from)
 
-				_, err := Transition(rail, db, entry.RecordId, target)
+				_, err := Transition(rail, db, entry.RecordId, target, "")
 				if code := errorCode(err); code != c.code {
 					t.Fatalf("Transition %s to %q err = %v (code %q), want %q", c.from, target, err, code, c.code)
 				}
@@ -223,7 +232,7 @@ func TestStatusTransitionRejectsUnknownTarget(t *testing.T) {
 		entry := seedTicket(t, db, status)
 		for _, target := range []string{"bogus", "", "Draft"} {
 			t.Run(status+" to "+target, func(t *testing.T) {
-				_, err := Transition(rail, db, entry.RecordId, target)
+				_, err := Transition(rail, db, entry.RecordId, target, "")
 				if code := errorCode(err); code != ErrCodeValidationFailed {
 					t.Fatalf("Transition %s to %q err = %v (code %q), want %q", status, target, err, code, ErrCodeValidationFailed)
 				}

@@ -59,7 +59,7 @@ func TestRecordIdSurvivesUpdateStatusDeleteAndRestore(t *testing.T) {
 		t.Fatalf("updated id = %q, want %q", updated.RecordId, id)
 	}
 
-	moved, err := Transition(rail, db, id, StatusReady)
+	moved, err := Transition(rail, db, id, StatusReady, "")
 	if err != nil {
 		t.Fatalf("Transition: %v", err)
 	}
@@ -99,7 +99,7 @@ func TestUnknownRecordIdIsNotFound(t *testing.T) {
 	db := newDB(t)
 	rail := miso.EmptyRail()
 
-	if _, err := Transition(rail, db, "nosuchticket", StatusReady); errorCode(err) != ErrCodeTicketNotFound {
+	if _, err := Transition(rail, db, "nosuchticket", StatusReady, ""); errorCode(err) != ErrCodeTicketNotFound {
 		t.Fatalf("Transition unknown id err = %v (code %q), want %q", err, errorCode(err), ErrCodeTicketNotFound)
 	}
 	if _, err := Update(rail, db, UpdateParam{RecordId: "nosuchticket", Title: "t", Home: "h", Description: "d"}); errorCode(err) != ErrCodeTicketNotFound {

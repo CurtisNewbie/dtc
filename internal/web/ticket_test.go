@@ -212,7 +212,8 @@ func TestListTicketsEndpoint(t *testing.T) {
 	wantStatuses := []ticket.Status{
 		{Value: "draft", Label: "Draft", Creatable: true},
 		{Value: "ready", Label: "Ready", Creatable: true},
-		{Value: "done", Label: "Done"},
+		{Value: "followed", Label: "Followed", Remark: true},
+		{Value: "done", Label: "Done", Remark: true},
 		{Value: "closed", Label: "Closed"},
 	}
 	if len(data.Statuses) != len(wantStatuses) {
@@ -240,8 +241,43 @@ func createTicket(t *testing.T, engine *gin.Engine, status string) ticket.Entry 
 
 func postStatus(t *testing.T, engine *gin.Engine, id string, status string) miso.GnResp[ticket.Entry] {
 	t.Helper()
-	body := fmt.Sprintf(`{"id":%q,"status":%q}`, id, status)
+	return postStatusRemark(t, engine, id, status, "")
+}
+
+func postStatusRemark(t *testing.T, engine *gin.Engine, id string, status string, remark string) miso.GnResp[ticket.Entry] {
+	t.Helper()
+	body := fmt.Sprintf(`{"id":%q,"status":%q,"remark":%q}`, id, status, remark)
 	return decodeResp[ticket.Entry](t, serve(t, engine, http.MethodPost, "/ticket/status", body))
+}
+
+func TestStatusTicketEndpointStoresRemark(t *testing.T) {
+	prepare(t)
+	engine := newRouter()
+
+	ready := createTicket(t, engine, ticket.StatusReady)
+	followed := postStatusRemark(t, engine, ready.RecordId, ticket.StatusFollowed, "  agent takes it  ")
+	if followed.Error {
+		t.Fatalf("ready to followed: %+v", followed)
+	}
+	if followed.Data.FollowedRemark != "agent takes it" {
+		t.Fatalf("followedRemark = %q, want trimmed %q", followed.Data.FollowedRemark, "agent takes it")
+	}
+	if followed.Data.DoneRemark != "" {
+		t.Fatalf("doneRemark = %q, want empty", followed.Data.DoneRemark)
+	}
+
+	done := postStatusRemark(t, engine, ready.RecordId, ticket.StatusDone, "finished it")
+	if done.Error {
+		t.Fatalf("followed to done: %+v", done)
+	}
+	if done.Data.DoneRemark != "finished it" || done.Data.FollowedRemark != "agent takes it" {
+		t.Fatalf("remarks = %q/%q, want both kept", done.Data.FollowedRemark, done.Data.DoneRemark)
+	}
+
+	wrong := createTicket(t, engine, ticket.StatusReady)
+	if resp := postStatusRemark(t, engine, wrong.RecordId, ticket.StatusClosed, "no"); resp.ErrorCode != ticket.ErrCodeValidationFailed {
+		t.Fatalf("remark on close errorCode = %q, want %q", resp.ErrorCode, ticket.ErrCodeValidationFailed)
+	}
 }
 
 func TestStatusTicketEndpointReturnsUpdatedEntry(t *testing.T) {
@@ -269,8 +305,8 @@ func TestStatusTicketEndpointReturnsUpdatedEntry(t *testing.T) {
 	if !resp.Data.Editable {
 		t.Fatal("ready ticket editable = false, want true")
 	}
-	if !slices.Equal(resp.Data.NextStatuses, []string{ticket.StatusDone, ticket.StatusClosed}) {
-		t.Fatalf("ready nextStatuses = %v, want [done closed]", resp.Data.NextStatuses)
+	if !slices.Equal(resp.Data.NextStatuses, []string{ticket.StatusFollowed, ticket.StatusClosed}) {
+		t.Fatalf("ready nextStatuses = %v, want [followed closed]", resp.Data.NextStatuses)
 	}
 }
 
@@ -287,8 +323,14 @@ func TestStatusTicketEndpointErrorCodes(t *testing.T) {
 	}
 
 	ready := createTicket(t, engine, ticket.StatusReady)
+	if resp := postStatus(t, engine, ready.RecordId, ticket.StatusDone); resp.ErrorCode != ticket.ErrCodeInvalidTransition {
+		t.Fatalf("ready to done errorCode = %q, want %q", resp.ErrorCode, ticket.ErrCodeInvalidTransition)
+	}
+	if resp := postStatus(t, engine, ready.RecordId, ticket.StatusFollowed); resp.Error {
+		t.Fatalf("ready to followed: %+v", resp)
+	}
 	if resp := postStatus(t, engine, ready.RecordId, ticket.StatusDone); resp.Error {
-		t.Fatalf("ready to done: %+v", resp)
+		t.Fatalf("followed to done: %+v", resp)
 	}
 	if resp := postStatus(t, engine, ready.RecordId, ticket.StatusReady); resp.ErrorCode != ticket.ErrCodeTicketReadOnly {
 		t.Fatalf("done to ready errorCode = %q, want %q", resp.ErrorCode, ticket.ErrCodeTicketReadOnly)
@@ -407,8 +449,11 @@ func TestUpdateTicketEndpointErrorCodes(t *testing.T) {
 	}
 
 	done := createTicket(t, engine, ticket.StatusReady)
+	if resp := postStatus(t, engine, done.RecordId, ticket.StatusFollowed); resp.Error {
+		t.Fatalf("ready to followed: %+v", resp)
+	}
 	if resp := postStatus(t, engine, done.RecordId, ticket.StatusDone); resp.Error {
-		t.Fatalf("ready to done: %+v", resp)
+		t.Fatalf("followed to done: %+v", resp)
 	}
 	if resp := postUpdate(t, engine, done.RecordId, "t", "dtc", "d"); resp.ErrorCode != ticket.ErrCodeTicketReadOnly {
 		t.Fatalf("done errorCode = %q, want %q", resp.ErrorCode, ticket.ErrCodeTicketReadOnly)
@@ -424,6 +469,7 @@ func TestListTicketsEndpointFilters(t *testing.T) {
 		`{"title":"Alpha ready","home":"dtc","description":"d","status":"ready"}`,
 		`{"title":"Beta ready","home":"dtc","description":"d","status":"ready"}`,
 		`{"title":"Gamma done","home":"dtc","description":"d","status":"ready"}`,
+		`{"title":"Delta followed","home":"dtc","description":"d","status":"ready"}`,
 	}
 	for _, body := range bodies {
 		if rec := serve(t, engine, http.MethodPost, "/ticket/create", body); rec.Code != http.StatusOK {
@@ -432,6 +478,9 @@ func TestListTicketsEndpointFilters(t *testing.T) {
 	}
 	if err := db.Exec("UPDATE "+ticket.TableTicket+" SET status = ? WHERE title = ?", ticket.StatusDone, "Gamma done").Error; err != nil {
 		t.Fatalf("mark done: %v", err)
+	}
+	if err := db.Exec("UPDATE "+ticket.TableTicket+" SET status = ? WHERE title = ?", ticket.StatusFollowed, "Delta followed").Error; err != nil {
+		t.Fatalf("mark followed: %v", err)
 	}
 
 	cases := []struct {
@@ -443,6 +492,7 @@ func TestListTicketsEndpointFilters(t *testing.T) {
 		{"two statuses", "?status=ready&status=draft", []string{"Beta ready", "Alpha ready", "Alpha draft"}},
 		{"trimmed keyword", "?q=%20alpha%20", []string{"Alpha ready", "Alpha draft"}},
 		{"keyword and status", "?q=%20alpha%20&status=ready", []string{"Alpha ready"}},
+		{"followed only", "?status=followed", []string{"Delta followed"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

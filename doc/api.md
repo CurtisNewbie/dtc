@@ -28,6 +28,8 @@
       - "home": (string) 
       - "description": (string) 
       - "status": (string) 
+      - "followedRemark": (string) 
+      - "doneRemark": (string) 
       - "createdAt": (int64) 
       - "updatedAt": (int64) 
       - "editable": (bool) 
@@ -56,6 +58,8 @@
   	Home string `json:"home"`
   	Description string `json:"description"`
   	Status string `json:"status"`
+  	FollowedRemark string `json:"followedRemark"`
+  	DoneRemark string `json:"doneRemark"`
   	CreatedAt atom.Time `json:"createdAt"`
   	UpdatedAt atom.Time `json:"updatedAt"`
   	Editable bool `json:"editable"`
@@ -100,6 +104,8 @@
     home?: string;
     description?: string;
     status?: string;
+    followedRemark?: string;
+    doneRemark?: string;
     createdAt?: number;
     updatedAt?: number;
     editable?: boolean;
@@ -144,6 +150,7 @@
 - JSON Request:
     - "id": (string) 
     - "status": (string) 
+    - "remark": (string) 
 - JSON Response:
     - "errorCode": (string) error code
     - "msg": (string) message
@@ -154,6 +161,8 @@
       - "home": (string) 
       - "description": (string) 
       - "status": (string) 
+      - "followedRemark": (string) 
+      - "doneRemark": (string) 
       - "createdAt": (int64) 
       - "updatedAt": (int64) 
       - "editable": (bool) 
@@ -164,7 +173,7 @@
   ```sh
   curl -X POST 'http://localhost:7788/ticket/status' \
     -H 'Content-Type: application/json' \
-    -d '{"id":"","status":""}'
+    -d '{"id":"","remark":"","status":""}'
   ```
 
 - Miso HTTP Client (experimental, demo may not work):
@@ -172,6 +181,7 @@
   type StatusTicketReq struct {
   	RecordId string `json:"id"`
   	Status string `json:"status"`
+  	Remark string `json:"remark"`
   }
 
   type Entry struct {
@@ -180,6 +190,8 @@
   	Home string `json:"home"`
   	Description string `json:"description"`
   	Status string `json:"status"`
+  	FollowedRemark string `json:"followedRemark"`
+  	DoneRemark string `json:"doneRemark"`
   	CreatedAt atom.Time `json:"createdAt"`
   	UpdatedAt atom.Time `json:"updatedAt"`
   	Editable bool `json:"editable"`
@@ -207,6 +219,7 @@
   export interface StatusTicketReq {
     id?: string;
     status?: string;
+    remark?: string;
   }
 
   export interface Resp {
@@ -222,6 +235,8 @@
     home?: string;
     description?: string;
     status?: string;
+    followedRemark?: string;
+    doneRemark?: string;
     createdAt?: number;
     updatedAt?: number;
     editable?: boolean;
@@ -278,6 +293,8 @@
       - "home": (string) 
       - "description": (string) 
       - "status": (string) 
+      - "followedRemark": (string) 
+      - "doneRemark": (string) 
       - "createdAt": (int64) 
       - "updatedAt": (int64) 
       - "editable": (bool) 
@@ -306,6 +323,8 @@
   	Home string `json:"home"`
   	Description string `json:"description"`
   	Status string `json:"status"`
+  	FollowedRemark string `json:"followedRemark"`
+  	DoneRemark string `json:"doneRemark"`
   	CreatedAt atom.Time `json:"createdAt"`
   	UpdatedAt atom.Time `json:"updatedAt"`
   	Editable bool `json:"editable"`
@@ -350,6 +369,8 @@
     home?: string;
     description?: string;
     status?: string;
+    followedRemark?: string;
+    doneRemark?: string;
     createdAt?: number;
     updatedAt?: number;
     editable?: boolean;
@@ -408,6 +429,7 @@
         - "value": (string) 
         - "label": (string) 
         - "creatable": (bool) 
+        - "remark": (bool) 
       - "maxTitleLen": (int) 
       - "maxHomeLen": (int) 
       - "tickets": ([]ticket.Entry) 
@@ -416,6 +438,8 @@
         - "home": (string) 
         - "description": (string) 
         - "status": (string) 
+        - "followedRemark": (string) 
+        - "doneRemark": (string) 
         - "createdAt": (int64) 
         - "updatedAt": (int64) 
         - "editable": (bool) 
@@ -443,6 +467,7 @@
   	Value string `json:"value"`
   	Label string `json:"label"`
   	Creatable bool `json:"creatable"`
+  	Remark bool `json:"remark"`
   }
 
   type Entry struct {
@@ -451,6 +476,8 @@
   	Home string `json:"home"`
   	Description string `json:"description"`
   	Status string `json:"status"`
+  	FollowedRemark string `json:"followedRemark"`
+  	DoneRemark string `json:"doneRemark"`
   	CreatedAt atom.Time `json:"createdAt"`
   	UpdatedAt atom.Time `json:"updatedAt"`
   	Editable bool `json:"editable"`
@@ -500,6 +527,7 @@
     value?: string;
     label?: string;
     creatable?: boolean;
+    remark?: boolean;
   }
 
   export interface Entry {
@@ -508,6 +536,8 @@
     home?: string;
     description?: string;
     status?: string;
+    followedRemark?: string;
+    doneRemark?: string;
     createdAt?: number;
     updatedAt?: number;
     editable?: boolean;
@@ -569,6 +599,7 @@
         - "value": (string) 
         - "label": (string) 
         - "creatable": (bool) 
+        - "remark": (bool) 
       - "maxTitleLen": (int) 
       - "maxHomeLen": (int) 
       - "tickets": ([]ticket.Entry) 
@@ -577,6 +608,8 @@
         - "home": (string) 
         - "description": (string) 
         - "status": (string) 
+        - "followedRemark": (string) 
+        - "doneRemark": (string) 
         - "createdAt": (int64) 
         - "updatedAt": (int64) 
         - "editable": (bool) 
@@ -604,6 +637,7 @@
   	Value string `json:"value"`
   	Label string `json:"label"`
   	Creatable bool `json:"creatable"`
+  	Remark bool `json:"remark"`
   }
 
   type Entry struct {
@@ -612,6 +646,8 @@
   	Home string `json:"home"`
   	Description string `json:"description"`
   	Status string `json:"status"`
+  	FollowedRemark string `json:"followedRemark"`
+  	DoneRemark string `json:"doneRemark"`
   	CreatedAt atom.Time `json:"createdAt"`
   	UpdatedAt atom.Time `json:"updatedAt"`
   	Editable bool `json:"editable"`
@@ -661,6 +697,7 @@
     value?: string;
     label?: string;
     creatable?: boolean;
+    remark?: boolean;
   }
 
   export interface Entry {
@@ -669,6 +706,8 @@
     home?: string;
     description?: string;
     status?: string;
+    followedRemark?: string;
+    doneRemark?: string;
     createdAt?: number;
     updatedAt?: number;
     editable?: boolean;
@@ -725,6 +764,8 @@
       - "home": (string) 
       - "description": (string) 
       - "status": (string) 
+      - "followedRemark": (string) 
+      - "doneRemark": (string) 
       - "createdAt": (int64) 
       - "updatedAt": (int64) 
       - "editable": (bool) 
@@ -750,6 +791,8 @@
   	Home string `json:"home"`
   	Description string `json:"description"`
   	Status string `json:"status"`
+  	FollowedRemark string `json:"followedRemark"`
+  	DoneRemark string `json:"doneRemark"`
   	CreatedAt atom.Time `json:"createdAt"`
   	UpdatedAt atom.Time `json:"updatedAt"`
   	Editable bool `json:"editable"`
@@ -791,6 +834,8 @@
     home?: string;
     description?: string;
     status?: string;
+    followedRemark?: string;
+    doneRemark?: string;
     createdAt?: number;
     updatedAt?: number;
     editable?: boolean;
@@ -844,6 +889,8 @@
       - "home": (string) 
       - "description": (string) 
       - "status": (string) 
+      - "followedRemark": (string) 
+      - "doneRemark": (string) 
       - "createdAt": (int64) 
       - "updatedAt": (int64) 
       - "editable": (bool) 
@@ -869,6 +916,8 @@
   	Home string `json:"home"`
   	Description string `json:"description"`
   	Status string `json:"status"`
+  	FollowedRemark string `json:"followedRemark"`
+  	DoneRemark string `json:"doneRemark"`
   	CreatedAt atom.Time `json:"createdAt"`
   	UpdatedAt atom.Time `json:"updatedAt"`
   	Editable bool `json:"editable"`
@@ -910,6 +959,8 @@
     home?: string;
     description?: string;
     status?: string;
+    followedRemark?: string;
+    doneRemark?: string;
     createdAt?: number;
     updatedAt?: number;
     editable?: boolean;

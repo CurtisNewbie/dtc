@@ -35,6 +35,7 @@ type ListTicketRes struct {
 type StatusTicketReq struct {
 	RecordId string `json:"id"`
 	Status   string `json:"status"`
+	Remark   string `json:"remark"`
 }
 
 type UpdateTicketReq struct {
@@ -62,7 +63,7 @@ func CreateTicket(inb *miso.Inbound, req CreateTicketReq) (ticket.Entry, error) 
 // misoapi-http: POST /ticket/status
 // misoapi-desc: Move a ticket to another status
 func StatusTicket(inb *miso.Inbound, req StatusTicketReq) (ticket.Entry, error) {
-	return ticket.Transition(inb.Rail(), sqlite.GetDB(), req.RecordId, req.Status)
+	return ticket.Transition(inb.Rail(), sqlite.GetDB(), req.RecordId, req.Status, req.Remark)
 }
 
 // misoapi-http: POST /ticket/update

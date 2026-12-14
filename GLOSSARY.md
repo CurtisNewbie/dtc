@@ -14,7 +14,7 @@ The collection of all non-deleted **Tickets**, browsed through the list or the d
 _Avoid_: Backlog, board, tracker
 
 **Status**:
-The lifecycle state of a **Ticket**: draft, ready, done, or closed.
+The lifecycle state of a **Ticket**: draft, ready, followed, done, or closed.
 _Avoid_: State, phase, stage
 
 **Draft**:
@@ -24,6 +24,11 @@ _Avoid_: New, open, pending
 **Ready**:
 A **Ticket** whose approach is decided and whose work may start.
 _Avoid_: Planned, approved
+
+**Followed**:
+A **Ticket** an agent has taken up. Its fields are frozen while it is followed; it may finish to
+done, return to ready, or close.
+_Avoid_: In progress, claimed, taken
 
 **Done**:
 A **Ticket** whose work is finished. Terminal: no **Status** leaves it.

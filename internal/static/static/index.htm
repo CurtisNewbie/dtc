@@ -36,7 +36,6 @@
     border-radius: 8px;
     box-shadow: 0 8px 24px rgba(0, 0, 0, .12);
   }
-  .status-menu[hidden] { display: none; }
   .status-menu label {
     flex-direction: row;
     align-items: center;
@@ -88,6 +87,7 @@
   tr.clickable { cursor: pointer; }
   tr.clickable:hover td { background: #f6f8fa; }
   tr.clickable:focus-visible { outline: 2px solid #1f6feb; outline-offset: -2px; }
+  [hidden] { display: none !important; }
   .badge {
     display: inline-block;
     padding: 1px 8px;
@@ -138,7 +138,6 @@
   .detail dt { color: #57606a; font-weight: 500; }
   .detail dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
   .edit-form { display: flex; flex-direction: column; gap: 12px; }
-  .edit-form[hidden] { display: none; }
   #t-status select { min-width: 9rem; }
   #confirm-dialog { width: min(24rem, 92vw); }
   #confirm-dialog .dialog-body p { margin: 0; }
@@ -224,6 +223,8 @@
       <dt>Status</dt><dd id="t-status"></dd>
       <dt>Home</dt><dd id="t-home"></dd>
       <dt>Description</dt><dd id="t-description"></dd>
+      <dt hidden>Followed Remark</dt><dd id="t-followed-remark" hidden></dd>
+      <dt hidden>Done Remark</dt><dd id="t-done-remark" hidden></dd>
       <dt>Updated At</dt><dd id="t-updated"></dd>
     </dl>
     <form id="t-edit-form" class="edit-form" hidden>
@@ -249,7 +250,13 @@
 
 <dialog id="confirm-dialog">
   <header class="dialog-header"><h2 id="confirm-title"></h2></header>
-  <div class="dialog-body"><p id="confirm-message"></p></div>
+  <div class="dialog-body"><p id="confirm-message"></p>
+    <div id="confirm-remark-field" class="edit-form" hidden>
+      <label>Remark
+        <textarea id="confirm-remark" rows="3" placeholder="Optional"></textarea>
+      </label>
+    </div>
+  </div>
   <footer class="dialog-footer">
     <button id="confirm-cancel" type="button">Cancel</button>
     <button id="confirm-ok" type="button"></button>
@@ -301,6 +308,15 @@
       }
     }
     return value;
+  }
+
+  function targetTakesRemark(value) {
+    for (var i = 0; i < state.statuses.length; i++) {
+      if (state.statuses[i].value === value) {
+        return !!state.statuses[i].remark;
+      }
+    }
+    return false;
   }
 
   async function requestData(url, options) {
@@ -568,11 +584,13 @@
     byId('create-dialog').close();
   }
 
-  function askConfirm(title, message, okLabel, danger) {
+  function askConfirm(title, message, okLabel, danger, withRemark) {
     byId('confirm-title').textContent = title;
     byId('confirm-message').textContent = message;
     byId('confirm-ok').textContent = okLabel;
     byId('confirm-ok').className = danger ? 'danger' : 'primary';
+    byId('confirm-remark').value = '';
+    byId('confirm-remark-field').hidden = !withRemark;
     byId('confirm-dialog').showModal();
     return new Promise(function (resolve) { pendingConfirm = resolve; });
   }
@@ -601,6 +619,10 @@
     byId('t-home').textContent = ticket.home;
     byId('t-description').textContent = ticket.description;
     byId('t-updated').textContent = new Date(ticket.updatedAt).toLocaleString();
+    byId('t-followed-remark').textContent = ticket.followedRemark || '';
+    setDetailRow('t-followed-remark', !!ticket.followedRemark);
+    byId('t-done-remark').textContent = ticket.doneRemark || '';
+    setDetailRow('t-done-remark', !!ticket.doneRemark);
     byId('t-delete').hidden = !ticket.deletable;
     byId('t-restore').hidden = !ticket.restorable;
     byId('t-deleted-badge').hidden = !ticket.restorable;
@@ -705,7 +727,19 @@
   async function changeStatus(ticket, target) {
     var select = byId('t-status-select');
     var label = statusLabel(target);
-    if (!(await askConfirm('Change status', 'Change the status of "' + ticket.title + '" to ' + label + '?', 'Change'))) {
+    var remark = '';
+    if (targetTakesRemark(target)) {
+      var message = 'Change the status of "' + ticket.title + '" to ' + label +
+        '? Add a remark, or leave it empty.';
+      if (await askConfirm('Change status', message, 'Change', false, true)) {
+        remark = byId('confirm-remark').value;
+      } else {
+        if (select) {
+          select.value = ticket.status;
+        }
+        return;
+      }
+    } else if (!(await askConfirm('Change status', 'Change the status of "' + ticket.title + '" to ' + label + '?', 'Change'))) {
       if (select) {
         select.value = ticket.status;
       }
@@ -716,7 +750,7 @@
       updated = await requestData('/ticket/status', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: ticket.id, status: target })
+        body: JSON.stringify({ id: ticket.id, status: target, remark: remark })
       });
     } catch (err) {
       if (select) {

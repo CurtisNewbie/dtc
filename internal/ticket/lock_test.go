@@ -24,7 +24,7 @@ func TestConcurrentTransitionsOnOneTicketApplyOnce(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, err := Transition(rail, db, entry.RecordId, StatusReady)
+			_, err := Transition(rail, db, entry.RecordId, StatusReady, "")
 			results <- errorCode(err)
 		}()
 	}
@@ -64,7 +64,7 @@ func TestLockingOneTicketDoesNotBlockAnother(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		_, err := Transition(rail, db, other.RecordId, StatusReady)
+		_, err := Transition(rail, db, other.RecordId, StatusReady, "")
 		done <- err
 	}()
 

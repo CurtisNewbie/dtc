@@ -522,7 +522,7 @@ func TestDeleteTicketWorksFromEveryStatus(t *testing.T) {
 	db := newDB(t)
 	rail := miso.EmptyRail()
 
-	for _, status := range []string{StatusDraft, StatusReady, StatusDone, StatusClosed} {
+	for _, status := range []string{StatusDraft, StatusReady, StatusFollowed, StatusDone, StatusClosed} {
 		t.Run(status, func(t *testing.T) {
 			seeded := seedTicket(t, db, status)
 

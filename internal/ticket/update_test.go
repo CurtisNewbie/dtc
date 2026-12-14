@@ -132,12 +132,13 @@ func TestUpdateRejectsReadOnlyTickets(t *testing.T) {
 
 	done := seedTicket(t, db, StatusDone)
 	closed := seedTicket(t, db, StatusClosed)
+	followed := seedTicket(t, db, StatusFollowed)
 	deleted := seedTicket(t, db, StatusDraft)
 	if err := db.Model(&Ticket{}).Where("record_id = ?", deleted.RecordId).Update("deleted", true).Error; err != nil {
 		t.Fatalf("flag deleted: %v", err)
 	}
 
-	cases := map[string]Entry{"done": done, "closed": closed, "deleted": deleted}
+	cases := map[string]Entry{"done": done, "closed": closed, "followed": followed, "deleted": deleted}
 	for name, seeded := range cases {
 		t.Run(name, func(t *testing.T) {
 			_, err := Update(rail, db, UpdateParam{
