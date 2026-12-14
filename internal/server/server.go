@@ -7,6 +7,7 @@ import (
 
 	"github.com/CurtisNewbie/dtc/internal/config"
 	"github.com/CurtisNewbie/dtc/internal/static"
+	"github.com/CurtisNewbie/dtc/internal/ticket"
 	"github.com/CurtisNewbie/dtc/internal/web"
 	"github.com/curtisnewbie/miso/middleware/sqlite"
 	"github.com/curtisnewbie/miso/miso"
@@ -17,6 +18,18 @@ func init() {
 
 	// default name of the app
 	miso.SetDefProp(miso.PropAppName, "dtc")
+
+	// apply the ticket table schema once the sqlite component is connected
+	miso.RegisterBootstrapCallback(miso.ComponentBootstrap{
+		Name: "Bootstrap Ticket Table",
+		Bootstrap: func(rail miso.Rail) error {
+			return ticket.AutoMigrate(sqlite.GetDB())
+		},
+		Condition: func(rail miso.Rail) (bool, error) {
+			return miso.GetPropStr(sqlite.PropSqliteFile) != "", nil
+		},
+		Order: miso.BootstrapOrderL1 + 1,
+	})
 
 	// locate the sqlite database before the sqlite component bootstraps
 	miso.PreServerBootstrap(func(rail miso.Rail) error {
@@ -55,6 +68,5 @@ func BootstrapServer() {
 		return nil
 	})
 
-	// boostrap server
 	miso.BootstrapServer(os.Args)
 }

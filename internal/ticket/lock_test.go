@@ -1,0 +1,79 @@
+// Seam: ticket domain service — concurrent writes on one record, and independence between records.
+package ticket
+
+import (
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/curtisnewbie/miso/miso"
+)
+
+func TestConcurrentTransitionsOnOneTicketApplyOnce(t *testing.T) {
+	db := newDB(t)
+	rail := miso.EmptyRail()
+	entry, err := Create(rail, db, CreateParam{Title: "Racy", Home: "dtc", Description: "d", Status: StatusDraft})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	const attempts = 8
+	var wg sync.WaitGroup
+	results := make(chan string, attempts)
+	for i := 0; i < attempts; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := Transition(rail, db, entry.RecordId, StatusReady)
+			results <- errorCode(err)
+		}()
+	}
+	wg.Wait()
+	close(results)
+
+	succeeded, rejected := 0, 0
+	for code := range results {
+		switch code {
+		case "":
+			succeeded++
+		case ErrCodeInvalidTransition:
+			rejected++
+		default:
+			t.Fatalf("unexpected transition result: %q", code)
+		}
+	}
+	if succeeded != 1 || rejected != attempts-1 {
+		t.Fatalf("transitions = %d succeeded / %d rejected, want 1 / %d", succeeded, rejected, attempts-1)
+	}
+}
+
+func TestLockingOneTicketDoesNotBlockAnother(t *testing.T) {
+	db := newDB(t)
+	rail := miso.EmptyRail()
+	held, err := Create(rail, db, CreateParam{Title: "Held", Home: "dtc", Description: "d", Status: StatusDraft})
+	if err != nil {
+		t.Fatalf("Create held: %v", err)
+	}
+	other, err := Create(rail, db, CreateParam{Title: "Other", Home: "dtc", Description: "d", Status: StatusDraft})
+	if err != nil {
+		t.Fatalf("Create other: %v", err)
+	}
+
+	unlock := ticketLocks.lock(held.RecordId)
+	defer unlock()
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := Transition(rail, db, other.RecordId, StatusReady)
+		done <- err
+	}()
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("transition of another ticket: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("a transition of another ticket waited on the held ticket's lock")
+	}
+}

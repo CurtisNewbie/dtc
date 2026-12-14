@@ -1,0 +1,127 @@
+package web
+
+import (
+	"strings"
+
+	"github.com/CurtisNewbie/dtc/internal/ticket"
+	"github.com/curtisnewbie/miso/middleware/sqlite"
+	"github.com/curtisnewbie/miso/miso"
+)
+
+type CreateTicketReq struct {
+	Title       string `json:"title"`
+	Home        string `json:"home"`
+	Description string `json:"description"`
+	Status      string `json:"status"`
+}
+
+type ListTicketReq struct {
+	Page     int      `json:"page" form:"page"`
+	Size     int      `json:"size" form:"size"`
+	Q        string   `json:"q" form:"q"`
+	Statuses []string `json:"status" form:"status"`
+}
+
+type ListTicketRes struct {
+	Page        int             `json:"page"`
+	Size        int             `json:"size"`
+	Total       int64           `json:"total"`
+	Statuses    []ticket.Status `json:"statuses"`
+	MaxTitleLen int             `json:"maxTitleLen"`
+	MaxHomeLen  int             `json:"maxHomeLen"`
+	Tickets     []ticket.Entry  `json:"tickets"`
+}
+
+type StatusTicketReq struct {
+	RecordId string `json:"id"`
+	Status   string `json:"status"`
+}
+
+type UpdateTicketReq struct {
+	RecordId    string `json:"id"`
+	Title       string `json:"title"`
+	Home        string `json:"home"`
+	Description string `json:"description"`
+}
+
+type TicketIDReq struct {
+	RecordId string `json:"id"`
+}
+
+// misoapi-http: POST /ticket/create
+// misoapi-desc: Create a ticket in draft or ready
+func CreateTicket(inb *miso.Inbound, req CreateTicketReq) (ticket.Entry, error) {
+	return ticket.Create(inb.Rail(), sqlite.GetDB(), ticket.CreateParam{
+		Title:       req.Title,
+		Home:        req.Home,
+		Description: req.Description,
+		Status:      req.Status,
+	})
+}
+
+// misoapi-http: POST /ticket/status
+// misoapi-desc: Move a ticket to another status
+func StatusTicket(inb *miso.Inbound, req StatusTicketReq) (ticket.Entry, error) {
+	return ticket.Transition(inb.Rail(), sqlite.GetDB(), req.RecordId, req.Status)
+}
+
+// misoapi-http: POST /ticket/update
+// misoapi-desc: Edit a ticket title, home and description
+func UpdateTicket(inb *miso.Inbound, req UpdateTicketReq) (ticket.Entry, error) {
+	return ticket.Update(inb.Rail(), sqlite.GetDB(), ticket.UpdateParam{
+		RecordId:    req.RecordId,
+		Title:       req.Title,
+		Home:        req.Home,
+		Description: req.Description,
+	})
+}
+
+// misoapi-http: GET /ticket/list
+// misoapi-desc: List tickets, paged and filtered
+func ListTickets(inb *miso.Inbound, req ListTicketReq) (ListTicketRes, error) {
+	return listTickets(inb.Rail(), req, false)
+}
+
+// misoapi-http: GET /ticket/deleted
+// misoapi-desc: List deleted tickets, paged and filtered
+func ListDeletedTickets(inb *miso.Inbound, req ListTicketReq) (ListTicketRes, error) {
+	return listTickets(inb.Rail(), req, true)
+}
+
+// misoapi-http: POST /ticket/delete
+// misoapi-desc: Delete a ticket
+func DeleteTicket(inb *miso.Inbound, req TicketIDReq) (ticket.Entry, error) {
+	return ticket.Delete(inb.Rail(), sqlite.GetDB(), req.RecordId)
+}
+
+// misoapi-http: POST /ticket/restore
+// misoapi-desc: Restore a deleted ticket
+func RestoreTicket(inb *miso.Inbound, req TicketIDReq) (ticket.Entry, error) {
+	return ticket.Restore(inb.Rail(), sqlite.GetDB(), req.RecordId)
+}
+
+func listTickets(rail miso.Rail, req ListTicketReq, deleted bool) (ListTicketRes, error) {
+	param := ticket.ListParam{
+		Page:     req.Page,
+		Size:     req.Size,
+		Keyword:  strings.TrimSpace(req.Q),
+		Statuses: req.Statuses,
+	}
+	list := ticket.List
+	if deleted {
+		list = ticket.ListDeleted
+	}
+	res, err := list(rail, sqlite.GetDB(), param)
+	if err != nil {
+		return ListTicketRes{}, err
+	}
+	return ListTicketRes{
+		Page:        res.Page,
+		Size:        res.Size,
+		Total:       res.Total,
+		Statuses:    ticket.Statuses(),
+		MaxTitleLen: ticket.MaxTitleLen,
+		MaxHomeLen:  ticket.MaxHomeLen,
+		Tickets:     res.Tickets,
+	}, nil
+}

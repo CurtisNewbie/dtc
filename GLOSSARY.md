@@ -1,0 +1,47 @@
+# dtc
+
+A local ticket box: it keeps ideas that already have a decided way of being worked on, so they are
+not forgotten.
+
+## Language
+
+**Ticket**:
+An idea together with the approach already decided for working on it.
+_Avoid_: Note, card, task, issue
+
+**Ticket box**:
+The collection of all non-deleted **Tickets**, browsed through the list or the deleted view.
+_Avoid_: Backlog, board, tracker
+
+**Status**:
+The lifecycle state of a **Ticket**: draft, ready, done, or closed.
+_Avoid_: State, phase, stage
+
+**Draft**:
+A **Ticket** whose approach is still being worked out and whose work has not started.
+_Avoid_: New, open, pending
+
+**Ready**:
+A **Ticket** whose approach is decided and whose work may start.
+_Avoid_: Planned, approved
+
+**Done**:
+A **Ticket** whose work is finished. Terminal: no **Status** leaves it.
+_Avoid_: Complete, closed, resolved
+
+**Closed**:
+A **Ticket** deliberately not done. Not terminal: it may reopen to draft.
+_Avoid_: Cancelled, rejected, archived, deleted
+
+**Home**:
+The place where work on a **Ticket** starts, written as free text — usually the repository or
+repositories to begin with.
+_Avoid_: Project, repo, location, target
+
+**Delete**:
+Flagging a **Ticket** so it leaves the list while its row and **Status** stay. Reversible.
+_Avoid_: Remove, archive, trash
+
+**Restore**:
+Clearing a **Ticket**'s delete flag, returning it to the list with the **Status** it had.
+_Avoid_: Recover, undelete, unarchive

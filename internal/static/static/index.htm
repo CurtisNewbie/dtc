@@ -1,1 +1,719 @@
-Powered by miso v0.4.19.
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ticket Box</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 14px;
+    color: #1f2328;
+    background: #f6f7f9;
+  }
+  main { max-width: 960px; margin: 0 auto; padding: 24px; }
+  .tabs { display: flex; gap: 4px; margin-bottom: 12px; }
+  .tabs button { border-radius: 6px 6px 0 0; border-bottom-color: transparent; }
+  .tabs button[aria-selected="true"] { background: #fff; border-color: #d0d5da; font-weight: 600; }
+  .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .filters input[type="search"] { flex: 1 1 16rem; min-width: 12rem; }
+  .status-filters { display: flex; align-items: center; gap: 12px; }
+  .status-filters label { flex-direction: row; align-items: center; gap: 4px; font-weight: 400; white-space: nowrap; }
+  button {
+    font: inherit;
+    padding: 6px 12px;
+    border: 1px solid #d0d5da;
+    border-radius: 6px;
+    background: #fff;
+    cursor: pointer;
+  }
+  button:disabled { opacity: .55; cursor: default; }
+  button.primary { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+  .table-wrap { overflow-x: auto; }
+  table {
+    width: 100%;
+    min-width: 50rem;
+    border-collapse: collapse;
+    table-layout: fixed;
+    background: #fff;
+    border: 1px solid #e2e5e9;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid #eceff2; }
+  th { font-weight: 600; font-size: 12px; color: #57606a; background: #fafbfc; white-space: nowrap; }
+  tbody tr:last-child td { border-bottom: none; }
+  th:nth-child(1), td:nth-child(1) { width: 40%; }
+  th:nth-child(2), td:nth-child(2) { width: 13%; }
+  th:nth-child(3), td:nth-child(3) { width: 24%; }
+  th:nth-child(4), td:nth-child(4) { width: 23%; }
+  table.deleted th:nth-child(1), table.deleted td:nth-child(1) { width: 32%; }
+  table.deleted th:nth-child(2), table.deleted td:nth-child(2) { width: 11%; }
+  table.deleted th:nth-child(3), table.deleted td:nth-child(3) { width: 21%; }
+  table.deleted th:nth-child(4), table.deleted td:nth-child(4) { width: 20%; }
+  table.deleted th:nth-child(5), table.deleted td:nth-child(5) { width: 16%; }
+  td.cut { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  td.time { white-space: nowrap; }
+  td.empty { color: #57606a; text-align: center; }
+  tr.clickable { cursor: pointer; }
+  tr.clickable:hover td { background: #f6f8fa; }
+  tr.clickable:focus-visible { outline: 2px solid #1f6feb; outline-offset: -2px; }
+  .badge {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: #eef1f4;
+    font-size: 12px;
+  }
+  .pager { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 12px; }
+  .error { color: #b42318; margin: 0 0 12px; }
+  dialog {
+    width: min(34rem, 92vw);
+    max-height: 90vh;
+    padding: 0;
+    border: none;
+    border-radius: 10px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, .18);
+  }
+  dialog[open] { display: flex; flex-direction: column; }
+  dialog form { display: flex; flex-direction: column; min-height: 0; width: 100%; }
+  .dialog-header, .dialog-footer { padding: 12px 16px; }
+  .dialog-header { border-bottom: 1px solid #eceff2; }
+  .dialog-header h2 { margin: 0; font-size: 16px; }
+  .dialog-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px;
+    overflow-y: auto;
+    min-height: 0;
+  }
+  .dialog-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    border-top: 1px solid #eceff2;
+  }
+  label { display: flex; flex-direction: column; gap: 4px; font-weight: 500; }
+  input, select, textarea {
+    font: inherit;
+    padding: 6px 8px;
+    border: 1px solid #d0d5da;
+    border-radius: 6px;
+    background: #fff;
+  }
+  textarea { resize: vertical; }
+  .detail { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; }
+  .detail dt { color: #57606a; font-weight: 500; }
+  .detail dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+  .edit-form { display: flex; flex-direction: column; gap: 12px; }
+  .edit-form[hidden] { display: none; }
+  #t-status-actions { display: flex; gap: 8px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="tabs" role="tablist">
+    <button id="tab-tickets" type="button" role="tab" aria-selected="true">Tickets</button>
+    <button id="tab-deleted" type="button" role="tab" aria-selected="false">Deleted</button>
+  </div>
+
+  <div class="filters">
+    <input id="filter-q" type="search" placeholder="Search title, home, description" aria-label="Search tickets">
+    <div id="filter-statuses" class="status-filters" role="group" aria-label="Status"></div>
+    <button id="reset" type="button" hidden>Reset</button>
+    <button id="refresh" type="button">Refresh</button>
+    <button id="new-ticket" class="primary" type="button" disabled>New Ticket</button>
+  </div>
+
+  <p id="page-error" class="error" hidden></p>
+
+  <div class="table-wrap">
+    <table id="ticket-table">
+      <thead>
+        <tr>
+          <th>Title</th>
+          <th>Status</th>
+          <th>Home</th>
+          <th>Updated At</th>
+          <th id="action-head" hidden>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="tickets"></tbody>
+    </table>
+  </div>
+
+  <footer class="pager">
+    <button id="prev" type="button" disabled>Previous</button>
+    <span id="page-info"></span>
+    <button id="next" type="button" disabled>Next</button>
+  </footer>
+</main>
+
+<dialog id="create-dialog">
+  <form id="create-form" method="dialog">
+    <header class="dialog-header"><h2>New Ticket</h2></header>
+    <div class="dialog-body">
+      <label>Title
+        <input id="f-title" name="title" type="text" required>
+      </label>
+      <label>Home
+        <input id="f-home" name="home" type="text" required>
+      </label>
+      <label>Status
+        <select id="f-status" name="status" required></select>
+      </label>
+      <label>Description
+        <textarea id="f-description" name="description" rows="6" required></textarea>
+      </label>
+      <p id="form-error" class="error" hidden></p>
+    </div>
+    <footer class="dialog-footer">
+      <button id="cancel" type="button">Cancel</button>
+      <button class="primary" type="submit">Create</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog id="ticket-dialog">
+  <header class="dialog-header"><h2 id="t-dialog-title"></h2></header>
+  <div class="dialog-body">
+    <dl class="detail">
+      <dt>Status</dt><dd id="t-status"></dd>
+      <dt>Home</dt><dd id="t-home"></dd>
+      <dt>Description</dt><dd id="t-description"></dd>
+      <dt>Updated At</dt><dd id="t-updated"></dd>
+    </dl>
+    <form id="t-edit-form" class="edit-form" hidden>
+      <label>Title
+        <input id="t-edit-title" name="title" type="text" required>
+      </label>
+      <label>Home
+        <input id="t-edit-home" name="home" type="text" required>
+      </label>
+      <label>Description
+        <textarea id="t-edit-description" name="description" rows="6"></textarea>
+      </label>
+    </form>
+    <p id="t-error" class="error" hidden></p>
+  </div>
+  <footer class="dialog-footer">
+    <span id="t-status-actions"></span>
+    <button id="t-save" class="primary" type="submit" form="t-edit-form" hidden>Save</button>
+    <button id="t-delete" type="button" hidden>Delete</button>
+    <button id="t-close" type="button">Close</button>
+  </footer>
+</dialog>
+
+<script>
+(function () {
+  'use strict';
+
+  var state = {
+    tab: 'tickets',
+    page: 1,
+    size: 20,
+    total: 0,
+    statusesLoaded: false,
+    statuses: [],
+    maxTitleLen: 0,
+    maxHomeLen: 0
+  };
+
+  var keywordTimer = null;
+  var openedTicket = null;
+  var listSeq = 0;
+
+  function byId(id) {
+    return document.getElementById(id);
+  }
+
+  async function switchTab(tab) {
+    if (state.tab === tab) {
+      return;
+    }
+    state.tab = tab;
+    state.page = 1;
+    renderCreateAction();
+    try {
+      await loadList(1);
+    } catch (err) {
+      showPageError(err.message);
+    }
+  }
+
+  function statusLabel(value) {
+    for (var i = 0; i < state.statuses.length; i++) {
+      if (state.statuses[i].value === value) {
+        return state.statuses[i].label;
+      }
+    }
+    return value;
+  }
+
+  async function requestData(url, options) {
+    var res = await fetch(url, options);
+    var body = await res.json();
+    if (body.error) {
+      throw new Error(body.msg || 'Request failed');
+    }
+    return body.data;
+  }
+
+  function selectedStatuses() {
+    var boxes = document.querySelectorAll('#filter-statuses input:checked');
+    return Array.prototype.map.call(boxes, function (box) { return box.value; });
+  }
+
+  function listUrl(page) {
+    var params = new URLSearchParams();
+    params.set('page', page);
+    params.set('size', state.size);
+    var keyword = byId('filter-q').value.trim();
+    if (keyword !== '') {
+      params.set('q', keyword);
+    }
+    selectedStatuses().forEach(function (status) {
+      params.append('status', status);
+    });
+    var endpoint = state.tab === 'deleted' ? '/ticket/deleted' : '/ticket/list';
+    return endpoint + '?' + params.toString();
+  }
+
+  async function loadList(page) {
+    var seq = ++listSeq;
+    var data;
+    try {
+      data = await requestData(listUrl(page));
+    } catch (err) {
+      if (seq === listSeq) {
+        throw err;
+      }
+      return;
+    }
+    if (seq !== listSeq) {
+      return;
+    }
+    renderList(data);
+  }
+
+  async function refresh(page) {
+    try {
+      await loadList(page);
+    } catch (err) {
+      showPageError(err.message);
+    }
+  }
+
+  function renderList(data) {
+    state.page = data.page;
+    state.size = data.size;
+    state.total = data.total;
+    state.statuses = data.statuses || [];
+    state.statusesLoaded = state.statuses.length > 0;
+    state.maxTitleLen = data.maxTitleLen || 0;
+    state.maxHomeLen = data.maxHomeLen || 0;
+    renderStatusFilters();
+    renderTab();
+    showPageError('');
+    applyLimits();
+    byId('new-ticket').disabled = !state.statusesLoaded;
+    renderTable(data.tickets || []);
+    renderPager();
+  }
+
+  function renderTab() {
+    var deleted = state.tab === 'deleted';
+    byId('tab-tickets').setAttribute('aria-selected', String(!deleted));
+    byId('tab-deleted').setAttribute('aria-selected', String(deleted));
+    byId('ticket-table').classList.toggle('deleted', deleted);
+    byId('action-head').hidden = !deleted;
+    renderCreateAction();
+  }
+
+  // Create belongs to the live list: on the Deleted tab its result never shows up.
+  function renderCreateAction() {
+    byId('new-ticket').hidden = state.tab === 'deleted';
+  }
+
+  function applyLimits() {
+    setMaxLength('f-title', state.maxTitleLen);
+    setMaxLength('t-edit-title', state.maxTitleLen);
+    setMaxLength('f-home', state.maxHomeLen);
+    setMaxLength('t-edit-home', state.maxHomeLen);
+  }
+
+  function setMaxLength(id, limit) {
+    if (limit > 0) {
+      byId(id).maxLength = limit;
+    }
+  }
+
+  function renderTable(tickets) {
+    var deleted = state.tab === 'deleted';
+    var tbody = byId('tickets');
+    tbody.textContent = '';
+    if (tickets.length === 0) {
+      var row = document.createElement('tr');
+      var cell = document.createElement('td');
+      cell.colSpan = deleted ? 5 : 4;
+      cell.className = 'empty';
+      cell.textContent = deleted ? 'No deleted tickets.' : 'No tickets yet.';
+      row.appendChild(cell);
+      tbody.appendChild(row);
+      return;
+    }
+    tickets.forEach(function (ticket) {
+      var row = document.createElement('tr');
+      if (deleted) {
+        row.appendChild(cutCell(ticket.title));
+        row.appendChild(statusCell(ticket.status));
+        row.appendChild(cutCell(ticket.home));
+        row.appendChild(timeCell(ticket.updatedAt));
+        row.appendChild(restoreCell(ticket));
+      } else {
+        row.className = 'clickable';
+        row.tabIndex = 0;
+        row.appendChild(cutCell(ticket.title));
+        row.appendChild(statusCell(ticket.status));
+        row.appendChild(cutCell(ticket.home));
+        row.appendChild(timeCell(ticket.updatedAt));
+        row.addEventListener('click', function () { openTicket(ticket); });
+        row.addEventListener('keydown', function (event) {
+          if (event.key === 'Enter') openTicket(ticket);
+        });
+      }
+      tbody.appendChild(row);
+    });
+  }
+
+  function restoreCell(ticket) {
+    var cell = document.createElement('td');
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = 'Restore';
+    button.addEventListener('click', function () { restoreTicket(ticket); });
+    cell.appendChild(button);
+    return cell;
+  }
+
+  function cutCell(text) {
+    var cell = document.createElement('td');
+    cell.className = 'cut';
+    cell.textContent = text;
+    cell.title = text;
+    return cell;
+  }
+
+  function statusCell(status) {
+    var cell = document.createElement('td');
+    var badge = document.createElement('span');
+    badge.className = 'badge';
+    badge.textContent = statusLabel(status);
+    cell.appendChild(badge);
+    return cell;
+  }
+
+  function timeCell(value) {
+    var cell = document.createElement('td');
+    cell.className = 'time';
+    cell.textContent = new Date(value).toLocaleString();
+    return cell;
+  }
+
+  function renderPager() {
+    var pages = Math.max(1, Math.ceil(state.total / state.size));
+    byId('page-info').textContent =
+      'Page ' + state.page + ' of ' + pages + ' \u00b7 ' + state.total + (state.total === 1 ? ' ticket' : ' tickets');
+    byId('prev').disabled = state.page <= 1;
+    byId('next').disabled = state.page >= pages;
+  }
+
+  function renderStatusFilters() {
+    var group = byId('filter-statuses');
+    var signature = state.statuses.map(function (status) {
+      return status.value + '=' + status.label;
+    }).join('\n');
+    if (group.dataset.signature === signature && group.childElementCount > 0) {
+      return;
+    }
+    var checked = selectedStatuses();
+    group.textContent = '';
+    state.statuses.forEach(function (status) {
+      var label = document.createElement('label');
+      var box = document.createElement('input');
+      box.type = 'checkbox';
+      box.value = status.value;
+      box.checked = checked.indexOf(status.value) !== -1;
+      label.appendChild(box);
+      label.appendChild(document.createTextNode(status.label));
+      group.appendChild(label);
+    });
+    group.dataset.signature = signature;
+  }
+
+  function filtersActive() {
+    return byId('filter-q').value.trim() !== '' || selectedStatuses().length > 0;
+  }
+
+  function renderReset() {
+    byId('reset').hidden = !filtersActive();
+  }
+
+  function resetFilters() {
+    byId('filter-q').value = '';
+    var boxes = document.querySelectorAll('#filter-statuses input');
+    Array.prototype.forEach.call(boxes, function (box) { box.checked = false; });
+    renderReset();
+    refresh(1);
+  }
+
+  function renderStatusOptions() {
+    var select = byId('f-status');
+    select.textContent = '';
+    state.statuses.forEach(function (status) {
+      if (!status.creatable) return;
+      var option = document.createElement('option');
+      option.value = status.value;
+      option.textContent = status.label;
+      select.appendChild(option);
+    });
+  }
+
+  function openDialog() {
+    if (!state.statusesLoaded || state.tab === 'deleted') {
+      return;
+    }
+    byId('create-form').reset();
+    byId('form-error').hidden = true;
+    renderStatusOptions();
+    byId('page-error').hidden = true;
+    byId('create-dialog').showModal();
+  }
+
+  function closeDialog() {
+    byId('create-dialog').close();
+  }
+
+  function openTicket(ticket) {
+    showTicketError('');
+    renderTicket(ticket);
+    var dialog = byId('ticket-dialog');
+    if (!dialog.open) {
+      dialog.showModal();
+    }
+  }
+
+  function renderTicket(ticket) {
+    openedTicket = ticket;
+    byId('t-dialog-title').textContent = ticket.editable ? 'Edit Ticket' : ticket.title;
+    byId('t-status').textContent = statusLabel(ticket.status);
+    byId('t-home').textContent = ticket.home;
+    byId('t-description').textContent = ticket.description;
+    byId('t-updated').textContent = new Date(ticket.updatedAt).toLocaleString();
+    byId('t-delete').hidden = !ticket.deletable;
+    renderEditFields(ticket);
+    renderStatusActions(ticket);
+  }
+
+  function renderEditFields(ticket) {
+    setDetailRow('t-home', !ticket.editable);
+    setDetailRow('t-description', !ticket.editable);
+    byId('t-edit-form').hidden = !ticket.editable;
+    byId('t-save').hidden = !ticket.editable;
+    if (!ticket.editable) {
+      return;
+    }
+    byId('t-edit-title').value = ticket.title;
+    byId('t-edit-home').value = ticket.home;
+    byId('t-edit-description').value = ticket.description;
+  }
+
+  function setDetailRow(ddId, visible) {
+    var dd = byId(ddId);
+    dd.hidden = !visible;
+    if (dd.previousElementSibling) {
+      dd.previousElementSibling.hidden = !visible;
+    }
+  }
+
+  function renderStatusActions(ticket) {
+    var box = byId('t-status-actions');
+    box.textContent = '';
+    ticket.nextStatuses.forEach(function (target) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = statusLabel(target);
+      button.addEventListener('click', function () { changeStatus(ticket, target); });
+      box.appendChild(button);
+    });
+  }
+
+  function closeTicket() {
+    byId('ticket-dialog').close();
+  }
+
+  async function deleteTicket() {
+    if (!openedTicket) {
+      return;
+    }
+    if (!confirm('Delete "' + openedTicket.title + '"? It leaves the list but stays on the Deleted tab.')) {
+      return;
+    }
+    try {
+      await requestData('/ticket/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: openedTicket.id })
+      });
+    } catch (err) {
+      showTicketError(err.message);
+      return;
+    }
+    closeTicket();
+    await refresh(state.page);
+  }
+
+  async function restoreTicket(ticket) {
+    if (!confirm('Restore "' + ticket.title + '"? It returns to the list with status ' + statusLabel(ticket.status) + '.')) {
+      return;
+    }
+    try {
+      await requestData('/ticket/restore', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: ticket.id })
+      });
+    } catch (err) {
+      showPageError(err.message);
+      return;
+    }
+    await refresh(state.page);
+  }
+
+  async function changeStatus(ticket, target) {
+    var label = statusLabel(target);
+    if (!confirm('Change the status of "' + ticket.title + '" to ' + label + '?')) {
+      return;
+    }
+    var updated;
+    try {
+      updated = await requestData('/ticket/status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: ticket.id, status: target })
+      });
+    } catch (err) {
+      showTicketError(err.message);
+      return;
+    }
+    showTicketError('');
+    await refresh(state.page);
+    renderTicket(updated);
+  }
+
+  async function saveTicket(ticket) {
+    var payload = {
+      id: ticket.id,
+      title: byId('t-edit-title').value,
+      home: byId('t-edit-home').value,
+      description: byId('t-edit-description').value
+    };
+    if (!confirm('Save changes to "' + ticket.title + '"?')) {
+      return;
+    }
+    var updated;
+    try {
+      updated = await requestData('/ticket/update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+    } catch (err) {
+      showTicketError(err.message);
+      return;
+    }
+    showTicketError('');
+    await refresh(state.page);
+    renderTicket(updated);
+  }
+
+  function showTicketError(message) {
+    var node = byId('t-error');
+    node.textContent = message;
+    node.hidden = !message;
+  }
+
+  function showPageError(message) {
+    var node = byId('page-error');
+    node.textContent = message;
+    node.hidden = !message;
+  }
+
+  function showFormError(message) {
+    var node = byId('form-error');
+    node.textContent = message;
+    node.hidden = !message;
+  }
+
+  async function submitCreate(event) {
+    event.preventDefault();
+    var payload = {
+      title: byId('f-title').value,
+      home: byId('f-home').value,
+      description: byId('f-description').value,
+      status: byId('f-status').value
+    };
+    try {
+      await requestData('/ticket/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+    } catch (err) {
+      showFormError(err.message);
+      return;
+    }
+    closeDialog();
+    await refresh(1);
+  }
+
+  function init() {
+    byId('new-ticket').addEventListener('click', openDialog);
+    byId('tab-tickets').addEventListener('click', function () { switchTab('tickets'); });
+    byId('tab-deleted').addEventListener('click', function () { switchTab('deleted'); });
+    byId('refresh').addEventListener('click', function () { refresh(state.page); });
+    byId('reset').addEventListener('click', resetFilters);
+    byId('filter-statuses').addEventListener('change', function () {
+      renderReset();
+      refresh(1);
+    });
+    byId('filter-q').addEventListener('input', function () {
+      renderReset();
+      clearTimeout(keywordTimer);
+      keywordTimer = window.setTimeout(function () { refresh(1); }, 300);
+    });
+    byId('prev').addEventListener('click', function () {
+      if (state.page > 1) refresh(state.page - 1);
+    });
+    byId('next').addEventListener('click', function () { refresh(state.page + 1); });
+    byId('cancel').addEventListener('click', closeDialog);
+    byId('create-form').addEventListener('submit', submitCreate);
+    byId('t-edit-form').addEventListener('submit', function (event) {
+      event.preventDefault();
+      saveTicket(openedTicket);
+    });
+    byId('t-close').addEventListener('click', closeTicket);
+    byId('t-delete').addEventListener('click', deleteTicket);
+    renderReset();
+    refresh(1);
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
