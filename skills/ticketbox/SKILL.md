@@ -58,11 +58,22 @@ chosen — and move the ticket to `followed` with one sentence saying what you a
 ```sh
 curl -s -X POST 'http://127.0.0.1:7788/ticket/status' \
   -H 'Content-Type: application/json' \
-  -d '{"id":"201M9SR9ZX1ACCWSRVHM6RW6PY0","status":"followed","remark":"Add an exact home filter to /ticket/list"}'
+  -d '{"id":"201M9SR9ZX1ACCWSRVHM6RW6PY0","status":"followed","remark":"Add an exact home filter to /ticket/list | repo=/Users/me/dev/git/myrepo session=ses_2fQ9xRk1"}'
 ```
 
 The remark is required by this workflow even though the API accepts it empty: it is how the user sees
 which ticket you took and why. Keep it to one line; the ticket description is where the plan belongs.
+
+Every followed and done remark ends with the same two keys, separated from the summary by ` | `, so
+the user can look up afterwards which run touched the ticket:
+
+- `repo=` the absolute path of the checkout you are working in, not the ticket's `home` value.
+- `session=` your agent session id — `$OPENCODE_SESSION_ID` under opencode. When no session id
+  exists, put the agent and model name there instead; keep the key.
+
+```
+<one-line summary> | repo=/Users/me/dev/git/myrepo session=ses_2fQ9xRk1
+```
 
 While a ticket is `followed`, its title, home and description are frozen — `/ticket/update` answers
 `TICKET_READ_ONLY`. The text is the user's, so do not rewrite it even where it is editable: say what
@@ -76,13 +87,13 @@ move is legal.
 ```sh
 curl -s -X POST 'http://127.0.0.1:7788/ticket/status' \
   -H 'Content-Type: application/json' \
-  -d '{"id":"201M9SR9ZX1ACCWSRVHM6RW6PY0","status":"done","remark":"Implemented in a1b2c3d; tests green"}'
+  -d '{"id":"201M9SR9ZX1ACCWSRVHM6RW6PY0","status":"done","remark":"Implemented in a1b2c3d; tests green | repo=/Users/me/dev/git/myrepo session=ses_2fQ9xRk1"}'
 ```
 
 The remark is required here too, and it is the durable record of the work: name the commit, the
-files, or the verification that proves it landed. A remark is written only by the move that enters
-followed or done, and there is no way to edit it afterwards — `done` is terminal — so say the true
-thing the first time.
+files, or the verification that proves it landed, then close with the same `repo=`/`session=` tail
+as in step 3. A remark is written only by the move that enters followed or done, and there is no
+way to edit it afterwards — `done` is terminal — so say the true thing the first time.
 
 ## 5. Hand it back to ready
 
