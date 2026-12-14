@@ -20,8 +20,34 @@
   .tabs button[aria-selected="true"] { background: #fff; border-color: #d0d5da; font-weight: 600; }
   .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
   .filters input[type="search"] { flex: 1 1 16rem; min-width: 12rem; }
-  .status-filters { display: flex; align-items: center; gap: 12px; }
-  .status-filters label { flex-direction: row; align-items: center; gap: 4px; font-weight: 400; white-space: nowrap; }
+  .status-filter { position: relative; }
+  #status-toggle { display: flex; align-items: center; gap: 6px; }
+  #status-toggle .chevron { font-size: 10px; color: #57606a; }
+  #status-toggle[aria-expanded="true"] { background: #f6f8fa; border-color: #b6bcc2; }
+  .status-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    z-index: 10;
+    min-width: 12rem;
+    padding: 4px;
+    background: #fff;
+    border: 1px solid #d0d5da;
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .12);
+  }
+  .status-menu[hidden] { display: none; }
+  .status-menu label {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    font-weight: 400;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .status-menu label:hover { background: #f6f8fa; }
   button {
     font: inherit;
     padding: 6px 12px;
@@ -123,7 +149,13 @@
 
   <div class="filters">
     <input id="filter-q" type="search" placeholder="Search title, home, description" aria-label="Search tickets">
-    <div id="filter-statuses" class="status-filters" role="group" aria-label="Status"></div>
+    <div id="status-filter" class="status-filter">
+      <button id="status-toggle" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="status-menu">
+        <span id="status-summary">All statuses</span>
+        <span class="chevron" aria-hidden="true">&#9662;</span>
+      </button>
+      <div id="status-menu" class="status-menu" role="group" aria-label="Status" hidden></div>
+    </div>
     <button id="reset" type="button" hidden>Reset</button>
     <button id="refresh" type="button">Refresh</button>
     <button id="new-ticket" class="primary" type="button" disabled>New Ticket</button>
@@ -264,7 +296,7 @@
   }
 
   function selectedStatuses() {
-    var boxes = document.querySelectorAll('#filter-statuses input:checked');
+    var boxes = document.querySelectorAll('#status-menu input:checked');
     return Array.prototype.map.call(boxes, function (box) { return box.value; });
   }
 
@@ -433,15 +465,16 @@
   }
 
   function renderStatusFilters() {
-    var group = byId('filter-statuses');
+    var menu = byId('status-menu');
     var signature = state.statuses.map(function (status) {
       return status.value + '=' + status.label;
     }).join('\n');
-    if (group.dataset.signature === signature && group.childElementCount > 0) {
+    if (menu.dataset.signature === signature && menu.childElementCount > 0) {
+      renderStatusSummary();
       return;
     }
     var checked = selectedStatuses();
-    group.textContent = '';
+    menu.textContent = '';
     state.statuses.forEach(function (status) {
       var label = document.createElement('label');
       var box = document.createElement('input');
@@ -450,9 +483,30 @@
       box.checked = checked.indexOf(status.value) !== -1;
       label.appendChild(box);
       label.appendChild(document.createTextNode(status.label));
-      group.appendChild(label);
+      menu.appendChild(label);
     });
-    group.dataset.signature = signature;
+    menu.dataset.signature = signature;
+    renderStatusSummary();
+  }
+
+  function statusSummary() {
+    var picked = selectedStatuses();
+    if (picked.length === 0 || picked.length === state.statuses.length) {
+      return 'All statuses';
+    }
+    if (picked.length === 1) {
+      return statusLabel(picked[0]);
+    }
+    return picked.length + ' statuses';
+  }
+
+  function renderStatusSummary() {
+    byId('status-summary').textContent = statusSummary();
+  }
+
+  function setStatusMenu(open) {
+    byId('status-menu').hidden = !open;
+    byId('status-toggle').setAttribute('aria-expanded', open ? 'true' : 'false');
   }
 
   function filtersActive() {
@@ -465,8 +519,9 @@
 
   function resetFilters() {
     byId('filter-q').value = '';
-    var boxes = document.querySelectorAll('#filter-statuses input');
+    var boxes = document.querySelectorAll('#status-menu input');
     Array.prototype.forEach.call(boxes, function (box) { box.checked = false; });
+    renderStatusSummary();
     renderReset();
     refresh(1);
   }
@@ -687,9 +742,26 @@
     byId('tab-deleted').addEventListener('click', function () { switchTab('deleted'); });
     byId('refresh').addEventListener('click', function () { refresh(state.page); });
     byId('reset').addEventListener('click', resetFilters);
-    byId('filter-statuses').addEventListener('change', function () {
+    byId('status-toggle').addEventListener('click', function () {
+      setStatusMenu(byId('status-menu').hidden);
+    });
+    byId('status-menu').addEventListener('change', function () {
+      renderStatusSummary();
       renderReset();
       refresh(1);
+    });
+    document.addEventListener('click', function (event) {
+      if (byId('status-menu').hidden || byId('status-filter').contains(event.target)) {
+        return;
+      }
+      setStatusMenu(false);
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key !== 'Escape' || byId('status-menu').hidden) {
+        return;
+      }
+      setStatusMenu(false);
+      byId('status-toggle').focus();
     });
     byId('filter-q').addEventListener('input', function () {
       renderReset();
