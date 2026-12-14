@@ -54,7 +54,18 @@ func init() {
 	})
 }
 
-func BootstrapServer() {
+// BootstrapServer starts the app. embeddedConf is the bundled conf.yml; it is loaded as the base
+// configuration, then miso reads conf.yml (if present), environment variables and cli args, which
+// all override it.
+func BootstrapServer(embeddedConf string) {
+	// load the bundled config first: it does not mark the config as loaded, so miso still merges
+	// the file, environment and cli args on top of it
+	if embeddedConf != "" {
+		if err := miso.App().Config().LoadConfigFromStr(embeddedConf); err != nil {
+			miso.EmptyRail().Fatalf("failed to load embedded conf.yml, %v", err)
+		}
+	}
+
 	// host static files, the UI is served at '/'
 	static.PrepareWebStaticFs()
 

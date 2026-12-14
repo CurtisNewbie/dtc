@@ -29,5 +29,3 @@ sqlite:
 
 logging:
   level: "info"
-  rolling:
-    file: "logs/dtc.log"

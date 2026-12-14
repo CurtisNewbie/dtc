@@ -18,7 +18,7 @@ implementation tickets for changing dtc itself stay in `.scratch/` (see the agen
 
 ```
 main.go                 // miso.BootstrapServer, nothing else
-conf.yml                // miso config
+conf.yml                // miso config, embedded into the binary; a conf.yml in cwd still overrides it
 internal/server/        // bootstrap wiring, callbacks, version
 internal/config/        // props and defaults; sqlite path
 internal/ticket/        // ticket model, queries, transitions
