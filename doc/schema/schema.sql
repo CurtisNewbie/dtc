@@ -1,3 +1,0 @@
--- dtc full schema baseline.
--- Latest CREATE TABLE DDL for the SQLite database at ~/.dtc/dtc.db.
--- Every change updates this file and appends a block to alter_ddl.sql.

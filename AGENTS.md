@@ -25,7 +25,6 @@ internal/web/           // route registration (misoapi generated body)
 internal/domain/        // domain logic
 internal/repo/          // data access
 internal/static/        // embedded frontend, served at /static
-doc/schema/             // schema.sql baseline + alter_ddl.sql increments
 doc/agents/             // workflow docs
 ```
 
@@ -40,9 +39,8 @@ go run .                # http://127.0.0.1:7788, UI at /static
 ## Database
 
 SQLite at `~/.dtc/dtc.db`, connected by the miso sqlite middleware; `internal/config` resolves the
-path and creates `~/.dtc` before the component bootstraps. The schema record is `doc/schema/`:
-`schema.sql` is the current full baseline, `alter_ddl.sql` the append-only increments. A table
-change updates both.
+path and creates `~/.dtc` before the component bootstraps. The schema is defined by the GORM model
+structs and applied by `AutoMigrate` on startup — there is no separate DDL snapshot to maintain.
 
 ## Agent skills
 

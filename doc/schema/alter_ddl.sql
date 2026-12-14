@@ -1,6 +1,0 @@
--- =============================================================================
--- dtc incremental DDL
--- New tables/columns are appended as incremental scripts; history is never
--- rewritten. schema.sql is the full baseline; this file records every change,
--- executed in order by online environments.
--- =============================================================================
