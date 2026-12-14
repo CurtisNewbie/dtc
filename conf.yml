@@ -1,0 +1,33 @@
+# https://github.com/CurtisNewbie/miso/blob/main/doc/config.md
+
+# production mode, must be true in production.
+mode.production: false
+
+# http server, local only
+server:
+  enabled: true
+  host: 127.0.0.1
+  port: 7788
+  request-log:
+    enabled: true
+  health-check-url: "" # disabled: local-only service
+  log-routes: true
+  graceful-shutdown-time-sec: 30
+  pprof:
+    enabled: false
+  api-doc:
+    enabled: true
+    file: "./doc/api.md" # generated api doc file
+    web:
+      enabled: true
+    path-prefix-app: true
+
+# sqlite configuration
+# file is resolved at startup by internal/config: ~/.dtc/dtc.db
+sqlite:
+  file: ""
+
+logging:
+  level: "info"
+  rolling:
+    file: "logs/dtc.log"
