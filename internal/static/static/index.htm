@@ -147,15 +147,17 @@
   #create-dialog { width: min(46rem, 94vw); }
   #ticket-dialog { width: min(56rem, 94vw); }
   .unsaved-edit-chip {
+    --chip-width: 10.5rem;
+    --chip-gap: 0.5rem;
     position: fixed;
     top: 50%;
-    right: max(0.5rem, calc((100vw - min(56rem, 94vw)) / 2 - 7rem));
+    right: max(var(--chip-gap), calc((100vw - min(56rem, 94vw)) / 2 - var(--chip-width) - var(--chip-gap)));
     transform: translateY(-50%);
     display: flex;
     flex-direction: column;
     align-items: stretch;
     gap: 6px;
-    min-width: 6.5rem;
+    width: var(--chip-width);
     padding: 8px;
     border: 1px solid #d0d5da;
     border-radius: 8px;
@@ -165,7 +167,50 @@
     text-align: center;
     z-index: 1;
   }
-  #create-dialog .unsaved-edit-chip { right: max(0.5rem, calc((100vw - min(46rem, 94vw)) / 2 - 7rem)); }
+  #create-dialog .unsaved-edit-chip { right: max(var(--chip-gap), calc((100vw - min(46rem, 94vw)) / 2 - var(--chip-width) - var(--chip-gap))); }
+  @media (max-width: 79rem) {
+    #ticket-dialog .unsaved-edit-chip {
+      position: static;
+      transform: none;
+      order: -1;
+      width: auto;
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 8px;
+      padding: 8px 16px;
+      border: none;
+      border-bottom: 1px solid #eceff2;
+      border-radius: 10px 10px 0 0;
+      box-shadow: none;
+      text-align: left;
+    }
+  }
+  @media (max-width: 69rem) {
+    #create-dialog .unsaved-edit-chip {
+      position: static;
+      transform: none;
+      order: -1;
+      width: auto;
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 8px;
+      padding: 8px 16px;
+      border: none;
+      border-bottom: 1px solid #eceff2;
+      border-radius: 10px 10px 0 0;
+      box-shadow: none;
+      text-align: left;
+    }
+    #create-dialog .unsaved-edit-chip-button {
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 8px;
+      text-align: left;
+    }
+  }
   .unsaved-edit-chip[hidden] { display: none; }
   .unsaved-edit-chip-age { color: #57606a; }
   .unsaved-edit-chip-count { color: #57606a; }
