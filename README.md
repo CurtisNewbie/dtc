@@ -6,6 +6,9 @@ A ticket records an idea together with the approach already decided for working 
 is not lost. Tickets are stored in a local SQLite database (`~/.dtc/dtc.db`); the service listens on
 `127.0.0.1:7788` only. An agent can read tickets, update them and append comments on request.
 
+The web UI manages saved Home Options that autocomplete the free-text Home field on Tickets, alongside
+the Tickets and Deleted tabs.
+
 Built with Go, [miso](https://github.com/curtisnewbie/miso) and an embedded JavaScript frontend.
 
 ## Agent skill

@@ -12,3 +12,6 @@ empty until one finds a mistake here.
 - **Dead control**: a toggle or action is shown while its precondition is false (no changes → Show
   Diff), or its dependent pane stays open when the precondition disappears; hide the action when it
   cannot act and close its pane when the precondition becomes false.
+- **SQLite ASCII-only case folding**: SQLite `lower()` and `LIKE` fold ASCII only, so a
+  case-insensitive uniqueness check or search over user-entered text accepts duplicates or misses
+  non-ASCII variants; store a Go-folded key at write time and compare/search that column.

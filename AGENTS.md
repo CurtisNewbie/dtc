@@ -22,6 +22,7 @@ conf.yml                // miso config, embedded into the binary; a conf.yml in 
 internal/server/        // bootstrap wiring, callbacks, version
 internal/config/        // props and defaults; sqlite path
 internal/ticket/        // ticket model, queries, transitions
+internal/homeoption/    // Home Option model, queries and CRUD
 internal/web/           // handlers and misoapi-generated registration
 internal/static/        // embedded frontend, served at /static
 doc/agents/             // workflow docs
@@ -40,7 +41,7 @@ go run .                # http://127.0.0.1:7788, UI at /static
 To check the embedded UI against isolated data, build first (`go build -o <tmp>/dtc .`; `go run .`
 with an overridden `HOME` tries to download the Go toolchain there), then run
 `HOME=<tmp> MISO_SERVER_PORT=17788 MISO_DTC_OPEN_URL=false <tmp>/dtc`; its SQLite file is
-`<tmp>/.dtc/dtc.db`. Seed tickets/comments over the HTTP API.
+`<tmp>/.dtc/dtc.db`. Seed tickets, comments and Home Options over the HTTP API.
 
 ## Database
 
