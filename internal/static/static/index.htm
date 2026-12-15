@@ -1081,13 +1081,6 @@
       nodes.chip.hidden = true;
       return;
     }
-    var fields = ticketEditFields();
-    var differs = fields.title !== edit.title || fields.home !== edit.home ||
-      fields.description !== edit.description;
-    if (!differs && !edit.dirty) {
-      nodes.chip.hidden = true;
-      return;
-    }
     nodes.age.textContent = unsavedEditAge(edit.editedAt);
     byId('ticket-unsaved-edit-sync').hidden = !edit.dirty;
     nodes.chip.hidden = false;
