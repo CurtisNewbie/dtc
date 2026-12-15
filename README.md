@@ -4,7 +4,7 @@ desktop trash can — a local ticket box.
 
 A ticket records an idea together with the approach already decided for working on it, so the idea
 is not lost. Tickets are stored in a local SQLite database (`~/.dtc/dtc.db`); the service listens on
-`127.0.0.1:7788` only. An agent can read tickets and update them on request.
+`127.0.0.1:7788` only. An agent can read tickets, update them and append comments on request.
 
 Built with Go, [miso](https://github.com/curtisnewbie/miso) and an embedded JavaScript frontend.
 

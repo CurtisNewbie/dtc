@@ -37,6 +37,11 @@ go install .            # installs ~/go/bin/dtc; restart running dtc to load emb
 go run .                # http://127.0.0.1:7788, UI at /static
 ```
 
+To check the embedded UI against isolated data, build first (`go build -o <tmp>/dtc .`; `go run .`
+with an overridden `HOME` tries to download the Go toolchain there), then run
+`HOME=<tmp> MISO_SERVER_PORT=17788 MISO_DTC_OPEN_URL=false <tmp>/dtc`; its SQLite file is
+`<tmp>/.dtc/dtc.db`. Seed tickets/comments over the HTTP API.
+
 ## Database
 
 SQLite at `~/.dtc/dtc.db`, connected by the miso sqlite middleware; `internal/config` resolves the
