@@ -1720,6 +1720,13 @@
     badge.hidden = !openedTicket || !openedTicket.editable || !ticketEditHasChanges();
   }
 
+  function syncSaveVisibility() {
+    var editable = !!openedTicket && openedTicket.editable;
+    var visible = !!openedTicket &&
+      DtcTicketLogic.saveButtonVisible(editable, ticketEditHasChanges(), ticketReviewOn);
+    byId('t-save').hidden = !visible;
+  }
+
   function syncTicketDiffAvailability() {
     var editable = !!openedTicket && openedTicket.editable;
     var hasChanges = editable && ticketEditHasChanges();
@@ -1891,7 +1898,7 @@
     byId('t-dialog-title').textContent = next ? 'Review Changes' : 'Edit Ticket';
     byId('t-edit-form').hidden = next;
     byId('t-diff-pane').hidden = next || !ticketDiffOn || !editable;
-    byId('t-save').hidden = next || !editable;
+    syncSaveVisibility();
     byId('t-delete').hidden = next || !openedTicket || !openedTicket.deletable;
     byId('t-close').hidden = next;
     byId('t-review-cancel').hidden = !next;
@@ -2233,6 +2240,7 @@
     byId('t-edit-description').value = edit.description || '';
     closeHomeAutocomplete(homeAutocompletes.edit);
     syncTicketDiffAvailability();
+    syncSaveVisibility();
     refreshTicketDiffIfOn();
     renderTicketEditChip();
     renderUnsavedBadge();
@@ -2245,6 +2253,7 @@
     byId('t-edit-description').value = base.description;
     closeHomeAutocomplete(homeAutocompletes.edit);
     syncTicketDiffAvailability();
+    syncSaveVisibility();
   }
 
   async function discardTicketEdit() {
@@ -3036,7 +3045,7 @@
       byId('t-edit-description').value = ticket.description;
     }
     byId('t-delete').hidden = !ticket.deletable;
-    byId('t-save').hidden = ticketReviewOn || !editable;
+    syncSaveVisibility();
     renderEditStatus(ticket);
     syncReadyVisibility();
     syncTicketDiffAvailability();
@@ -3400,6 +3409,7 @@
       scheduleTicketEditSave();
       renderUnsavedBadge();
       syncTicketDiffAvailability();
+      syncSaveVisibility();
       if (ticketDiffOn) {
         scheduleTicketDiff();
       }

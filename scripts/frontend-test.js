@@ -76,6 +76,13 @@ test('diffToggleVisible shows only for an editable ticket with changes outside r
   assert.equal(logic.diffToggleVisible(true, true, true), false);
 });
 
+test('saveButtonVisible shows only for an editable ticket with changes outside review', () => {
+  assert.equal(logic.saveButtonVisible(true, true, false), true);
+  assert.equal(logic.saveButtonVisible(true, false, false), false);
+  assert.equal(logic.saveButtonVisible(false, true, false), false);
+  assert.equal(logic.saveButtonVisible(true, true, true), false);
+});
+
 test('fieldsMatch compares Title, Home and Description only', () => {
   const saved = { title: 'Title', home: 'Home', description: 'Description', status: 'draft' };
   assert.equal(logic.fieldsMatch({ title: 'Title', home: 'Home', description: 'Description' }, saved), true);

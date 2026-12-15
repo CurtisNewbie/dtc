@@ -179,6 +179,10 @@
     return !!editable && !!hasChanges && !reviewOn;
   }
 
+  function saveButtonVisible(editable, hasChanges, reviewOn) {
+    return !!editable && !!hasChanges && !reviewOn;
+  }
+
   function readyButtonVisible(editable, status, reviewOn, nextStatuses) {
     return !!editable && status === 'draft' && !reviewOn &&
       Array.isArray(nextStatuses) && nextStatuses.indexOf('ready') !== -1;
@@ -356,6 +360,7 @@
     fieldRows: fieldRows,
     saveAction: saveAction,
     diffToggleVisible: diffToggleVisible,
+    saveButtonVisible: saveButtonVisible,
     readyButtonVisible: readyButtonVisible,
     fieldsMatch: fieldsMatch,
     statusChangeOutcome: statusChangeOutcome,
