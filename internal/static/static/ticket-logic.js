@@ -171,6 +171,21 @@
     return !!editable && !!hasChanges && !reviewOn;
   }
 
+  function readyButtonVisible(editable, status, reviewOn, nextStatuses) {
+    return !!editable && status === 'draft' && !reviewOn &&
+      Array.isArray(nextStatuses) && nextStatuses.indexOf('ready') !== -1;
+  }
+
+  function fieldsMatch(fields, saved) {
+    return fields.title === saved.title &&
+      fields.home === saved.home &&
+      fields.description === saved.description;
+  }
+
+  function statusChangeOutcome(fields, saved) {
+    return fieldsMatch(fields, saved) ? 'close' : 'stay';
+  }
+
   function rowActions(ticket, deleted) {
     if (deleted) {
       var actions = [ACTION_VIEW];
@@ -229,6 +244,9 @@
     fieldRows: fieldRows,
     saveAction: saveAction,
     diffToggleVisible: diffToggleVisible,
+    readyButtonVisible: readyButtonVisible,
+    fieldsMatch: fieldsMatch,
+    statusChangeOutcome: statusChangeOutcome,
     rowActions: rowActions,
     formatTime: formatTime,
     commentPanel: commentPanel,

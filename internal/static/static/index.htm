@@ -83,7 +83,7 @@
     color: var(--text);
     background: var(--bg);
   }
-  main { max-width: 960px; margin: 0 auto; padding: 24px; }
+  main { max-width: 1600px; margin: 0 auto; padding: 24px; }
   .main-header { display: flex; justify-content: flex-end; margin-bottom: 8px; }
   #theme-toggle::before { content: var(--theme-label); }
   .tabs { display: flex; gap: 4px; margin-bottom: 12px; }
@@ -133,7 +133,7 @@
   .table-wrap { overflow-x: auto; }
   table {
     width: 100%;
-    min-width: 50rem;
+    min-width: 72rem;
     border-collapse: collapse;
     table-layout: fixed;
     background: var(--surface);
@@ -144,12 +144,14 @@
   th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border-inner); }
   th { font-weight: 600; font-size: 12px; color: var(--text-muted); background: var(--surface-muted); white-space: nowrap; }
   tbody tr:last-child td { border-bottom: none; }
-  th:nth-child(1), td:nth-child(1) { width: 32%; }
-  th:nth-child(2), td:nth-child(2) { width: 11%; }
-  th:nth-child(3), td:nth-child(3) { width: 20%; }
-  th:nth-child(4), td:nth-child(4) { width: 18%; }
-  th:nth-child(5), td:nth-child(5) { width: 19%; }
+  th:nth-child(1), td:nth-child(1) { width: 24%; }
+  th:nth-child(2), td:nth-child(2) { width: 25%; }
+  th:nth-child(3), td:nth-child(3) { width: 10%; }
+  th:nth-child(4), td:nth-child(4) { width: 14%; }
+  th:nth-child(5), td:nth-child(5) { width: 14%; }
+  th:nth-child(6), td:nth-child(6) { width: 13%; }
   td.cut { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  td.record-id { white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
   td.time { white-space: nowrap; }
   td.empty { color: var(--text-muted); text-align: center; }
   .row-actions { display: flex; align-items: center; gap: 8px; }
@@ -545,6 +547,7 @@
     <table id="ticket-table">
       <thead>
         <tr>
+          <th>Record ID</th>
           <th>Title</th>
           <th>Status</th>
           <th>Home</th>
@@ -661,6 +664,7 @@
   </div>
   <footer class="dialog-footer">
     <button id="t-delete" class="danger" type="button" hidden>Delete</button>
+    <button id="t-ready" type="button" hidden>Ready</button>
     <button id="t-save" class="primary" type="submit" form="t-edit-form" hidden>Save</button>
     <button id="t-review-cancel" type="button" hidden>Cancel</button>
     <button id="t-review-save" class="primary" type="button" hidden>Save</button>
@@ -899,7 +903,7 @@
     if (tickets.length === 0) {
       var row = document.createElement('tr');
       var cell = document.createElement('td');
-      cell.colSpan = 5;
+      cell.colSpan = 6;
       cell.className = 'empty';
       cell.textContent = deleted ? 'No deleted tickets.' : 'No tickets yet.';
       row.appendChild(cell);
@@ -908,6 +912,7 @@
     }
     tickets.forEach(function (ticket) {
       var row = document.createElement('tr');
+      row.appendChild(recordIdCell(ticket.id));
       row.appendChild(cutCell(ticket.title));
       row.appendChild(statusCell(ticket.status));
       row.appendChild(cutCell(ticket.home));
@@ -915,6 +920,13 @@
       row.appendChild(actionsCell(ticket, deleted));
       tbody.appendChild(row);
     });
+  }
+
+  function recordIdCell(id) {
+    var cell = document.createElement('td');
+    cell.className = 'record-id';
+    cell.textContent = id;
+    return cell;
   }
 
   function actionsCell(ticket, deleted) {
@@ -1088,7 +1100,7 @@
   function ticketEditHasChanges() {
     var fields = ticketEditFields();
     var base = ticketEditBaseline();
-    return fields.title !== base.title || fields.home !== base.home || fields.description !== base.description;
+    return !DtcTicketLogic.fieldsMatch(fields, base);
   }
 
   function renderUnsavedBadge() {
@@ -1235,6 +1247,17 @@
     renderTicketDiffSections(byId('t-review-pane'));
   }
 
+  function syncReadyVisibility() {
+    var visible = !!openedTicket &&
+      DtcTicketLogic.readyButtonVisible(
+        !!openedTicket.editable,
+        openedTicket.status,
+        ticketReviewOn,
+        openedTicket.nextStatuses
+      );
+    byId('t-ready').hidden = !visible;
+  }
+
   function setTicketReview(on) {
     var next = !!on && !!openedTicket && openedTicket.editable;
     window.clearTimeout(ticketDiffTimer);
@@ -1260,6 +1283,7 @@
     byId('t-close').hidden = next;
     byId('t-review-cancel').hidden = !next;
     byId('t-review-save').hidden = !next;
+    syncReadyVisibility();
     syncTicketDiffAvailability();
     if (!next) {
       refreshTicketDiffIfOn();
@@ -1524,8 +1548,7 @@
     }
     var fields = ticketEditFields();
     var baseline = ticketEditBaseline();
-    var changed = fields.title !== baseline.title || fields.home !== baseline.home ||
-      fields.description !== baseline.description;
+    var changed = !DtcTicketLogic.fieldsMatch(fields, baseline);
     var existing = findStoredTicketEditByTicket(openedTicket.id);
     if (!changed) {
       if (existing) {
@@ -2381,19 +2404,22 @@
     mergeTicketEditForOpen(ticket);
   }
 
-  function renderEditTicket(ticket) {
+  function renderEditTicket(ticket, preserveFields) {
     openedTicket = ticket;
     byId('t-dialog-title').textContent = 'Edit Ticket';
     var editable = !!ticket.editable;
     byId('t-edit-title').disabled = !editable;
     byId('t-edit-home').disabled = !editable;
     byId('t-edit-description').disabled = !editable;
-    byId('t-edit-title').value = ticket.title;
-    byId('t-edit-home').value = ticket.home;
-    byId('t-edit-description').value = ticket.description;
+    if (!preserveFields) {
+      byId('t-edit-title').value = ticket.title;
+      byId('t-edit-home').value = ticket.home;
+      byId('t-edit-description').value = ticket.description;
+    }
     byId('t-delete').hidden = !ticket.deletable;
     byId('t-save').hidden = ticketReviewOn || !editable;
     renderEditStatus(ticket);
+    syncReadyVisibility();
     syncTicketDiffAvailability();
     refreshTicketDiffIfOn();
     renderTicketEditChip();
@@ -2437,6 +2463,7 @@
       select.disabled = pending || !openedTicket || !openedTicket.nextStatuses || openedTicket.nextStatuses.length === 0;
     }
     byId('t-delete').disabled = pending;
+    byId('t-ready').disabled = pending;
     byId('t-close').disabled = pending;
     byId('v-close').disabled = pending;
     Array.prototype.forEach.call(document.querySelectorAll('#tickets .row-actions button'), function (button) {
@@ -2539,6 +2566,7 @@
         }
         return;
       }
+      var fields = ticketEditFields();
       var updated;
       try {
         updated = await requestData('/ticket/status', {
@@ -2555,7 +2583,12 @@
       }
       showError('t-error', '');
       await refresh(state.page);
-      renderEditTicket(updated);
+      if (DtcTicketLogic.statusChangeOutcome(fields, updated) === 'close') {
+        openedTicket = updated;
+        closeEdit();
+        return;
+      }
+      renderEditTicket(updated, true);
     } finally {
       setViewActionPending(false);
     }
@@ -2741,6 +2774,11 @@
     byId('t-close').addEventListener('click', closeEdit);
     byId('v-close').addEventListener('click', closeView);
     byId('t-delete').addEventListener('click', deleteTicket);
+    byId('t-ready').addEventListener('click', function () {
+      if (openedTicket) {
+        changeStatus(openedTicket, 'ready');
+      }
+    });
     byId('t-status-select').addEventListener('change', function () {
       if (openedTicket && byId('t-status-select').value !== openedTicket.status) {
         changeStatus(openedTicket, byId('t-status-select').value);

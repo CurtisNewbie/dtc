@@ -58,11 +58,38 @@ test('saveAction routes edit, review, no-change, and pending states', () => {
   assert.equal(logic.saveAction(true, false, true), 'ignore');
 });
 
+test('readyButtonVisible shows only for an editable draft with an offered ready transition outside review', () => {
+  assert.equal(logic.readyButtonVisible(true, 'draft', false, ['ready']), true);
+  assert.equal(logic.readyButtonVisible(true, 'draft', false, []), false);
+  assert.equal(logic.readyButtonVisible(true, 'draft', false, ['done']), false);
+  assert.equal(logic.readyButtonVisible(true, 'ready', false, ['ready']), false);
+  assert.equal(logic.readyButtonVisible(true, 'done', false, ['ready']), false);
+  assert.equal(logic.readyButtonVisible(true, 'draft', true, ['ready']), false);
+  assert.equal(logic.readyButtonVisible(false, 'draft', false, ['ready']), false);
+  assert.equal(logic.readyButtonVisible(true, 'draft', false, null), false);
+});
+
 test('diffToggleVisible shows only for an editable ticket with changes outside review', () => {
   assert.equal(logic.diffToggleVisible(true, true, false), true);
   assert.equal(logic.diffToggleVisible(true, false, false), false);
   assert.equal(logic.diffToggleVisible(false, true, false), false);
   assert.equal(logic.diffToggleVisible(true, true, true), false);
+});
+
+test('fieldsMatch compares Title, Home and Description only', () => {
+  const saved = { title: 'Title', home: 'Home', description: 'Description', status: 'draft' };
+  assert.equal(logic.fieldsMatch({ title: 'Title', home: 'Home', description: 'Description' }, saved), true);
+  assert.equal(logic.fieldsMatch({ title: 'Changed', home: 'Home', description: 'Description' }, saved), false);
+  assert.equal(logic.fieldsMatch({ title: 'Title', home: 'Changed', description: 'Description' }, saved), false);
+  assert.equal(logic.fieldsMatch({ title: 'Title', home: 'Home', description: 'Changed' }, saved), false);
+});
+
+test('statusChangeOutcome closes only when Title, Home and Description match the saved ticket', () => {
+  const saved = { title: 'Title', home: 'Home', description: 'Description' };
+  assert.equal(logic.statusChangeOutcome({ title: 'Title', home: 'Home', description: 'Description' }, saved), 'close');
+  assert.equal(logic.statusChangeOutcome({ title: 'Changed', home: 'Home', description: 'Description' }, saved), 'stay');
+  assert.equal(logic.statusChangeOutcome({ title: 'Title', home: 'Changed', description: 'Description' }, saved), 'stay');
+  assert.equal(logic.statusChangeOutcome({ title: 'Title', home: 'Home', description: 'Changed' }, saved), 'stay');
 });
 
 test('rowActions shows View and Edit on every live row', () => {
