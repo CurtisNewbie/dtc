@@ -477,7 +477,7 @@ func TestListTicketsEndpointFilters(t *testing.T) {
 		query string
 		want  []string
 	}{
-		{"repeated status", "?status=draft&status=done", []string{"Gamma done", "Alpha draft"}},
+		{"repeated status", "?status=draft&status=done", []string{"Alpha draft", "Gamma done"}},
 		{"two statuses", "?status=ready&status=draft", []string{"Beta ready", "Alpha ready", "Alpha draft"}},
 		{"trimmed keyword", "?q=%20alpha%20", []string{"Alpha ready", "Alpha draft"}},
 		{"keyword and status", "?q=%20alpha%20&status=ready", []string{"Alpha ready"}},

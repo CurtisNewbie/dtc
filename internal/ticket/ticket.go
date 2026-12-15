@@ -26,6 +26,23 @@ const (
 )
 
 const (
+	statusRankReady    = "1"
+	statusRankFollowed = "2"
+	statusRankDraft    = "3"
+	statusRankDone     = "4"
+	statusRankClosed   = "5"
+	statusRankOther    = "6"
+)
+
+const activeListStatusOrder = "CASE status" +
+	" WHEN '" + StatusReady + "' THEN " + statusRankReady +
+	" WHEN '" + StatusFollowed + "' THEN " + statusRankFollowed +
+	" WHEN '" + StatusDraft + "' THEN " + statusRankDraft +
+	" WHEN '" + StatusDone + "' THEN " + statusRankDone +
+	" WHEN '" + StatusClosed + "' THEN " + statusRankClosed +
+	" ELSE " + statusRankOther + " END"
+
+const (
 	MaxTitleLen = 512
 	MaxHomeLen  = 512
 
@@ -361,7 +378,7 @@ func List(rail miso.Rail, db *gorm.DB, p ListParam) (ListResult, error) {
 	return list(rail, db, p, false)
 }
 
-// ListDeleted lists flagged tickets, sharing List's filters, ordering and paging.
+// ListDeleted lists flagged tickets, sharing List's filters and paging, ordered by creation time.
 func ListDeleted(rail miso.Rail, db *gorm.DB, p ListParam) (ListResult, error) {
 	return list(rail, db, p, true)
 }
@@ -417,8 +434,13 @@ func list(rail miso.Rail, db *gorm.DB, p ListParam, deleted bool) (ListResult, e
 
 	// Count consumes its query's statement, so the page runs on a fresh one.
 	tickets := make([]Ticket, 0, p.Size)
-	if _, err := applyFilters(dbquery.NewQuery(rail, db)).
-		OrderDesc("created_at").
+	page := applyFilters(dbquery.NewQuery(rail, db))
+	if deleted {
+		page = page.OrderDesc("created_at")
+	} else {
+		page = page.Order(activeListStatusOrder).OrderDesc("updated_at")
+	}
+	if _, err := page.
 		OrderDesc("record_id").
 		Offset((p.Page - 1) * p.Size).
 		Limit(p.Size).

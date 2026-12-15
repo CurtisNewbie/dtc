@@ -7,10 +7,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/curtisnewbie/miso/errs"
 	"github.com/curtisnewbie/miso/middleware/sqlite"
 	"github.com/curtisnewbie/miso/miso"
+	"github.com/curtisnewbie/miso/util/atom"
 	"gorm.io/gorm"
 )
 
@@ -172,6 +174,149 @@ func TestListTicketsNewestFirst(t *testing.T) {
 			t.Fatalf("ticket[%d].id = %q, want %q (newest first)", i, res.Tickets[i].RecordId, id)
 		}
 	}
+}
+
+func seedListedTicket(t *testing.T, db *gorm.DB, id, status string, createdAt, updatedAt atom.Time) {
+	t.Helper()
+	seedTicketEntry(t, db, Ticket{RecordId: id, Title: id, Home: "dtc", Description: "desc", Status: status, CreatedAt: createdAt, UpdatedAt: updatedAt})
+}
+
+func minutesAfter(base atom.Time, minutes int) atom.Time {
+	return base.Add(time.Duration(minutes) * time.Minute)
+}
+
+func assertTicketOrder(t *testing.T, res ListResult, wantTotal int64, want []string) {
+	t.Helper()
+	if res.Total != wantTotal || len(res.Tickets) != len(want) {
+		t.Fatalf("tickets = %d rows, total %d, want %d rows and total %d", len(res.Tickets), res.Total, len(want), wantTotal)
+	}
+	for i, id := range want {
+		if res.Tickets[i].RecordId != id {
+			got := make([]string, len(res.Tickets))
+			for j, entry := range res.Tickets {
+				got[j] = entry.RecordId
+			}
+			t.Fatalf("ticket order = %v, want %v", got, want)
+		}
+	}
+}
+
+func TestListTicketsOrdersByStatusThenUpdatedAtThenRecordId(t *testing.T) {
+	db := newDB(t)
+	rail := miso.EmptyRail()
+	base := atom.Now()
+
+	seedListedTicket(t, db, "closed", StatusClosed, minutesAfter(base, 5), minutesAfter(base, 50))
+	seedListedTicket(t, db, "done", StatusDone, minutesAfter(base, 4), minutesAfter(base, 40))
+	seedListedTicket(t, db, "draft", StatusDraft, minutesAfter(base, 3), minutesAfter(base, 30))
+	seedListedTicket(t, db, "followed", StatusFollowed, minutesAfter(base, 2), minutesAfter(base, 20))
+	seedListedTicket(t, db, "ready-old", StatusReady, minutesAfter(base, 0), minutesAfter(base, 1))
+	seedListedTicket(t, db, "ready-tie-a", StatusReady, minutesAfter(base, 1), minutesAfter(base, 10))
+	seedListedTicket(t, db, "ready-tie-b", StatusReady, minutesAfter(base, 1), minutesAfter(base, 10))
+	seedListedTicket(t, db, "ready-new", StatusReady, minutesAfter(base, 6), minutesAfter(base, 11))
+
+	res, err := List(rail, db, ListParam{})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	assertTicketOrder(t, res, 8, []string{"ready-new", "ready-tie-b", "ready-tie-a", "ready-old", "followed", "draft", "done", "closed"})
+}
+
+func TestListTicketsOrdersFilteredAndPagedResults(t *testing.T) {
+	db := newDB(t)
+	rail := miso.EmptyRail()
+	base := atom.Now()
+
+	seedListedTicket(t, db, "match-ready-low", StatusReady, minutesAfter(base, 0), minutesAfter(base, 1))
+	seedListedTicket(t, db, "match-ready-high", StatusReady, minutesAfter(base, 1), minutesAfter(base, 5))
+	seedListedTicket(t, db, "match-done-high", StatusDone, minutesAfter(base, 2), minutesAfter(base, 9))
+	seedListedTicket(t, db, "match-done-low", StatusDone, minutesAfter(base, 3), minutesAfter(base, 2))
+	seedListedTicket(t, db, "other-draft", StatusDraft, minutesAfter(base, 4), minutesAfter(base, 20))
+
+	filtered, err := List(rail, db, ListParam{Keyword: "match"})
+	if err != nil {
+		t.Fatalf("List keyword: %v", err)
+	}
+	assertTicketOrder(t, filtered, 4, []string{"match-ready-high", "match-ready-low", "match-done-high", "match-done-low"})
+
+	byHome, err := List(rail, db, ListParam{Home: "dtc"})
+	if err != nil {
+		t.Fatalf("List home: %v", err)
+	}
+	assertTicketOrder(t, byHome, 5, []string{"match-ready-high", "match-ready-low", "other-draft", "match-done-high", "match-done-low"})
+
+	first, err := List(rail, db, ListParam{Statuses: []string{StatusReady, StatusDone}, Page: 1, Size: 2})
+	if err != nil {
+		t.Fatalf("List page 1: %v", err)
+	}
+	assertTicketOrder(t, first, 4, []string{"match-ready-high", "match-ready-low"})
+
+	last, err := List(rail, db, ListParam{Statuses: []string{StatusReady, StatusDone}, Page: 2, Size: 2})
+	if err != nil {
+		t.Fatalf("List page 2: %v", err)
+	}
+	assertTicketOrder(t, last, 4, []string{"match-done-high", "match-done-low"})
+}
+
+func TestListTicketsReordersAfterUpdateAndTransition(t *testing.T) {
+	t.Run("update moves ticket ahead within status", func(t *testing.T) {
+		db := newDB(t)
+		rail := miso.EmptyRail()
+		base := atom.Now()
+		seedListedTicket(t, db, "ready-stale", StatusReady, minutesAfter(base, -30), minutesAfter(base, -30))
+		seedListedTicket(t, db, "ready-other", StatusReady, minutesAfter(base, -20), minutesAfter(base, -20))
+		seedListedTicket(t, db, "draft", StatusDraft, minutesAfter(base, -40), minutesAfter(base, -40))
+
+		if _, err := Update(rail, db, UpdateParam{RecordId: "ready-stale", Title: "edited", Home: "dtc", Description: "desc"}); err != nil {
+			t.Fatalf("Update: %v", err)
+		}
+		res, err := List(rail, db, ListParam{})
+		if err != nil {
+			t.Fatalf("List: %v", err)
+		}
+		assertTicketOrder(t, res, 3, []string{"ready-stale", "ready-other", "draft"})
+	})
+
+	t.Run("transition moves ticket into priority status", func(t *testing.T) {
+		db := newDB(t)
+		rail := miso.EmptyRail()
+		base := atom.Now()
+		seedListedTicket(t, db, "draft-old", StatusDraft, minutesAfter(base, -30), minutesAfter(base, -30))
+		seedListedTicket(t, db, "ready-other", StatusReady, minutesAfter(base, -20), minutesAfter(base, -20))
+		seedListedTicket(t, db, "done", StatusDone, minutesAfter(base, -10), minutesAfter(base, -10))
+
+		if _, err := Transition(rail, db, "draft-old", StatusReady, ""); err != nil {
+			t.Fatalf("Transition: %v", err)
+		}
+		res, err := List(rail, db, ListParam{})
+		if err != nil {
+			t.Fatalf("List: %v", err)
+		}
+		assertTicketOrder(t, res, 3, []string{"draft-old", "ready-other", "done"})
+	})
+}
+
+func TestListDeletedKeepsCreationTimeOrder(t *testing.T) {
+	db := newDB(t)
+	rail := miso.EmptyRail()
+	base := atom.Now()
+
+	seedListedTicket(t, db, "del-old", StatusClosed, minutesAfter(base, 1), minutesAfter(base, 1))
+	seedListedTicket(t, db, "del-new", StatusReady, minutesAfter(base, 4), minutesAfter(base, 4))
+	seedListedTicket(t, db, "del-tie-a", StatusDraft, minutesAfter(base, 3), minutesAfter(base, 3))
+	seedListedTicket(t, db, "del-tie-b", StatusClosed, minutesAfter(base, 3), minutesAfter(base, 3))
+	seedListedTicket(t, db, "del-mid", StatusDraft, minutesAfter(base, 2), minutesAfter(base, 2))
+	for _, id := range []string{"del-old", "del-new", "del-tie-a", "del-tie-b", "del-mid"} {
+		if _, err := Delete(rail, db, id); err != nil {
+			t.Fatalf("Delete %s: %v", id, err)
+		}
+	}
+
+	res, err := ListDeleted(rail, db, ListParam{})
+	if err != nil {
+		t.Fatalf("ListDeleted: %v", err)
+	}
+	assertTicketOrder(t, res, 5, []string{"del-new", "del-tie-b", "del-tie-a", "del-mid", "del-old"})
 }
 
 func TestListTicketsPaging(t *testing.T) {
@@ -496,8 +641,8 @@ func TestListTicketsFiltersByStatusSet(t *testing.T) {
 		wantIDs  []string
 	}{
 		{"single", []string{StatusDraft}, []string{draft.RecordId}},
-		{"two", []string{StatusReady, StatusDone}, []string{toDone.RecordId, ready.RecordId}},
-		{"all", []string{StatusDraft, StatusReady, StatusDone}, []string{toDone.RecordId, ready.RecordId, draft.RecordId}},
+		{"two", []string{StatusReady, StatusDone}, []string{ready.RecordId, toDone.RecordId}},
+		{"all", []string{StatusDraft, StatusReady, StatusDone}, []string{ready.RecordId, draft.RecordId, toDone.RecordId}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

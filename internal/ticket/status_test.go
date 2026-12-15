@@ -13,9 +13,13 @@ import (
 
 func seedTicket(t *testing.T, db *gorm.DB, status string) Entry {
 	t.Helper()
-	tk := Ticket{RecordId: idutil.New(), Title: "Ticket", Home: "dtc", Description: "desc", Status: status}
+	return seedTicketEntry(t, db, Ticket{RecordId: idutil.New(), Title: "Ticket", Home: "dtc", Description: "desc", Status: status})
+}
+
+func seedTicketEntry(t *testing.T, db *gorm.DB, tk Ticket) Entry {
+	t.Helper()
 	if err := db.Create(&tk).Error; err != nil {
-		t.Fatalf("seed ticket in status %q: %v", status, err)
+		t.Fatalf("seed ticket in status %q: %v", tk.Status, err)
 	}
 	return toEntry(tk)
 }
