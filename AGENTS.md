@@ -7,7 +7,7 @@ finished.
 
 Stack:
 
-- Go 1.25 + [miso](https://github.com/curtisnewbie/miso) `v0.4.19` — web server, config, SQLite.
+- Go 1.26.5 + [miso](https://github.com/curtisnewbie/miso) `v0.4.25-0.20261215061656-5518b5b6abec` — web server, config, SQLite.
 - JavaScript frontend, embedded in the binary and hosted by miso at `/static` (`internal/static`).
 - SQLite, file `~/.dtc/dtc.db`, created on startup.
 

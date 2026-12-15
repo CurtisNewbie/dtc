@@ -64,43 +64,12 @@ func prepare(t *testing.T) *gorm.DB {
 	return testDB
 }
 
+var registerApiOnce sync.Once
+
 func newRouter() *gin.Engine {
 	gin.SetMode(gin.TestMode)
-	engine := gin.New()
-	engine.Use(miso.TraceMiddleware())
-	for _, decl := range routeDecls() {
-		engine.Handle(decl.Method, decl.Url, decl.Handler)
-	}
-	return engine
-}
-
-// routeDecls mounts the endpoints RegisterApi registers. The generated registration writes into
-// miso's global registry and exposes no way to read it back, so the table is repeated here.
-var (
-	routeDeclsOnce  sync.Once
-	routeDeclsCache []*miso.LazyRouteDecl
-)
-
-func routeDecls() []*miso.LazyRouteDecl {
-	routeDeclsOnce.Do(func() {
-		routeDeclsCache = []*miso.LazyRouteDecl{
-			miso.HttpPost("/ticket/create", miso.AutoHandler[CreateTicketReq, ticket.Entry](CreateTicket)),
-			miso.HttpGet("/ticket/list", miso.AutoHandler[ListTicketReq, ListTicketRes](ListTickets)),
-			miso.HttpGet("/ticket/deleted", miso.AutoHandler[ListTicketReq, ListTicketRes](ListDeletedTickets)),
-			miso.HttpPost("/ticket/status", miso.AutoHandler[StatusTicketReq, ticket.Entry](StatusTicket)),
-			miso.HttpPost("/ticket/update", miso.AutoHandler[UpdateTicketReq, ticket.Entry](UpdateTicket)),
-			miso.HttpPost("/ticket/delete", miso.AutoHandler[TicketIDReq, ticket.Entry](DeleteTicket)),
-			miso.HttpPost("/ticket/restore", miso.AutoHandler[TicketIDReq, ticket.Entry](RestoreTicket)),
-			miso.HttpPost("/edit-draft/ticket/save", miso.AutoHandler[SaveTicketEditReq, editdraft.TicketEditEntry](SaveTicketEdit)),
-			miso.HttpGet("/edit-draft/ticket", miso.AutoHandler[GetTicketEditReq, *editdraft.TicketEditEntry](GetTicketEdit)),
-			miso.HttpGet("/edit-draft/ticket/list", miso.AutoHandler[ListTicketEditsReq, ListTicketEditsRes](ListTicketEdits)),
-			miso.HttpPost("/edit-draft/ticket/discard", miso.AutoHandler[DiscardTicketEditReq, EmptyRes](DiscardTicketEdit)),
-			miso.HttpPost("/edit-draft/new/save", miso.AutoHandler[SaveNewTicketEditReq, editdraft.NewTicketEditEntry](SaveNewTicketEdit)),
-			miso.HttpGet("/edit-draft/new/list", miso.AutoHandler[ListNewTicketEditsReq, ListNewTicketEditsRes](ListNewTicketEdits)),
-			miso.HttpPost("/edit-draft/new/discard", miso.AutoHandler[DiscardNewTicketEditReq, EmptyRes](DiscardNewTicketEdit)),
-		}
-	})
-	return routeDeclsCache
+	registerApiOnce.Do(RegisterApi)
+	return miso.TestRouter()
 }
 
 func serve(t *testing.T, engine *gin.Engine, method, path, body string) *httptest.ResponseRecorder {
