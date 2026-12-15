@@ -41,6 +41,10 @@ SQLite at `~/.dtc/dtc.db`, connected by the miso sqlite middleware; `internal/co
 path and creates `~/.dtc` before the component bootstraps. The schema is defined by the GORM model
 structs and applied by `AutoMigrate` on startup — there is no separate DDL snapshot to maintain.
 
+## Required skills
+
+- `miso` — load at the start of every task in this repo, before reading code, designing, or making changes; it covers the framework's bootstrap, web, database, error, cron and testing conventions.
+
 ## Agent skills
 
 ### Issue tracker
