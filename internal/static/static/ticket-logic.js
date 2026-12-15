@@ -15,6 +15,13 @@
   var THEME_KEY = 'dtc.theme';
   var THEME_LIGHT = 'light';
   var THEME_DARK = 'dark';
+  var STATUS_TONES = {
+    draft: 'gray',
+    ready: 'green',
+    followed: 'blue',
+    done: 'purple',
+    closed: 'red'
+  };
   var CONTEXT_LINES = 3;
   var FIELDS = [
     { key: 'title', label: 'Title', multiline: false },
@@ -213,6 +220,10 @@
     return resolveTheme(theme) === THEME_DARK ? 'Light Mode' : 'Dark Mode';
   }
 
+  function statusTone(value) {
+    return Object.prototype.hasOwnProperty.call(STATUS_TONES, value) ? STATUS_TONES[value] : 'gray';
+  }
+
   function commentPanel(comments) {
     if (!Array.isArray(comments) || comments.length === 0) {
       return { visible: false, items: [] };
@@ -252,6 +263,7 @@
     commentPanel: commentPanel,
     resolveTheme: resolveTheme,
     toggleTheme: toggleTheme,
-    themeLabel: themeLabel
+    themeLabel: themeLabel,
+    statusTone: statusTone
   };
 });

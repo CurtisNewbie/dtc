@@ -31,6 +31,21 @@
     --warn-bg: #fff4d6;
     --warn-text: #8a6100;
     --badge-bg: #eef1f4;
+    --status-gray-bg: #eef1f4;
+    --status-gray-text: #57606a;
+    --status-gray-border: #d0d5da;
+    --status-green-bg: #dafbe1;
+    --status-green-text: #116329;
+    --status-green-border: #aceebb;
+    --status-blue-bg: #ddf4ff;
+    --status-blue-text: #0550ae;
+    --status-blue-border: #b6e3ff;
+    --status-purple-bg: #fbefff;
+    --status-purple-text: #6639ba;
+    --status-purple-border: #e5c8ff;
+    --status-red-bg: #ffebe9;
+    --status-red-text: #b42318;
+    --status-red-border: #ffcecb;
     --diff-del-bg: #ffebe9;
     --diff-del-num-bg: #ffd7d5;
     --diff-del-num-text: #82071e;
@@ -64,6 +79,21 @@
     --warn-bg: #3a2d0c;
     --warn-text: #e3b341;
     --badge-bg: #262c36;
+    --status-gray-bg: #262c36;
+    --status-gray-text: #c9d1d9;
+    --status-gray-border: #3d444d;
+    --status-green-bg: #12351f;
+    --status-green-text: #7ee787;
+    --status-green-border: #1b4d2c;
+    --status-blue-bg: #132b4f;
+    --status-blue-text: #b6d4ff;
+    --status-blue-border: #1f4a8a;
+    --status-purple-bg: #2c1d43;
+    --status-purple-text: #d2a8ff;
+    --status-purple-border: #4c2f73;
+    --status-red-bg: #3d1a1d;
+    --status-red-text: #ff7b72;
+    --status-red-border: #6b2b31;
     --diff-del-bg: #3c1d20;
     --diff-del-num-bg: #5c2328;
     --diff-del-num-text: #ffb4ae;
@@ -163,6 +193,41 @@
     background: var(--badge-bg);
     font-size: 12px;
   }
+  .status-tone-gray {
+    --status-bg: var(--status-gray-bg);
+    --status-text: var(--status-gray-text);
+    --status-border: var(--status-gray-border);
+  }
+  .status-tone-green {
+    --status-bg: var(--status-green-bg);
+    --status-text: var(--status-green-text);
+    --status-border: var(--status-green-border);
+  }
+  .status-tone-blue {
+    --status-bg: var(--status-blue-bg);
+    --status-text: var(--status-blue-text);
+    --status-border: var(--status-blue-border);
+  }
+  .status-tone-purple {
+    --status-bg: var(--status-purple-bg);
+    --status-text: var(--status-purple-text);
+    --status-border: var(--status-purple-border);
+  }
+  .status-tone-red {
+    --status-bg: var(--status-red-bg);
+    --status-text: var(--status-red-text);
+    --status-border: var(--status-red-border);
+  }
+  .status-pill {
+    display: inline-block;
+    padding: 1px 8px;
+    border: 1px solid var(--status-border);
+    border-radius: 999px;
+    background: var(--status-bg);
+    color: var(--status-text);
+    font-size: 12px;
+    white-space: nowrap;
+  }
   .pager { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 12px; }
   .error { color: var(--danger-text); margin: 0 0 12px; }
   dialog {
@@ -206,6 +271,11 @@
     color: var(--text);
   }
   input:disabled, select:disabled, textarea:disabled { background: var(--surface-alt); color: var(--text-muted); cursor: default; }
+  #v-status {
+    background: var(--status-bg, var(--surface-alt));
+    border-color: var(--status-border, var(--border));
+    color: var(--status-text, var(--text-muted));
+  }
   textarea { resize: vertical; }
   #f-description, #t-edit-description, #v-description { min-height: 16rem; }
   .detail { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; }
@@ -790,6 +860,13 @@
     return value;
   }
 
+  function statusPill(status, text) {
+    var pill = document.createElement('span');
+    pill.className = 'status-pill status-tone-' + DtcTicketLogic.statusTone(status);
+    pill.textContent = text;
+    return pill;
+  }
+
   function targetTakesRemark(value) {
     for (var i = 0; i < state.statuses.length; i++) {
       if (state.statuses[i].value === value) {
@@ -962,10 +1039,7 @@
 
   function statusCell(status) {
     var cell = document.createElement('td');
-    var badge = document.createElement('span');
-    badge.className = 'badge';
-    badge.textContent = statusLabel(status);
-    cell.appendChild(badge);
+    cell.appendChild(statusPill(status, statusLabel(status)));
     return cell;
   }
 
@@ -1002,7 +1076,7 @@
       box.value = status.value;
       box.checked = checked.indexOf(status.value) !== -1;
       label.appendChild(box);
-      label.appendChild(document.createTextNode(status.label));
+      label.appendChild(statusPill(status.value, status.label));
       menu.appendChild(label);
     });
     menu.dataset.signature = signature;
@@ -2377,6 +2451,7 @@
   function renderViewTicket(ticket) {
     openedViewTicket = ticket;
     byId('v-deleted-badge').hidden = !ticket.restorable;
+    byId('v-status').className = 'status-tone-' + DtcTicketLogic.statusTone(ticket.status);
     byId('v-status').value = statusLabel(ticket.status);
     byId('v-title').value = ticket.title || '';
     byId('v-home').value = ticket.home || '';

@@ -168,3 +168,15 @@ test('themeLabel names the next action for the current theme', () => {
   assert.equal(logic.themeLabel('light'), 'Dark Mode');
   assert.equal(logic.themeLabel('dark'), 'Light Mode');
 });
+
+test('statusTone maps the five statuses and falls back to gray', () => {
+  assert.equal(logic.statusTone('draft'), 'gray');
+  assert.equal(logic.statusTone('ready'), 'green');
+  assert.equal(logic.statusTone('followed'), 'blue');
+  assert.equal(logic.statusTone('done'), 'purple');
+  assert.equal(logic.statusTone('closed'), 'red');
+  assert.equal(logic.statusTone('unknown'), 'gray');
+  assert.equal(logic.statusTone(''), 'gray');
+  assert.equal(logic.statusTone(null), 'gray');
+  assert.equal(logic.statusTone(undefined), 'gray');
+});
