@@ -2,6 +2,13 @@
 
 ## Contents
 
+- [POST /edit-draft/ticket/save](#post-edit-draftticketsave)
+- [GET /edit-draft/ticket](#get-edit-draftticket)
+- [POST /edit-draft/ticket/discard](#post-edit-draftticketdiscard)
+- [GET /edit-draft/ticket/list](#get-edit-draftticketlist)
+- [POST /edit-draft/new/save](#post-edit-draftnewsave)
+- [GET /edit-draft/new/list](#get-edit-draftnewlist)
+- [POST /edit-draft/new/discard](#post-edit-draftnewdiscard)
 - [POST /ticket/create](#post-ticketcreate)
 - [POST /ticket/status](#post-ticketstatus)
 - [POST /ticket/update](#post-ticketupdate)
@@ -9,6 +16,704 @@
 - [GET /ticket/deleted](#get-ticketdeleted)
 - [POST /ticket/delete](#post-ticketdelete)
 - [POST /ticket/restore](#post-ticketrestore)
+
+## POST /edit-draft/ticket/save
+
+- Description: Save an existing ticket's unsaved edit
+- JSON Request:
+    - "recordId": (string) 
+    - "ticketId": (string) 
+    - "title": (string) 
+    - "home": (string) 
+    - "description": (string) 
+    - "editedAt": (int64) 
+- JSON Response:
+    - "errorCode": (string) error code
+    - "msg": (string) message
+    - "error": (bool) whether the request was successful
+    - "data": (TicketEditEntry) response data
+      - "recordId": (string) 
+      - "ticketId": (string) 
+      - "title": (string) 
+      - "home": (string) 
+      - "description": (string) 
+      - "editedAt": (int64) 
+- cURL:
+  ```sh
+  curl -X POST 'http://localhost:7788/edit-draft/ticket/save' \
+    -H 'Content-Type: application/json' \
+    -d '{"description":"","editedAt":0,"home":"","recordId":"","ticketId":"","title":""}'
+  ```
+
+- Miso HTTP Client (experimental, demo may not work):
+  ```go
+  type SaveTicketEditReq struct {
+  	RecordId string `json:"recordId"`
+  	TicketId string `json:"ticketId"`
+  	Title string `json:"title"`
+  	Home string `json:"home"`
+  	Description string `json:"description"`
+  	EditedAt int64 `json:"editedAt"`
+  }
+
+  type TicketEditEntry struct {
+  	RecordId string `json:"recordId"`
+  	TicketId string `json:"ticketId"`
+  	Title string `json:"title"`
+  	Home string `json:"home"`
+  	Description string `json:"description"`
+  	EditedAt int64 `json:"editedAt"`
+  }
+
+  // Save an existing ticket's unsaved edit
+  func SaveTicketEdit(rail miso.Rail, req SaveTicketEditReq) (TicketEditEntry, error) {
+  	var res miso.GnResp[TicketEditEntry]
+  	err := miso.NewDynClient(rail, "/edit-draft/ticket/save", "dtc").
+  		PostJson(req).
+  		Json(&res)
+  	if err != nil {
+  		var dat TicketEditEntry
+  		return dat, err
+  	}
+  	return res.Data, nil
+  }
+  ```
+
+- JSON Request / Response Object In TypeScript:
+  ```ts
+  export interface SaveTicketEditReq {
+    recordId?: string;
+    ticketId?: string;
+    title?: string;
+    home?: string;
+    description?: string;
+    editedAt?: number;
+  }
+
+  export interface Resp {
+    errorCode?: string;            // error code
+    msg?: string;                  // message
+    error?: boolean;               // whether the request was successful
+    data?: TicketEditEntry;
+  }
+
+  export interface TicketEditEntry {
+    recordId?: string;
+    ticketId?: string;
+    title?: string;
+    home?: string;
+    description?: string;
+    editedAt?: number;
+  }
+  ```
+
+- Angular HttpClient Demo:
+  ```ts
+  import { MatSnackBar } from "@angular/material/snack-bar";
+  import { HttpClient } from "@angular/common/http";
+
+  constructor(
+    private snackBar: MatSnackBar,
+    private http: HttpClient
+  ) {}
+
+  saveTicketEdit() {
+    let req: SaveTicketEditReq | null = null;
+    this.http.post<any>(`/dtc/edit-draft/ticket/save`, req)
+      .subscribe({
+        next: (resp) => {
+          if (resp.error) {
+            this.snackBar.open(resp.msg, "ok", { duration: 6000 })
+            return;
+          }
+          let dat: TicketEditEntry = resp.data;
+        },
+        error: (err) => {
+          console.log(err)
+          this.snackBar.open("Request failed, unknown error", "ok", { duration: 3000 })
+        }
+      });
+  }
+  ```
+
+## GET /edit-draft/ticket
+
+- Description: Get an existing ticket's unsaved edit
+- Query Parameter:
+  - "ticketId": 
+- JSON Response:
+    - "errorCode": (string) error code
+    - "msg": (string) message
+    - "error": (bool) whether the request was successful
+    - "data": (*editdraft.TicketEditEntry) response data
+      - "recordId": (string) 
+      - "ticketId": (string) 
+      - "title": (string) 
+      - "home": (string) 
+      - "description": (string) 
+      - "editedAt": (int64) 
+- cURL:
+  ```sh
+  curl -X GET 'http://localhost:7788/edit-draft/ticket?ticketId='
+  ```
+
+- Miso HTTP Client (experimental, demo may not work):
+  ```go
+  type TicketEditEntry struct {
+  	RecordId string `json:"recordId"`
+  	TicketId string `json:"ticketId"`
+  	Title string `json:"title"`
+  	Home string `json:"home"`
+  	Description string `json:"description"`
+  	EditedAt int64 `json:"editedAt"`
+  }
+
+  // Get an existing ticket's unsaved edit
+  func GetTicketEdit(rail miso.Rail, ticketId string) (*TicketEditEntry, error) {
+  	var res miso.GnResp[*TicketEditEntry]
+  	err := miso.NewDynClient(rail, "/edit-draft/ticket", "dtc").
+  		AddQuery("ticketId", ticketId).
+  		Get().
+  		Json(&res)
+  	if err != nil {
+  		return nil, err
+  	}
+  	return res.Data, nil
+  }
+  ```
+
+- JSON Request / Response Object In TypeScript:
+  ```ts
+  export interface Resp {
+    errorCode?: string;            // error code
+    msg?: string;                  // message
+    error?: boolean;               // whether the request was successful
+    data?: TicketEditEntry;
+  }
+
+  export interface TicketEditEntry {
+    recordId?: string;
+    ticketId?: string;
+    title?: string;
+    home?: string;
+    description?: string;
+    editedAt?: number;
+  }
+  ```
+
+- Angular HttpClient Demo:
+  ```ts
+  import { MatSnackBar } from "@angular/material/snack-bar";
+  import { HttpClient } from "@angular/common/http";
+
+  constructor(
+    private snackBar: MatSnackBar,
+    private http: HttpClient
+  ) {}
+
+  getTicketEdit() {
+    let ticketId: any | null = null;
+    this.http.get<any>(`/dtc/edit-draft/ticket?ticketId=${ticketId}`)
+      .subscribe({
+        next: (resp) => {
+          if (resp.error) {
+            this.snackBar.open(resp.msg, "ok", { duration: 6000 })
+            return;
+          }
+          let dat: TicketEditEntry = resp.data;
+        },
+        error: (err) => {
+          console.log(err)
+          this.snackBar.open("Request failed, unknown error", "ok", { duration: 3000 })
+        }
+      });
+  }
+  ```
+
+## POST /edit-draft/ticket/discard
+
+- Description: Discard an existing ticket's unsaved edit
+- JSON Request:
+    - "recordId": (string) 
+- JSON Response:
+    - "errorCode": (string) error code
+    - "msg": (string) message
+    - "error": (bool) whether the request was successful
+    - "data": (EmptyRes) response data
+- cURL:
+  ```sh
+  curl -X POST 'http://localhost:7788/edit-draft/ticket/discard' \
+    -H 'Content-Type: application/json' \
+    -d '{"recordId":""}'
+  ```
+
+- Miso HTTP Client (experimental, demo may not work):
+  ```go
+  type DiscardTicketEditReq struct {
+  	RecordId string `json:"recordId"`
+  }
+
+  type EmptyRes struct {
+  }
+
+  // Discard an existing ticket's unsaved edit
+  func DiscardTicketEdit(rail miso.Rail, req DiscardTicketEditReq) (EmptyRes, error) {
+  	var res miso.GnResp[EmptyRes]
+  	err := miso.NewDynClient(rail, "/edit-draft/ticket/discard", "dtc").
+  		PostJson(req).
+  		Json(&res)
+  	if err != nil {
+  		var dat EmptyRes
+  		return dat, err
+  	}
+  	return res.Data, nil
+  }
+  ```
+
+- JSON Request / Response Object In TypeScript:
+  ```ts
+  export interface DiscardTicketEditReq {
+    recordId?: string;
+  }
+
+  export interface Resp {
+    errorCode?: string;            // error code
+    msg?: string;                  // message
+    error?: boolean;               // whether the request was successful
+    data?: EmptyRes;               // response data
+  }
+  ```
+
+- Angular HttpClient Demo:
+  ```ts
+  import { MatSnackBar } from "@angular/material/snack-bar";
+  import { HttpClient } from "@angular/common/http";
+
+  constructor(
+    private snackBar: MatSnackBar,
+    private http: HttpClient
+  ) {}
+
+  discardTicketEdit() {
+    let req: DiscardTicketEditReq | null = null;
+    this.http.post<any>(`/dtc/edit-draft/ticket/discard`, req)
+      .subscribe({
+        next: (resp) => {
+          if (resp.error) {
+            this.snackBar.open(resp.msg, "ok", { duration: 6000 })
+            return;
+          }
+          let dat: EmptyRes = resp.data;
+        },
+        error: (err) => {
+          console.log(err)
+          this.snackBar.open("Request failed, unknown error", "ok", { duration: 3000 })
+        }
+      });
+  }
+  ```
+
+## GET /edit-draft/ticket/list
+
+- Description: List existing ticket unsaved edits
+- JSON Response:
+    - "errorCode": (string) error code
+    - "msg": (string) message
+    - "error": (bool) whether the request was successful
+    - "data": (ListTicketEditsRes) response data
+      - "edits": ([]editdraft.TicketEditEntry) 
+        - "recordId": (string) 
+        - "ticketId": (string) 
+        - "title": (string) 
+        - "home": (string) 
+        - "description": (string) 
+        - "editedAt": (int64) 
+- cURL:
+  ```sh
+  curl -X GET 'http://localhost:7788/edit-draft/ticket/list'
+  ```
+
+- Miso HTTP Client (experimental, demo may not work):
+  ```go
+  type ListTicketEditsRes struct {
+  	Edits []TicketEditEntry `json:"edits"`
+  }
+
+  type TicketEditEntry struct {
+  	RecordId string `json:"recordId"`
+  	TicketId string `json:"ticketId"`
+  	Title string `json:"title"`
+  	Home string `json:"home"`
+  	Description string `json:"description"`
+  	EditedAt int64 `json:"editedAt"`
+  }
+
+  // List existing ticket unsaved edits
+  func ListTicketEdits(rail miso.Rail) (ListTicketEditsRes, error) {
+  	var res miso.GnResp[ListTicketEditsRes]
+  	err := miso.NewDynClient(rail, "/edit-draft/ticket/list", "dtc").
+  		Get().
+  		Json(&res)
+  	if err != nil {
+  		var dat ListTicketEditsRes
+  		return dat, err
+  	}
+  	return res.Data, nil
+  }
+  ```
+
+- JSON Request / Response Object In TypeScript:
+  ```ts
+  export interface Resp {
+    errorCode?: string;            // error code
+    msg?: string;                  // message
+    error?: boolean;               // whether the request was successful
+    data?: ListTicketEditsRes;
+  }
+
+  export interface ListTicketEditsRes {
+    edits?: TicketEditEntry[];
+  }
+
+  export interface TicketEditEntry {
+    recordId?: string;
+    ticketId?: string;
+    title?: string;
+    home?: string;
+    description?: string;
+    editedAt?: number;
+  }
+  ```
+
+- Angular HttpClient Demo:
+  ```ts
+  import { MatSnackBar } from "@angular/material/snack-bar";
+  import { HttpClient } from "@angular/common/http";
+
+  constructor(
+    private snackBar: MatSnackBar,
+    private http: HttpClient
+  ) {}
+
+  listTicketEdits() {
+    this.http.get<any>(`/dtc/edit-draft/ticket/list`)
+      .subscribe({
+        next: (resp) => {
+          if (resp.error) {
+            this.snackBar.open(resp.msg, "ok", { duration: 6000 })
+            return;
+          }
+          let dat: ListTicketEditsRes = resp.data;
+        },
+        error: (err) => {
+          console.log(err)
+          this.snackBar.open("Request failed, unknown error", "ok", { duration: 3000 })
+        }
+      });
+  }
+  ```
+
+## POST /edit-draft/new/save
+
+- Description: Save a new ticket's unsaved edit
+- JSON Request:
+    - "recordId": (string) 
+    - "title": (string) 
+    - "home": (string) 
+    - "description": (string) 
+    - "status": (string) 
+    - "editedAt": (int64) 
+- JSON Response:
+    - "errorCode": (string) error code
+    - "msg": (string) message
+    - "error": (bool) whether the request was successful
+    - "data": (NewTicketEditEntry) response data
+      - "recordId": (string) 
+      - "title": (string) 
+      - "home": (string) 
+      - "description": (string) 
+      - "status": (string) 
+      - "editedAt": (int64) 
+- cURL:
+  ```sh
+  curl -X POST 'http://localhost:7788/edit-draft/new/save' \
+    -H 'Content-Type: application/json' \
+    -d '{"description":"","editedAt":0,"home":"","recordId":"","status":"","title":""}'
+  ```
+
+- Miso HTTP Client (experimental, demo may not work):
+  ```go
+  type SaveNewTicketEditReq struct {
+  	RecordId string `json:"recordId"`
+  	Title string `json:"title"`
+  	Home string `json:"home"`
+  	Description string `json:"description"`
+  	Status string `json:"status"`
+  	EditedAt int64 `json:"editedAt"`
+  }
+
+  type NewTicketEditEntry struct {
+  	RecordId string `json:"recordId"`
+  	Title string `json:"title"`
+  	Home string `json:"home"`
+  	Description string `json:"description"`
+  	Status string `json:"status"`
+  	EditedAt int64 `json:"editedAt"`
+  }
+
+  // Save a new ticket's unsaved edit
+  func SaveNewTicketEdit(rail miso.Rail, req SaveNewTicketEditReq) (NewTicketEditEntry, error) {
+  	var res miso.GnResp[NewTicketEditEntry]
+  	err := miso.NewDynClient(rail, "/edit-draft/new/save", "dtc").
+  		PostJson(req).
+  		Json(&res)
+  	if err != nil {
+  		var dat NewTicketEditEntry
+  		return dat, err
+  	}
+  	return res.Data, nil
+  }
+  ```
+
+- JSON Request / Response Object In TypeScript:
+  ```ts
+  export interface SaveNewTicketEditReq {
+    recordId?: string;
+    title?: string;
+    home?: string;
+    description?: string;
+    status?: string;
+    editedAt?: number;
+  }
+
+  export interface Resp {
+    errorCode?: string;            // error code
+    msg?: string;                  // message
+    error?: boolean;               // whether the request was successful
+    data?: NewTicketEditEntry;
+  }
+
+  export interface NewTicketEditEntry {
+    recordId?: string;
+    title?: string;
+    home?: string;
+    description?: string;
+    status?: string;
+    editedAt?: number;
+  }
+  ```
+
+- Angular HttpClient Demo:
+  ```ts
+  import { MatSnackBar } from "@angular/material/snack-bar";
+  import { HttpClient } from "@angular/common/http";
+
+  constructor(
+    private snackBar: MatSnackBar,
+    private http: HttpClient
+  ) {}
+
+  saveNewTicketEdit() {
+    let req: SaveNewTicketEditReq | null = null;
+    this.http.post<any>(`/dtc/edit-draft/new/save`, req)
+      .subscribe({
+        next: (resp) => {
+          if (resp.error) {
+            this.snackBar.open(resp.msg, "ok", { duration: 6000 })
+            return;
+          }
+          let dat: NewTicketEditEntry = resp.data;
+        },
+        error: (err) => {
+          console.log(err)
+          this.snackBar.open("Request failed, unknown error", "ok", { duration: 3000 })
+        }
+      });
+  }
+  ```
+
+## GET /edit-draft/new/list
+
+- Description: List new ticket unsaved edits
+- JSON Response:
+    - "errorCode": (string) error code
+    - "msg": (string) message
+    - "error": (bool) whether the request was successful
+    - "data": (ListNewTicketEditsRes) response data
+      - "edits": ([]editdraft.NewTicketEditEntry) 
+        - "recordId": (string) 
+        - "title": (string) 
+        - "home": (string) 
+        - "description": (string) 
+        - "status": (string) 
+        - "editedAt": (int64) 
+- cURL:
+  ```sh
+  curl -X GET 'http://localhost:7788/edit-draft/new/list'
+  ```
+
+- Miso HTTP Client (experimental, demo may not work):
+  ```go
+  type ListNewTicketEditsRes struct {
+  	Edits []NewTicketEditEntry `json:"edits"`
+  }
+
+  type NewTicketEditEntry struct {
+  	RecordId string `json:"recordId"`
+  	Title string `json:"title"`
+  	Home string `json:"home"`
+  	Description string `json:"description"`
+  	Status string `json:"status"`
+  	EditedAt int64 `json:"editedAt"`
+  }
+
+  // List new ticket unsaved edits
+  func ListNewTicketEdits(rail miso.Rail) (ListNewTicketEditsRes, error) {
+  	var res miso.GnResp[ListNewTicketEditsRes]
+  	err := miso.NewDynClient(rail, "/edit-draft/new/list", "dtc").
+  		Get().
+  		Json(&res)
+  	if err != nil {
+  		var dat ListNewTicketEditsRes
+  		return dat, err
+  	}
+  	return res.Data, nil
+  }
+  ```
+
+- JSON Request / Response Object In TypeScript:
+  ```ts
+  export interface Resp {
+    errorCode?: string;            // error code
+    msg?: string;                  // message
+    error?: boolean;               // whether the request was successful
+    data?: ListNewTicketEditsRes;
+  }
+
+  export interface ListNewTicketEditsRes {
+    edits?: NewTicketEditEntry[];
+  }
+
+  export interface NewTicketEditEntry {
+    recordId?: string;
+    title?: string;
+    home?: string;
+    description?: string;
+    status?: string;
+    editedAt?: number;
+  }
+  ```
+
+- Angular HttpClient Demo:
+  ```ts
+  import { MatSnackBar } from "@angular/material/snack-bar";
+  import { HttpClient } from "@angular/common/http";
+
+  constructor(
+    private snackBar: MatSnackBar,
+    private http: HttpClient
+  ) {}
+
+  listNewTicketEdits() {
+    this.http.get<any>(`/dtc/edit-draft/new/list`)
+      .subscribe({
+        next: (resp) => {
+          if (resp.error) {
+            this.snackBar.open(resp.msg, "ok", { duration: 6000 })
+            return;
+          }
+          let dat: ListNewTicketEditsRes = resp.data;
+        },
+        error: (err) => {
+          console.log(err)
+          this.snackBar.open("Request failed, unknown error", "ok", { duration: 3000 })
+        }
+      });
+  }
+  ```
+
+## POST /edit-draft/new/discard
+
+- Description: Discard a new ticket's unsaved edit
+- JSON Request:
+    - "recordId": (string) 
+- JSON Response:
+    - "errorCode": (string) error code
+    - "msg": (string) message
+    - "error": (bool) whether the request was successful
+    - "data": (EmptyRes) response data
+- cURL:
+  ```sh
+  curl -X POST 'http://localhost:7788/edit-draft/new/discard' \
+    -H 'Content-Type: application/json' \
+    -d '{"recordId":""}'
+  ```
+
+- Miso HTTP Client (experimental, demo may not work):
+  ```go
+  type DiscardNewTicketEditReq struct {
+  	RecordId string `json:"recordId"`
+  }
+
+  type EmptyRes struct {
+  }
+
+  // Discard a new ticket's unsaved edit
+  func DiscardNewTicketEdit(rail miso.Rail, req DiscardNewTicketEditReq) (EmptyRes, error) {
+  	var res miso.GnResp[EmptyRes]
+  	err := miso.NewDynClient(rail, "/edit-draft/new/discard", "dtc").
+  		PostJson(req).
+  		Json(&res)
+  	if err != nil {
+  		var dat EmptyRes
+  		return dat, err
+  	}
+  	return res.Data, nil
+  }
+  ```
+
+- JSON Request / Response Object In TypeScript:
+  ```ts
+  export interface DiscardNewTicketEditReq {
+    recordId?: string;
+  }
+
+  export interface Resp {
+    errorCode?: string;            // error code
+    msg?: string;                  // message
+    error?: boolean;               // whether the request was successful
+    data?: EmptyRes;               // response data
+  }
+  ```
+
+- Angular HttpClient Demo:
+  ```ts
+  import { MatSnackBar } from "@angular/material/snack-bar";
+  import { HttpClient } from "@angular/common/http";
+
+  constructor(
+    private snackBar: MatSnackBar,
+    private http: HttpClient
+  ) {}
+
+  discardNewTicketEdit() {
+    let req: DiscardNewTicketEditReq | null = null;
+    this.http.post<any>(`/dtc/edit-draft/new/discard`, req)
+      .subscribe({
+        next: (resp) => {
+          if (resp.error) {
+            this.snackBar.open(resp.msg, "ok", { duration: 6000 })
+            return;
+          }
+          let dat: EmptyRes = resp.data;
+        },
+        error: (err) => {
+          console.log(err)
+          this.snackBar.open("Request failed, unknown error", "ok", { duration: 3000 })
+        }
+      });
+  }
+  ```
 
 ## POST /ticket/create
 

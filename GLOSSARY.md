@@ -50,3 +50,8 @@ _Avoid_: Remove, archive, trash
 **Restore**:
 Clearing a **Ticket**'s delete flag, returning it to the list with the **Status** it had.
 _Avoid_: Recover, undelete, unarchive
+
+**Unsaved edit**:
+Unsaved changes to a **Ticket**, either a new ticket being composed or edits to an existing ticket,
+kept in the browser and mirrored to the server.
+_Avoid_: Draft, autosave, backup

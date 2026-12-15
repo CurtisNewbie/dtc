@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/CurtisNewbie/dtc/internal/config"
+	"github.com/CurtisNewbie/dtc/internal/editdraft"
 	"github.com/CurtisNewbie/dtc/internal/static"
 	"github.com/CurtisNewbie/dtc/internal/ticket"
 	"github.com/CurtisNewbie/dtc/internal/web"
@@ -26,11 +27,14 @@ func init() {
 	dbquery.PrepareCreateModelHook(onlyTicket)
 	dbquery.PrepareUpdateModelHook(onlyTicket)
 
-	// apply the ticket table schema once the sqlite component is connected
+	// apply the ticket and edit tables schema once the sqlite component is connected
 	miso.RegisterBootstrapCallback(miso.ComponentBootstrap{
 		Name: "Bootstrap Ticket Table",
 		Bootstrap: func(rail miso.Rail) error {
-			return ticket.AutoMigrate(sqlite.GetDB())
+			if err := ticket.AutoMigrate(sqlite.GetDB()); err != nil {
+				return err
+			}
+			return editdraft.AutoMigrate(sqlite.GetDB())
 		},
 		Condition: func(rail miso.Rail) (bool, error) {
 			return miso.GetPropStr(sqlite.PropSqliteFile) != "", nil
@@ -70,6 +74,16 @@ func BootstrapServer(embeddedConf string) {
 	static.PrepareWebStaticFs()
 
 	// declare http endpoints, jobs/tasks, and other components here
+	if err := miso.ScheduleCron(miso.Job{
+		Name:       "SweepUnsavedEdits",
+		Cron:       miso.CronExprEveryXHour(1),
+		LogJobExec: true,
+		Run: func(rail miso.Rail) error {
+			return editdraft.Sweep(rail, sqlite.GetDB(), time.Now().UnixMilli())
+		},
+	}); err != nil {
+		miso.EmptyRail().Fatalf("failed to schedule unsaved edit sweep, %v", err)
+	}
 	miso.PreServerBootstrap(web.PrepareWebServer)
 
 	// open the frontend page once the server is up

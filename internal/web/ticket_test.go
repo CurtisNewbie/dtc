@@ -14,6 +14,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/CurtisNewbie/dtc/internal/editdraft"
 	"github.com/CurtisNewbie/dtc/internal/ticket"
 	"github.com/curtisnewbie/miso/middleware/sqlite"
 	"github.com/curtisnewbie/miso/miso"
@@ -45,11 +46,20 @@ func prepare(t *testing.T) *gorm.DB {
 		miso.SetProp(sqlite.PropSqliteFile, testDBPath)
 		testDB = sqlite.GetDB()
 		if err := ticket.AutoMigrate(testDB); err != nil {
-			t.Fatalf("migrate: %v", err)
+			t.Fatalf("migrate ticket: %v", err)
+		}
+		if err := editdraft.AutoMigrate(testDB); err != nil {
+			t.Fatalf("migrate editdraft: %v", err)
 		}
 	})
 	if err := testDB.Exec("DELETE FROM " + ticket.TableTicket).Error; err != nil {
 		t.Fatalf("clear tickets: %v", err)
+	}
+	if err := testDB.Exec("DELETE FROM " + editdraft.TableTicketEdit).Error; err != nil {
+		t.Fatalf("clear ticket edits: %v", err)
+	}
+	if err := testDB.Exec("DELETE FROM " + editdraft.TableNewTicketEdit).Error; err != nil {
+		t.Fatalf("clear new ticket edits: %v", err)
 	}
 	return testDB
 }
@@ -81,6 +91,13 @@ func routeDecls() []*miso.LazyRouteDecl {
 			miso.HttpPost("/ticket/update", miso.AutoHandler[UpdateTicketReq, ticket.Entry](UpdateTicket)),
 			miso.HttpPost("/ticket/delete", miso.AutoHandler[TicketIDReq, ticket.Entry](DeleteTicket)),
 			miso.HttpPost("/ticket/restore", miso.AutoHandler[TicketIDReq, ticket.Entry](RestoreTicket)),
+			miso.HttpPost("/edit-draft/ticket/save", miso.AutoHandler[SaveTicketEditReq, editdraft.TicketEditEntry](SaveTicketEdit)),
+			miso.HttpGet("/edit-draft/ticket", miso.AutoHandler[GetTicketEditReq, *editdraft.TicketEditEntry](GetTicketEdit)),
+			miso.HttpGet("/edit-draft/ticket/list", miso.AutoHandler[ListTicketEditsReq, ListTicketEditsRes](ListTicketEdits)),
+			miso.HttpPost("/edit-draft/ticket/discard", miso.AutoHandler[DiscardTicketEditReq, EmptyRes](DiscardTicketEdit)),
+			miso.HttpPost("/edit-draft/new/save", miso.AutoHandler[SaveNewTicketEditReq, editdraft.NewTicketEditEntry](SaveNewTicketEdit)),
+			miso.HttpGet("/edit-draft/new/list", miso.AutoHandler[ListNewTicketEditsReq, ListNewTicketEditsRes](ListNewTicketEdits)),
+			miso.HttpPost("/edit-draft/new/discard", miso.AutoHandler[DiscardNewTicketEditReq, EmptyRes](DiscardNewTicketEdit)),
 		}
 	})
 	return routeDeclsCache

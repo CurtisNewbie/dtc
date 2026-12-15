@@ -146,7 +146,7 @@
   #confirm-dialog .dialog-body p { margin: 0; }
   #create-dialog { width: min(46rem, 94vw); }
   #ticket-dialog { width: min(56rem, 94vw); }
-  .draft-chip {
+  .unsaved-edit-chip {
     position: fixed;
     top: 50%;
     right: max(0.5rem, calc((100vw - min(56rem, 94vw)) / 2 - 7rem));
@@ -165,10 +165,24 @@
     text-align: center;
     z-index: 1;
   }
-  #create-dialog .draft-chip { right: max(0.5rem, calc((100vw - min(46rem, 94vw)) / 2 - 7rem)); }
-  .draft-chip[hidden] { display: none; }
-  .draft-chip-age { color: #57606a; }
-  .draft-chip-discard {
+  #create-dialog .unsaved-edit-chip { right: max(0.5rem, calc((100vw - min(46rem, 94vw)) / 2 - 7rem)); }
+  .unsaved-edit-chip[hidden] { display: none; }
+  .unsaved-edit-chip-age { color: #57606a; }
+  .unsaved-edit-chip-count { color: #57606a; }
+  .unsaved-edit-chip-sync { color: #8a6100; }
+  .unsaved-edit-chip-button {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  .unsaved-edit-chip-button:focus-visible { outline: 2px solid #1f6feb; outline-offset: 2px; }
+  .unsaved-edit-chip-discard {
     padding: 0;
     border: none;
     background: none;
@@ -177,6 +191,28 @@
     text-decoration: underline;
     cursor: pointer;
   }
+  #new-picker-dialog { width: min(34rem, 92vw); }
+  .picker-list { display: flex; flex-direction: column; gap: 4px; }
+  .picker-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    padding: 8px 10px;
+    text-align: left;
+  }
+  .picker-row[aria-selected="true"] { background: #f0f6ff; border-color: #1f6feb; }
+  .picker-row-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+  }
+  .picker-row-time { flex: none; color: #57606a; font-size: 12px; white-space: nowrap; }
+  .picker-empty { margin: 0; color: #57606a; }
+  #new-picker-detail { display: flex; flex-direction: column; gap: 12px; }
 </style>
 </head>
 <body>
@@ -247,11 +283,13 @@
       <button class="primary" type="submit">Create</button>
     </footer>
   </form>
-  <div id="create-draft" class="draft-chip" hidden>
-    <span>Unsaved draft</span>
-    <span id="create-draft-age" class="draft-chip-age"></span>
-    <button id="create-draft-resume" type="button">Resume</button>
-    <button id="create-draft-discard" class="draft-chip-discard" type="button">Discard</button>
+  <div id="create-unsaved-edit" class="unsaved-edit-chip" hidden>
+    <button id="create-unsaved-edit-open" class="unsaved-edit-chip-button" type="button">
+      <span>Unsaved edit</span>
+      <span id="create-unsaved-edit-age" class="unsaved-edit-chip-age"></span>
+      <span id="create-unsaved-edit-count" class="unsaved-edit-chip-count" hidden></span>
+      <span id="create-unsaved-edit-sync" class="unsaved-edit-chip-sync" hidden>Saved locally, not backed up</span>
+    </button>
   </div>
 </dialog>
 
@@ -289,11 +327,12 @@
     <button id="t-delete" type="button" hidden>Delete</button>
     <button id="t-close" type="button">Close</button>
   </footer>
-  <div id="ticket-draft" class="draft-chip" hidden>
-    <span>Unsaved draft</span>
-    <span id="ticket-draft-age" class="draft-chip-age"></span>
-    <button id="ticket-draft-resume" type="button">Resume</button>
-    <button id="ticket-draft-discard" class="draft-chip-discard" type="button">Discard</button>
+  <div id="ticket-unsaved-edit" class="unsaved-edit-chip" hidden>
+    <span>Unsaved edit</span>
+    <span id="ticket-unsaved-edit-age" class="unsaved-edit-chip-age"></span>
+    <span id="ticket-unsaved-edit-sync" class="unsaved-edit-chip-sync" hidden>Saved locally, not backed up</span>
+    <button id="ticket-unsaved-edit-resume" type="button">Resume</button>
+    <button id="ticket-unsaved-edit-discard" class="unsaved-edit-chip-discard" type="button">Discard</button>
   </div>
 </dialog>
 
@@ -309,6 +348,28 @@
   <footer class="dialog-footer">
     <button id="confirm-cancel" type="button">Cancel</button>
     <button id="confirm-ok" type="button"></button>
+  </footer>
+</dialog>
+
+<dialog id="new-picker-dialog">
+  <header class="dialog-header"><h2>Unsaved edits</h2></header>
+  <div class="dialog-body">
+    <div id="new-picker-list" class="picker-list" role="listbox" aria-label="Unsaved edits"></div>
+    <p id="new-picker-empty" class="picker-empty" hidden>No unsaved edits.</p>
+    <div id="new-picker-detail" hidden>
+      <dl class="detail">
+        <dt>Title</dt><dd id="new-picker-title"></dd>
+        <dt>Home</dt><dd id="new-picker-home"></dd>
+        <dt>Status</dt><dd id="new-picker-status"></dd>
+        <dt>Description</dt><dd id="new-picker-description"></dd>
+        <dt>Modified At</dt><dd id="new-picker-modified"></dd>
+      </dl>
+    </div>
+  </div>
+  <footer class="dialog-footer">
+    <button id="new-picker-close" type="button">Close</button>
+    <button id="new-picker-discard" class="danger" type="button" hidden>Discard</button>
+    <button id="new-picker-resume" class="primary" type="button" hidden>Resume</button>
   </footer>
 </dialog>
 
@@ -331,6 +392,18 @@
   var openedTicket = null;
   var listSeq = 0;
   var pendingConfirm = null;
+  var ticketEditTimer = null;
+  var ticketSyncRunning = false;
+  var newTicketEditTimer = null;
+  var newTicketSyncRunning = false;
+  var createNewEditId = null;
+  var selectedNewEditId = null;
+  var TICKET_EDIT_PREFIX = 'dtc.ticket-edit.';
+  var TICKET_EDIT_DELETIONS_KEY = 'dtc.ticket-edit-del';
+  var NEW_EDIT_PREFIX = 'dtc.new-ticket-edit.';
+  var NEW_EDIT_DELETIONS_KEY = 'dtc.new-ticket-edit-del';
+  var EDIT_SYNC_TICK_MS = 3000;
+  var TERMINAL_EDIT_ERRORS = ['VALIDATION_FAILED', 'TICKET_NOT_FOUND', 'TICKET_READ_ONLY'];
 
   function byId(id) {
     return document.getElementById(id);
@@ -622,11 +695,12 @@
     if (!state.statusesLoaded || state.tab === 'deleted') {
       return;
     }
-    window.clearTimeout(draftTimers.create);
+    window.clearTimeout(newTicketEditTimer);
+    createNewEditId = null;
     byId('create-form').reset();
     byId('form-error').hidden = true;
     renderStatusOptions();
-    renderDraftChip('create');
+    renderNewTicketChip();
     byId('page-error').hidden = true;
     byId('create-dialog').showModal();
   }
@@ -635,26 +709,8 @@
     byId('create-dialog').close();
   }
 
-  // Unsaved work is kept in localStorage, per New Ticket and per ticket id, for seven days. The
-  // dialog offers it back through a side chip, so closing the dialog by accident costs nothing.
-  var draftTimers = {};
-
-  function draftStoreKey(kind) {
-    if (kind === 'create') {
-      return 'dtc.draft.new';
-    }
-    return openedTicket ? 'dtc.draft.ticket.' + openedTicket.id : null;
-  }
-
-  function draftFields(kind) {
-    if (kind === 'create') {
-      return {
-        title: byId('f-title').value,
-        home: byId('f-home').value,
-        description: byId('f-description').value,
-        status: byId('f-status').value
-      };
-    }
+  // Edits in the ticket dialog are unsaved until Save; the header badge says so.
+  function ticketEditFields() {
     return {
       title: byId('t-edit-title').value,
       home: byId('t-edit-home').value,
@@ -662,8 +718,8 @@
     };
   }
 
-  function draftBaseline(kind) {
-    if (kind === 'create' || !openedTicket) {
+  function ticketEditBaseline() {
+    if (!openedTicket) {
       return { title: '', home: '', description: '' };
     }
     return {
@@ -673,97 +729,19 @@
     };
   }
 
-  function readDraft(key) {
-    if (!key) {
-      return null;
-    }
-    var raw;
-    try {
-      raw = window.localStorage.getItem(key);
-    } catch (e) {
-      return null;
-    }
-    if (!raw) {
-      return null;
-    }
-    var draft;
-    try {
-      draft = JSON.parse(raw);
-    } catch (e) {
-      dropDraft(key);
-      return null;
-    }
-    if (!draft || !draft.fields || !draft.savedAt) {
-      dropDraft(key);
-      return null;
-    }
-    if (Date.now() - draft.savedAt > 7 * 24 * 60 * 60 * 1000) {
-      dropDraft(key);
-      return null;
-    }
-    return draft;
-  }
-
-  function writeDraft(key, fields) {
-    try {
-      window.localStorage.setItem(key, JSON.stringify({ fields: fields, savedAt: Date.now() }));
-    } catch (e) {
-      // storage full or blocked: drafts are best effort
-    }
-  }
-
-  function dropDraft(key) {
-    if (!key) {
-      return;
-    }
-    try {
-      window.localStorage.removeItem(key);
-    } catch (e) {
-      // ignore
-    }
-  }
-
-  // The status is part of a draft but never makes one: the text fields carry the work.
-  function draftHasChanges(kind) {
-    var fields = draftFields(kind);
-    var base = draftBaseline(kind);
+  // The status is part of an unsaved edit but never makes one: the text fields carry the work.
+  function ticketEditHasChanges() {
+    var fields = ticketEditFields();
+    var base = ticketEditBaseline();
     return fields.title !== base.title || fields.home !== base.home || fields.description !== base.description;
   }
 
-  // Edits in the ticket dialog are unsaved until Save; the header badge says so.
   function renderUnsavedBadge() {
     var badge = byId('t-unsaved');
-    badge.hidden = !openedTicket || !openedTicket.editable || !draftHasChanges('ticket');
+    badge.hidden = !openedTicket || !openedTicket.editable || !ticketEditHasChanges();
   }
 
-  function saveDraft(kind) {
-    var key = draftStoreKey(kind);
-    if (!key) {
-      return;
-    }
-    if (draftHasChanges(kind)) {
-      writeDraft(key, draftFields(kind));
-    } else {
-      dropDraft(key);
-    }
-    renderDraftChip(kind);
-  }
-
-  function scheduleDraftSave(kind) {
-    var dialog = draftChipNodes(kind).dialog;
-    if (!dialog.open) {
-      return;
-    }
-    window.clearTimeout(draftTimers[kind]);
-    draftTimers[kind] = window.setTimeout(function () { saveDraft(kind); }, 500);
-  }
-
-  function flushDraft(kind) {
-    window.clearTimeout(draftTimers[kind]);
-    saveDraft(kind);
-  }
-
-  function draftAge(savedAt) {
+  function unsavedEditAge(savedAt) {
     var minutes = Math.floor((Date.now() - savedAt) / 60000);
     if (minutes < 1) {
       return 'just now';
@@ -778,55 +756,983 @@
     return Math.floor(hours / 24) + 'd ago';
   }
 
-  function draftChipNodes(kind) {
+  function unsavedEditChipNodes(kind) {
     if (kind === 'create') {
-      return { dialog: byId('create-dialog'), chip: byId('create-draft'), age: byId('create-draft-age') };
+      return { dialog: byId('create-dialog'), chip: byId('create-unsaved-edit'), age: byId('create-unsaved-edit-age') };
     }
-    return { dialog: byId('ticket-dialog'), chip: byId('ticket-draft'), age: byId('ticket-draft-age') };
+    return { dialog: byId('ticket-dialog'), chip: byId('ticket-unsaved-edit'), age: byId('ticket-unsaved-edit-age') };
   }
 
-  function renderDraftChip(kind) {
-    var nodes = draftChipNodes(kind);
-    var draft = readDraft(draftStoreKey(kind));
-    var usable = !!draft && (kind === 'create' || (openedTicket && openedTicket.editable));
-    var fields = draftFields(kind);
-    var differs = usable && (fields.title !== draft.fields.title ||
-      fields.home !== draft.fields.home ||
-      fields.description !== draft.fields.description);
-    if (!differs) {
+  function ticketEditKey(recordId) {
+    return TICKET_EDIT_PREFIX + recordId;
+  }
+
+  function storageGet(key) {
+    try {
+      return window.localStorage.getItem(key);
+    } catch (e) {
+      console.warn('Failed to read localStorage key ' + key, e);
+      return null;
+    }
+  }
+
+  function storageSet(key, value) {
+    try {
+      window.localStorage.setItem(key, value);
+    } catch (e) {
+      console.warn('Failed to write localStorage key ' + key, e);
+    }
+  }
+
+  function storageRemove(key) {
+    try {
+      window.localStorage.removeItem(key);
+    } catch (e) {
+      console.warn('Failed to remove localStorage key ' + key, e);
+    }
+  }
+
+  function readStoredTicketEdit(recordId) {
+    if (!recordId) {
+      return null;
+    }
+    var key = ticketEditKey(recordId);
+    var raw = storageGet(key);
+    if (!raw) {
+      return null;
+    }
+    var edit;
+    try {
+      edit = JSON.parse(raw);
+    } catch (e) {
+      console.warn('Failed to parse stored ticket edit ' + key, e);
+      storageRemove(key);
+      return null;
+    }
+    if (!edit || edit.recordId !== recordId || typeof edit.ticketId !== 'string' ||
+        typeof edit.title !== 'string' || typeof edit.home !== 'string' ||
+        typeof edit.description !== 'string' || typeof edit.editedAt !== 'number') {
+      storageRemove(key);
+      return null;
+    }
+    edit.dirty = !!edit.dirty;
+    return edit;
+  }
+
+  function writeStoredTicketEdit(edit) {
+    storageSet(ticketEditKey(edit.recordId), JSON.stringify({
+      recordId: edit.recordId,
+      ticketId: edit.ticketId,
+      title: edit.title,
+      home: edit.home,
+      description: edit.description,
+      editedAt: edit.editedAt,
+      dirty: !!edit.dirty
+    }));
+  }
+
+  function dropStoredTicketEdit(recordId) {
+    if (recordId) {
+      storageRemove(ticketEditKey(recordId));
+    }
+  }
+
+  function listStoredTicketEdits() {
+    var keys = [];
+    try {
+      for (var i = 0; i < window.localStorage.length; i++) {
+        var key = window.localStorage.key(i);
+        if (key && key.indexOf(TICKET_EDIT_PREFIX) === 0) {
+          keys.push(key);
+        }
+      }
+    } catch (e) {
+      console.warn('Failed to list stored ticket edits', e);
+      return [];
+    }
+    var edits = [];
+    keys.forEach(function (key) {
+      var edit = readStoredTicketEdit(key.slice(TICKET_EDIT_PREFIX.length));
+      if (edit) {
+        edits.push(edit);
+      }
+    });
+    return edits;
+  }
+
+  function findStoredTicketEditByTicket(ticketId) {
+    var found = null;
+    listStoredTicketEdits().forEach(function (edit) {
+      if (edit.ticketId !== ticketId) {
+        return;
+      }
+      if (!found || edit.editedAt > found.editedAt) {
+        found = edit;
+      }
+    });
+    return found;
+  }
+
+  function readDeletionMap(storageKey) {
+    var raw = storageGet(storageKey);
+    if (!raw) {
+      return {};
+    }
+    try {
+      var parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (e) {
+      console.warn('Failed to parse pending deletions ' + storageKey, e);
+      return {};
+    }
+  }
+
+  function writeDeletionMap(storageKey, map) {
+    var ids = Object.keys(map);
+    if (ids.length === 0) {
+      storageRemove(storageKey);
+      return;
+    }
+    storageSet(storageKey, JSON.stringify(map));
+  }
+
+  function addDeletion(storageKey, recordId) {
+    if (!recordId) {
+      return;
+    }
+    var map = readDeletionMap(storageKey);
+    map[recordId] = true;
+    writeDeletionMap(storageKey, map);
+  }
+
+  function removeDeletion(storageKey, recordId) {
+    var map = readDeletionMap(storageKey);
+    if (!map[recordId]) {
+      return;
+    }
+    delete map[recordId];
+    writeDeletionMap(storageKey, map);
+  }
+
+  function hasDeletion(storageKey, recordId) {
+    return !!readDeletionMap(storageKey)[recordId];
+  }
+
+  function readPendingDeletions() {
+    return readDeletionMap(TICKET_EDIT_DELETIONS_KEY);
+  }
+
+  function addPendingDeletion(recordId) {
+    addDeletion(TICKET_EDIT_DELETIONS_KEY, recordId);
+  }
+
+  function removePendingDeletion(recordId) {
+    removeDeletion(TICKET_EDIT_DELETIONS_KEY, recordId);
+  }
+
+  function hasPendingDeletion(recordId) {
+    return hasDeletion(TICKET_EDIT_DELETIONS_KEY, recordId);
+  }
+
+  function addNewPendingDeletion(recordId) {
+    addDeletion(NEW_EDIT_DELETIONS_KEY, recordId);
+  }
+
+  function removeNewPendingDeletion(recordId) {
+    removeDeletion(NEW_EDIT_DELETIONS_KEY, recordId);
+  }
+
+  function hasNewPendingDeletion(recordId) {
+    return hasDeletion(NEW_EDIT_DELETIONS_KEY, recordId);
+  }
+
+  function listNewPendingDeletions() {
+    return Object.keys(readDeletionMap(NEW_EDIT_DELETIONS_KEY));
+  }
+
+  function newRecordId() {
+    var alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+    var id = '2';
+    var bytes = new Uint8Array(26);
+    if (window.crypto && window.crypto.getRandomValues) {
+      window.crypto.getRandomValues(bytes);
+    } else {
+      for (var i = 0; i < bytes.length; i++) {
+        bytes[i] = Math.floor(Math.random() * 256);
+      }
+    }
+    for (var j = 0; j < bytes.length; j++) {
+      id += alphabet[bytes[j] % alphabet.length];
+    }
+    return id;
+  }
+
+  function nextEditedAt(existing) {
+    var now = Date.now();
+    if (existing && existing.editedAt >= now) {
+      return existing.editedAt + 1;
+    }
+    return now;
+  }
+
+  function saveTicketEditLocal() {
+    if (!openedTicket || !openedTicket.editable) {
+      return;
+    }
+    var fields = ticketEditFields();
+    var baseline = ticketEditBaseline();
+    var changed = fields.title !== baseline.title || fields.home !== baseline.home ||
+      fields.description !== baseline.description;
+    var existing = findStoredTicketEditByTicket(openedTicket.id);
+    if (!changed) {
+      if (existing) {
+        dropStoredTicketEdit(existing.recordId);
+        addPendingDeletion(existing.recordId);
+        syncTicketEdits();
+      }
+      renderTicketEditChip();
+      renderUnsavedBadge();
+      return;
+    }
+    if (existing) {
+      existing.title = fields.title;
+      existing.home = fields.home;
+      existing.description = fields.description;
+      existing.editedAt = nextEditedAt(existing);
+      existing.dirty = true;
+      writeStoredTicketEdit(existing);
+    } else {
+      writeStoredTicketEdit({
+        recordId: newRecordId(),
+        ticketId: openedTicket.id,
+        title: fields.title,
+        home: fields.home,
+        description: fields.description,
+        editedAt: Date.now(),
+        dirty: true
+      });
+    }
+    renderTicketEditChip();
+    renderUnsavedBadge();
+  }
+
+  function scheduleTicketEditSave() {
+    if (!byId('ticket-dialog').open) {
+      return;
+    }
+    window.clearTimeout(ticketEditTimer);
+    ticketEditTimer = window.setTimeout(saveTicketEditLocal, 500);
+  }
+
+  function flushTicketEditSave() {
+    window.clearTimeout(ticketEditTimer);
+    saveTicketEditLocal();
+  }
+
+  function renderTicketEditChip() {
+    var nodes = unsavedEditChipNodes('ticket');
+    var edit = openedTicket && openedTicket.editable ? findStoredTicketEditByTicket(openedTicket.id) : null;
+    if (!edit) {
       nodes.chip.hidden = true;
       return;
     }
-    nodes.age.textContent = draftAge(draft.savedAt);
+    var fields = ticketEditFields();
+    var differs = fields.title !== edit.title || fields.home !== edit.home ||
+      fields.description !== edit.description;
+    if (!differs && !edit.dirty) {
+      nodes.chip.hidden = true;
+      return;
+    }
+    nodes.age.textContent = unsavedEditAge(edit.editedAt);
+    byId('ticket-unsaved-edit-sync').hidden = !edit.dirty;
     nodes.chip.hidden = false;
   }
 
-  function resumeDraft(kind) {
-    var draft = readDraft(draftStoreKey(kind));
-    if (!draft) {
+  function resumeTicketEdit() {
+    if (!openedTicket) {
       return;
     }
-    if (kind === 'create') {
-      byId('f-title').value = draft.fields.title || '';
-      byId('f-home').value = draft.fields.home || '';
-      byId('f-description').value = draft.fields.description || '';
-      if (draft.fields.status) {
-        byId('f-status').value = draft.fields.status;
-      }
-    } else if (openedTicket) {
-      byId('t-edit-title').value = draft.fields.title || '';
-      byId('t-edit-home').value = draft.fields.home || '';
-      byId('t-edit-description').value = draft.fields.description || '';
+    var edit = findStoredTicketEditByTicket(openedTicket.id);
+    if (!edit) {
+      return;
     }
-    renderDraftChip(kind);
-    if (kind === 'ticket') {
+    byId('t-edit-title').value = edit.title || '';
+    byId('t-edit-home').value = edit.home || '';
+    byId('t-edit-description').value = edit.description || '';
+    renderTicketEditChip();
+    renderUnsavedBadge();
+  }
+
+  function resetTicketEditFields() {
+    var base = ticketEditBaseline();
+    byId('t-edit-title').value = base.title;
+    byId('t-edit-home').value = base.home;
+    byId('t-edit-description').value = base.description;
+  }
+
+  async function discardTicketEdit() {
+    if (!openedTicket) {
+      return;
+    }
+    var edit = findStoredTicketEditByTicket(openedTicket.id);
+    if (!edit) {
+      window.clearTimeout(ticketEditTimer);
+      resetTicketEditFields();
+      renderTicketEditChip();
+      renderUnsavedBadge();
+      return;
+    }
+    if (!(await askConfirm('Discard unsaved edit', 'Discard "' + edit.title + '"? This removes the unsaved edit from this browser and the box.', 'Discard', true, false))) {
+      return;
+    }
+    window.clearTimeout(ticketEditTimer);
+    dropStoredTicketEdit(edit.recordId);
+    addPendingDeletion(edit.recordId);
+    resetTicketEditFields();
+    syncTicketEdits();
+    renderTicketEditChip();
+    renderUnsavedBadge();
+  }
+
+  function isTerminalEditError(code) {
+    return TERMINAL_EDIT_ERRORS.indexOf(code) !== -1;
+  }
+
+  async function callEditApi(url, options) {
+    var res;
+    try {
+      res = await fetch(url, options);
+    } catch (e) {
+      console.warn('Edit API request failed: ' + url, e);
+      return { ok: false, terminal: false };
+    }
+    var body = null;
+    try {
+      body = await res.json();
+    } catch (e) {
+      console.warn('Failed to parse edit API response: ' + url, e);
+      body = null;
+    }
+    if (body && body.error) {
+      var code = body.errorCode || '';
+      return { ok: false, errorCode: code, terminal: isTerminalEditError(code) };
+    }
+    if (!res.ok) {
+      return { ok: false, terminal: false };
+    }
+    return { ok: true, data: body ? body.data : null };
+  }
+
+  function storeServerTicketEdit(server) {
+    if (!server || !server.recordId) {
+      return;
+    }
+    listStoredTicketEdits().forEach(function (edit) {
+      if (edit.ticketId === server.ticketId && edit.recordId !== server.recordId) {
+        dropStoredTicketEdit(edit.recordId);
+      }
+    });
+    writeStoredTicketEdit({
+      recordId: server.recordId,
+      ticketId: server.ticketId,
+      title: server.title || '',
+      home: server.home || '',
+      description: server.description || '',
+      editedAt: server.editedAt,
+      dirty: false
+    });
+  }
+
+  async function syncTicketEdit(sent) {
+    var result = await callEditApi('/edit-draft/ticket/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        recordId: sent.recordId,
+        ticketId: sent.ticketId,
+        title: sent.title,
+        home: sent.home,
+        description: sent.description,
+        editedAt: sent.editedAt
+      })
+    });
+    if (result.ok) {
+      var current = readStoredTicketEdit(sent.recordId);
+      if (!current || current.editedAt !== sent.editedAt) {
+        return;
+      }
+      var stored = result.data;
+      if (stored && stored.editedAt >= sent.editedAt) {
+        storeServerTicketEdit(stored);
+      }
+      return;
+    }
+    if (result.terminal) {
+      var currentTerminal = readStoredTicketEdit(sent.recordId);
+      if (currentTerminal && currentTerminal.editedAt === sent.editedAt) {
+        dropStoredTicketEdit(sent.recordId);
+      }
+    }
+  }
+
+  async function syncTicketEditDeletion(recordId) {
+    var result = await callEditApi('/edit-draft/ticket/discard', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ recordId: recordId })
+    });
+    if (result.ok || result.terminal) {
+      removePendingDeletion(recordId);
+    }
+  }
+
+  async function syncTicketEdits() {
+    if (ticketSyncRunning) {
+      return;
+    }
+    ticketSyncRunning = true;
+    try {
+      var edits = listStoredTicketEdits();
+      for (var i = 0; i < edits.length; i++) {
+        if (edits[i].dirty) {
+          await syncTicketEdit(edits[i]);
+        }
+      }
+      var deletions = Object.keys(readPendingDeletions());
+      for (var j = 0; j < deletions.length; j++) {
+        await syncTicketEditDeletion(deletions[j]);
+      }
+    } finally {
+      ticketSyncRunning = false;
+      if (openedTicket) {
+        renderTicketEditChip();
+      }
+    }
+  }
+
+  async function mergeTicketEditsOnLoad() {
+    var result = await callEditApi('/edit-draft/ticket/list', { method: 'GET' });
+    if (result.ok) {
+      var serverEdits = (result.data && result.data.edits) || [];
+      var serverById = {};
+      var serverByTicket = {};
+      serverEdits.forEach(function (server) {
+        if (!server || !server.recordId) {
+          return;
+        }
+        serverById[server.recordId] = server;
+        serverByTicket[server.ticketId] = server;
+      });
+      serverEdits.forEach(function (server) {
+        if (!server || !server.recordId || hasPendingDeletion(server.recordId)) {
+          return;
+        }
+        var local = findStoredTicketEditByTicket(server.ticketId);
+        if (local && local.editedAt > server.editedAt) {
+          listStoredTicketEdits().forEach(function (other) {
+            if (other.ticketId === server.ticketId && other.recordId !== local.recordId) {
+              dropStoredTicketEdit(other.recordId);
+            }
+          });
+          if (!local.dirty) {
+            local.dirty = true;
+            writeStoredTicketEdit(local);
+          }
+          return;
+        }
+        storeServerTicketEdit(server);
+      });
+      listStoredTicketEdits().forEach(function (local) {
+        if (serverById[local.recordId] || serverByTicket[local.ticketId] || hasPendingDeletion(local.recordId)) {
+          return;
+        }
+        if (!local.dirty) {
+          local.dirty = true;
+          writeStoredTicketEdit(local);
+        }
+      });
+    }
+    await syncTicketEdits();
+    if (openedTicket) {
+      renderTicketEditChip();
+    }
+  }
+
+  async function mergeTicketEditForOpen(ticket) {
+    if (!ticket || !ticket.editable) {
+      renderTicketEditChip();
+      return;
+    }
+    var result = await callEditApi('/edit-draft/ticket?ticketId=' + encodeURIComponent(ticket.id), { method: 'GET' });
+    if (!result.ok) {
+      return;
+    }
+    var server = result.data;
+    var local = findStoredTicketEditByTicket(ticket.id);
+    if (!server) {
+      if (local && !local.dirty) {
+        local.dirty = true;
+        writeStoredTicketEdit(local);
+      }
+    } else if (hasPendingDeletion(server.recordId)) {
+      // pending deletion is re-sent by the sync timer
+    } else if (local && local.editedAt > server.editedAt) {
+      if (!local.dirty) {
+        local.dirty = true;
+        writeStoredTicketEdit(local);
+      }
+    } else {
+      storeServerTicketEdit(server);
+    }
+    if (openedTicket && openedTicket.id === ticket.id) {
+      renderTicketEditChip();
       renderUnsavedBadge();
     }
   }
 
-  function discardDraft(kind) {
-    dropDraft(draftStoreKey(kind));
-    renderDraftChip(kind);
+  function clearOldLocalStorageKeys() {
+    try {
+      var remove = [];
+      for (var i = 0; i < window.localStorage.length; i++) {
+        var key = window.localStorage.key(i);
+        if (key === 'dtc.draft.new' || (key && key.indexOf('dtc.draft.ticket.') === 0)) {
+          remove.push(key);
+        }
+      }
+      remove.forEach(function (key) { window.localStorage.removeItem(key); });
+    } catch (e) {
+      console.warn('Failed to clear old localStorage keys', e);
+    }
+  }
+
+  function queueStoredTicketEditsForDeletion(ticketId) {
+    listStoredTicketEdits().forEach(function (edit) {
+      if (edit.ticketId === ticketId) {
+        dropStoredTicketEdit(edit.recordId);
+        addPendingDeletion(edit.recordId);
+      }
+    });
+  }
+
+  async function discardTicketEditForTicket(ticketId) {
+    queueStoredTicketEditsForDeletion(ticketId);
+    var result = await callEditApi('/edit-draft/ticket?ticketId=' + encodeURIComponent(ticketId), { method: 'GET' });
+    if (result.ok && result.data && result.data.recordId) {
+      addPendingDeletion(result.data.recordId);
+    }
+    renderTicketEditChip();
+    renderUnsavedBadge();
+    syncTicketEdits();
+  }
+
+  function newEditKey(recordId) {
+    return NEW_EDIT_PREFIX + recordId;
+  }
+
+  function readStoredNewTicketEdit(recordId) {
+    if (!recordId) {
+      return null;
+    }
+    var key = newEditKey(recordId);
+    var raw = storageGet(key);
+    if (!raw) {
+      return null;
+    }
+    var edit;
+    try {
+      edit = JSON.parse(raw);
+    } catch (e) {
+      console.warn('Failed to parse stored new ticket edit ' + key, e);
+      storageRemove(key);
+      return null;
+    }
+    if (!edit || edit.recordId !== recordId ||
+        typeof edit.title !== 'string' || typeof edit.home !== 'string' ||
+        typeof edit.description !== 'string' || typeof edit.status !== 'string' ||
+        typeof edit.editedAt !== 'number') {
+      storageRemove(key);
+      return null;
+    }
+    edit.dirty = !!edit.dirty;
+    return edit;
+  }
+
+  function writeStoredNewTicketEdit(edit) {
+    storageSet(newEditKey(edit.recordId), JSON.stringify({
+      recordId: edit.recordId,
+      title: edit.title,
+      home: edit.home,
+      description: edit.description,
+      status: edit.status,
+      editedAt: edit.editedAt,
+      dirty: !!edit.dirty
+    }));
+  }
+
+  function dropStoredNewTicketEdit(recordId) {
+    if (recordId) {
+      storageRemove(newEditKey(recordId));
+    }
+  }
+
+  function listStoredNewTicketEdits() {
+    var keys = [];
+    try {
+      for (var i = 0; i < window.localStorage.length; i++) {
+        var key = window.localStorage.key(i);
+        if (key && key.indexOf(NEW_EDIT_PREFIX) === 0) {
+          keys.push(key);
+        }
+      }
+    } catch (e) {
+      console.warn('Failed to list stored new ticket edits', e);
+      return [];
+    }
+    var edits = [];
+    keys.forEach(function (key) {
+      var edit = readStoredNewTicketEdit(key.slice(NEW_EDIT_PREFIX.length));
+      if (edit) {
+        edits.push(edit);
+      }
+    });
+    edits.sort(function (a, b) {
+      if (b.editedAt !== a.editedAt) {
+        return b.editedAt - a.editedAt;
+      }
+      return a.recordId < b.recordId ? 1 : (a.recordId > b.recordId ? -1 : 0);
+    });
+    return edits;
+  }
+
+  function newTicketEditFields() {
+    return {
+      title: byId('f-title').value.trim(),
+      home: byId('f-home').value.trim(),
+      description: byId('f-description').value.trim(),
+      status: byId('f-status').value
+    };
+  }
+
+  function removeNewTicketEditLocally(recordId) {
+    if (!recordId) {
+      return;
+    }
+    dropStoredNewTicketEdit(recordId);
+    addNewPendingDeletion(recordId);
+    if (createNewEditId === recordId) {
+      createNewEditId = null;
+    }
+  }
+
+  function discardNewTicketEdit(recordId) {
+    removeNewTicketEditLocally(recordId);
+    refreshNewTicketEditsUi();
+    syncNewTicketEdits();
+  }
+
+  function saveNewTicketEditLocal() {
+    var fields = newTicketEditFields();
+    var existing = createNewEditId ? readStoredNewTicketEdit(createNewEditId) : null;
+    if (!fields.title || !fields.description) {
+      if (existing) {
+        discardNewTicketEdit(existing.recordId);
+      } else {
+        createNewEditId = null;
+        renderNewTicketChip();
+      }
+      return;
+    }
+    if (existing && existing.title === fields.title && existing.home === fields.home &&
+        existing.description === fields.description && existing.status === fields.status) {
+      renderNewTicketChip();
+      return;
+    }
+    if (existing) {
+      existing.title = fields.title;
+      existing.home = fields.home;
+      existing.description = fields.description;
+      existing.status = fields.status;
+      existing.editedAt = nextEditedAt(existing);
+      existing.dirty = true;
+      writeStoredNewTicketEdit(existing);
+    } else {
+      var id = newRecordId();
+      createNewEditId = id;
+      writeStoredNewTicketEdit({
+        recordId: id,
+        title: fields.title,
+        home: fields.home,
+        description: fields.description,
+        status: fields.status,
+        editedAt: Date.now(),
+        dirty: true
+      });
+    }
+    refreshNewTicketEditsUi();
+  }
+
+  function scheduleNewTicketEditSave() {
+    if (!byId('create-dialog').open) {
+      return;
+    }
+    window.clearTimeout(newTicketEditTimer);
+    newTicketEditTimer = window.setTimeout(saveNewTicketEditLocal, 500);
+  }
+
+  function flushNewTicketEditSave() {
+    window.clearTimeout(newTicketEditTimer);
+    saveNewTicketEditLocal();
+  }
+
+  function renderNewTicketChip() {
+    var nodes = unsavedEditChipNodes('create');
+    var edits = listStoredNewTicketEdits();
+    if (edits.length === 0) {
+      nodes.chip.hidden = true;
+      return;
+    }
+    nodes.age.textContent = unsavedEditAge(edits[0].editedAt);
+    var count = byId('create-unsaved-edit-count');
+    count.textContent = edits.length > 1 ? edits.length + ' edits' : '';
+    count.hidden = edits.length <= 1;
+    var dirty = edits.some(function (edit) { return edit.dirty; });
+    byId('create-unsaved-edit-sync').hidden = !dirty;
+    nodes.chip.hidden = false;
+  }
+
+  function refreshNewTicketEditsUi() {
+    renderNewTicketChip();
+    if (byId('new-picker-dialog').open) {
+      renderNewEditPicker();
+    }
+  }
+
+  function openNewEditPicker() {
+    selectedNewEditId = null;
+    byId('new-picker-dialog').showModal();
+    renderNewEditPicker();
+  }
+
+  function renderNewEditPicker() {
+    var edits = listStoredNewTicketEdits();
+    var list = byId('new-picker-list');
+    list.textContent = '';
+    if (edits.length === 0) {
+      byId('new-picker-empty').hidden = false;
+      byId('new-picker-detail').hidden = true;
+      byId('new-picker-resume').hidden = true;
+      byId('new-picker-discard').hidden = true;
+      selectedNewEditId = null;
+      return;
+    }
+    byId('new-picker-empty').hidden = true;
+    var selected = null;
+    edits.forEach(function (edit) {
+      if (edit.recordId === selectedNewEditId) {
+        selected = edit;
+      }
+      var row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'picker-row';
+      row.setAttribute('role', 'option');
+      row.setAttribute('aria-selected', String(edit.recordId === selectedNewEditId));
+      var title = document.createElement('span');
+      title.className = 'picker-row-title';
+      title.textContent = edit.title;
+      title.title = edit.title;
+      var time = document.createElement('span');
+      time.className = 'picker-row-time';
+      time.textContent = new Date(edit.editedAt).toLocaleString();
+      row.appendChild(title);
+      row.appendChild(time);
+      row.addEventListener('click', function () {
+        selectedNewEditId = edit.recordId;
+        renderNewEditPicker();
+      });
+      list.appendChild(row);
+    });
+    if (!selected) {
+      selectedNewEditId = null;
+      byId('new-picker-detail').hidden = true;
+      byId('new-picker-resume').hidden = true;
+      byId('new-picker-discard').hidden = true;
+      return;
+    }
+    byId('new-picker-title').textContent = selected.title;
+    byId('new-picker-home').textContent = selected.home;
+    byId('new-picker-status').textContent = statusLabel(selected.status);
+    byId('new-picker-description').textContent = selected.description;
+    byId('new-picker-modified').textContent = new Date(selected.editedAt).toLocaleString();
+    byId('new-picker-detail').hidden = false;
+    byId('new-picker-resume').hidden = false;
+    byId('new-picker-discard').hidden = false;
+  }
+
+  function resumeNewTicketEdit() {
+    var edit = selectedNewEditId ? readStoredNewTicketEdit(selectedNewEditId) : null;
+    if (!edit) {
+      renderNewEditPicker();
+      return;
+    }
+    byId('f-title').value = edit.title || '';
+    byId('f-home').value = edit.home || '';
+    byId('f-description').value = edit.description || '';
+    byId('f-status').value = edit.status;
+    createNewEditId = edit.recordId;
+    byId('form-error').hidden = true;
+    byId('new-picker-dialog').close();
+    renderNewTicketChip();
+  }
+
+  function resetCreateFormFields() {
+    window.clearTimeout(newTicketEditTimer);
+    createNewEditId = null;
+    byId('create-form').reset();
+    showFormError('');
+    renderStatusOptions();
+  }
+
+  async function discardSelectedNewTicketEdit() {
+    var edit = selectedNewEditId ? readStoredNewTicketEdit(selectedNewEditId) : null;
+    if (!edit) {
+      renderNewEditPicker();
+      return;
+    }
+    if (!(await askConfirm('Discard unsaved edit', 'Discard "' + edit.title + '"? This removes the unsaved edit from this browser and the box.', 'Discard', true, false))) {
+      return;
+    }
+    selectedNewEditId = null;
+    discardNewTicketEdit(edit.recordId);
+    if (createNewEditId === edit.recordId) {
+      resetCreateFormFields();
+    }
+  }
+
+  function storeServerNewTicketEdit(server) {
+    if (!server || !server.recordId) {
+      return;
+    }
+    writeStoredNewTicketEdit({
+      recordId: server.recordId,
+      title: server.title || '',
+      home: server.home || '',
+      description: server.description || '',
+      status: server.status || '',
+      editedAt: server.editedAt,
+      dirty: false
+    });
+  }
+
+  async function syncNewTicketEdit(sent) {
+    var result = await callEditApi('/edit-draft/new/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        recordId: sent.recordId,
+        title: sent.title,
+        home: sent.home,
+        description: sent.description,
+        status: sent.status,
+        editedAt: sent.editedAt
+      })
+    });
+    if (result.ok) {
+      var current = readStoredNewTicketEdit(sent.recordId);
+      if (!current || current.editedAt !== sent.editedAt) {
+        return;
+      }
+      var stored = result.data;
+      if (stored && stored.editedAt >= sent.editedAt) {
+        storeServerNewTicketEdit(stored);
+      }
+      return;
+    }
+    if (result.terminal) {
+      var currentTerminal = readStoredNewTicketEdit(sent.recordId);
+      if (currentTerminal && currentTerminal.editedAt === sent.editedAt) {
+        dropStoredNewTicketEdit(sent.recordId);
+        if (createNewEditId === sent.recordId) {
+          createNewEditId = null;
+        }
+      }
+    }
+  }
+
+  async function syncNewTicketEditDeletion(recordId) {
+    var result = await callEditApi('/edit-draft/new/discard', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ recordId: recordId })
+    });
+    if (result.ok || result.terminal) {
+      removeNewPendingDeletion(recordId);
+    }
+  }
+
+  async function syncNewTicketEdits() {
+    if (newTicketSyncRunning) {
+      return;
+    }
+    newTicketSyncRunning = true;
+    try {
+      var edits = listStoredNewTicketEdits();
+      for (var i = 0; i < edits.length; i++) {
+        if (edits[i].dirty) {
+          await syncNewTicketEdit(edits[i]);
+        }
+      }
+      var deletions = listNewPendingDeletions();
+      for (var j = 0; j < deletions.length; j++) {
+        await syncNewTicketEditDeletion(deletions[j]);
+      }
+    } finally {
+      newTicketSyncRunning = false;
+      refreshNewTicketEditsUi();
+    }
+  }
+
+  async function mergeNewTicketEditsOnLoad() {
+    var result = await callEditApi('/edit-draft/new/list', { method: 'GET' });
+    if (!result.ok) {
+      await syncNewTicketEdits();
+      return;
+    }
+    var serverEdits = (result.data && result.data.edits) || [];
+    var serverById = {};
+    serverEdits.forEach(function (server) {
+      if (server && server.recordId) {
+        serverById[server.recordId] = server;
+      }
+    });
+    var localEdits = listStoredNewTicketEdits();
+    var localById = {};
+    localEdits.forEach(function (local) {
+      localById[local.recordId] = local;
+    });
+    serverEdits.forEach(function (server) {
+      if (!server || !server.recordId || hasNewPendingDeletion(server.recordId)) {
+        return;
+      }
+      var local = localById[server.recordId];
+      if (local && local.editedAt > server.editedAt) {
+        if (!local.dirty) {
+          local.dirty = true;
+          writeStoredNewTicketEdit(local);
+        }
+        return;
+      }
+      storeServerNewTicketEdit(server);
+    });
+    localEdits.forEach(function (local) {
+      if (serverById[local.recordId] || hasNewPendingDeletion(local.recordId)) {
+        return;
+      }
+      if (!local.dirty) {
+        local.dirty = true;
+        writeStoredNewTicketEdit(local);
+      }
+    });
+    await syncNewTicketEdits();
   }
 
   function askConfirm(title, message, okLabel, danger, withRemark) {
@@ -856,6 +1762,7 @@
     if (!dialog.open) {
       dialog.showModal();
     }
+    mergeTicketEditForOpen(ticket);
   }
 
   function renderTicket(ticket) {
@@ -873,7 +1780,7 @@
     byId('t-deleted-badge').hidden = !ticket.restorable;
     renderEditFields(ticket);
     renderStatusRow(ticket);
-    renderDraftChip('ticket');
+    renderTicketEditChip();
     renderUnsavedBadge();
   }
 
@@ -947,7 +1854,8 @@
       showTicketError(err.message);
       return;
     }
-    dropDraft(draftStoreKey('ticket'));
+    await discardTicketEditForTicket(openedTicket.id);
+    openedTicket = null;
     closeTicket();
     await refresh(state.page);
   }
@@ -966,12 +1874,9 @@
       showPageError(err.message);
       return;
     }
-    try {
-      window.localStorage.removeItem('dtc.draft.ticket.' + ticket.id);
-    } catch (e) {
-      // ignore
-    }
+    await discardTicketEditForTicket(ticket.id);
     if (byId('ticket-dialog').open) {
+      openedTicket = null;
       closeTicket();
     }
     await refresh(state.page);
@@ -1040,7 +1945,7 @@
     }
     showTicketError('');
     await refresh(state.page);
-    dropDraft(draftStoreKey('ticket'));
+    await discardTicketEditForTicket(ticket.id);
     renderTicket(updated);
   }
 
@@ -1080,7 +1985,16 @@
       showFormError(err.message);
       return;
     }
-    dropDraft(draftStoreKey('create'));
+    var currentEditId = createNewEditId;
+    createNewEditId = null;
+    if (currentEditId) {
+      removeNewTicketEditLocally(currentEditId);
+      if (selectedNewEditId === currentEditId) {
+        selectedNewEditId = null;
+      }
+      refreshNewTicketEditsUi();
+      syncNewTicketEdits();
+    }
     byId('create-form').reset();
     closeDialog();
     await refresh(1);
@@ -1123,17 +2037,19 @@
     });
     byId('next').addEventListener('click', function () { refresh(state.page + 1); });
     byId('cancel').addEventListener('click', closeDialog);
-    byId('create-draft-resume').addEventListener('click', function () { resumeDraft('create'); });
-    byId('create-draft-discard').addEventListener('click', function () { discardDraft('create'); });
-    byId('ticket-draft-resume').addEventListener('click', function () { resumeDraft('ticket'); });
-    byId('ticket-draft-discard').addEventListener('click', function () { discardDraft('ticket'); });
-    byId('create-form').addEventListener('input', function () { scheduleDraftSave('create'); });
+    byId('create-unsaved-edit-open').addEventListener('click', openNewEditPicker);
+    byId('new-picker-close').addEventListener('click', function () { byId('new-picker-dialog').close(); });
+    byId('new-picker-resume').addEventListener('click', resumeNewTicketEdit);
+    byId('new-picker-discard').addEventListener('click', discardSelectedNewTicketEdit);
+    byId('ticket-unsaved-edit-resume').addEventListener('click', resumeTicketEdit);
+    byId('ticket-unsaved-edit-discard').addEventListener('click', discardTicketEdit);
+    byId('create-form').addEventListener('input', scheduleNewTicketEditSave);
     byId('t-edit-form').addEventListener('input', function () {
-      scheduleDraftSave('ticket');
+      scheduleTicketEditSave();
       renderUnsavedBadge();
     });
-    byId('create-dialog').addEventListener('close', function () { flushDraft('create'); });
-    byId('ticket-dialog').addEventListener('close', function () { flushDraft('ticket'); });
+    byId('create-dialog').addEventListener('close', flushNewTicketEditSave);
+    byId('ticket-dialog').addEventListener('close', flushTicketEditSave);
     byId('create-form').addEventListener('submit', submitCreate);
     byId('t-edit-form').addEventListener('submit', function (event) {
       event.preventDefault();
@@ -1153,6 +2069,13 @@
         resolve(false);
       }
     });
+    clearOldLocalStorageKeys();
+    mergeTicketEditsOnLoad();
+    mergeNewTicketEditsOnLoad();
+    window.setInterval(function () {
+      syncTicketEdits();
+      syncNewTicketEdits();
+    }, EDIT_SYNC_TICK_MS);
     renderReset();
     refresh(1);
   }

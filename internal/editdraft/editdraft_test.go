@@ -1,0 +1,711 @@
+// Seam: editdraft domain service — new- and existing-ticket unsaved edits against a real
+// temporary SQLite database.
+package editdraft
+
+import (
+	"errors"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/CurtisNewbie/dtc/internal/ticket"
+	"github.com/curtisnewbie/miso/errs"
+	"github.com/curtisnewbie/miso/middleware/sqlite"
+	"github.com/curtisnewbie/miso/miso"
+	"github.com/curtisnewbie/miso/util/idutil"
+	"gorm.io/gorm"
+)
+
+func errorCode(err error) string {
+	var me *errs.MisoErr
+	if errors.As(err, &me) {
+		return me.Code()
+	}
+	return ""
+}
+
+func newDB(t *testing.T) (*gorm.DB, miso.Rail) {
+	t.Helper()
+	db, err := sqlite.NewConn(filepath.Join(t.TempDir(), "dtc.db"), false)
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	if err := ticket.AutoMigrate(db); err != nil {
+		t.Fatalf("migrate ticket: %v", err)
+	}
+	if err := AutoMigrate(db); err != nil {
+		t.Fatalf("migrate editdraft: %v", err)
+	}
+	return db, miso.EmptyRail()
+}
+
+func seedTicketInStatus(t *testing.T, db *gorm.DB, status string) ticket.Entry {
+	t.Helper()
+	tk := ticket.Ticket{RecordId: idutil.New(), Title: "Ticket", Home: "dtc", Description: "desc", Status: status}
+	if err := db.Create(&tk).Error; err != nil {
+		t.Fatalf("seed ticket in status %q: %v", status, err)
+	}
+	return ticket.Entry{RecordId: tk.RecordId, Title: tk.Title, Home: tk.Home, Description: tk.Description, Status: tk.Status}
+}
+
+func TestSaveNewTicketEditStoresRow(t *testing.T) {
+	db, rail := newDB(t)
+	const recordId = "20123456789ABCDEFGHJKMNPQR0"
+
+	entry, err := SaveNewTicketEdit(rail, db, NewTicketEditParam{
+		RecordId:    recordId,
+		Title:       "  New idea  ",
+		Home:        "  dtc  ",
+		Description: "  Describe the idea  ",
+		Status:      ticket.StatusReady,
+		EditedAt:    1730000000456,
+	})
+	if err != nil {
+		t.Fatalf("SaveNewTicketEdit: %v", err)
+	}
+	want := NewTicketEditEntry{
+		RecordId:    recordId,
+		Title:       "New idea",
+		Home:        "dtc",
+		Description: "Describe the idea",
+		Status:      ticket.StatusReady,
+		EditedAt:    1730000000456,
+	}
+	if entry != want {
+		t.Fatalf("entry = %+v, want %+v", entry, want)
+	}
+	edits, err := ListNewTicketEdits(rail, db)
+	if err != nil {
+		t.Fatalf("ListNewTicketEdits: %v", err)
+	}
+	if len(edits) != 1 || edits[0] != want {
+		t.Fatalf("list = %+v, want [%+v]", edits, want)
+	}
+}
+
+func TestSaveNewTicketEditAllowsBlankHome(t *testing.T) {
+	db, rail := newDB(t)
+	const recordId = "20123456789ABCDEFGHJKMNPQR0"
+
+	entry, err := SaveNewTicketEdit(rail, db, NewTicketEditParam{
+		RecordId:    recordId,
+		Title:       "New idea",
+		Home:        "  ",
+		Description: "Describe the idea",
+		Status:      ticket.StatusDraft,
+		EditedAt:    1,
+	})
+	if err != nil {
+		t.Fatalf("SaveNewTicketEdit: %v", err)
+	}
+	if entry.Home != "" {
+		t.Fatalf("home = %q, want empty", entry.Home)
+	}
+}
+
+func invalidRecordIdCases() map[string]string {
+	const valid = "20123456789ABCDEFGHJKMNPQR0"
+	return map[string]string{
+		"short":             valid[:26],
+		"long":              valid + "A",
+		"wrong prefix":      "3" + valid[1:],
+		"lowercase":         "2" + strings.ToLower(valid[1:]),
+		"excluded letter L": valid[:26] + "L",
+		"excluded letter I": valid[:26] + "I",
+		"excluded letter O": valid[:26] + "O",
+		"excluded letter U": valid[:26] + "U",
+		"symbol":            valid[:26] + "-",
+	}
+}
+
+func TestSaveNewTicketEditRejectsInvalidRecordIdFormat(t *testing.T) {
+	db, rail := newDB(t)
+	for name, recordId := range invalidRecordIdCases() {
+		t.Run(name, func(t *testing.T) {
+			_, err := SaveNewTicketEdit(rail, db, NewTicketEditParam{
+				RecordId:    recordId,
+				Title:       "New idea",
+				Home:        "dtc",
+				Description: "Describe the idea",
+				Status:      ticket.StatusDraft,
+				EditedAt:    1,
+			})
+			if code := errorCode(err); code != ticket.ErrCodeValidationFailed {
+				t.Fatalf("err = %v (code %q), want %q", err, code, ticket.ErrCodeValidationFailed)
+			}
+		})
+	}
+}
+
+func TestSaveNewTicketEditRejectsInvalidFields(t *testing.T) {
+	db, rail := newDB(t)
+	long := strings.Repeat("x", ticket.MaxHomeLen+1)
+	longTitle := strings.Repeat("x", ticket.MaxTitleLen+1)
+	base := NewTicketEditParam{
+		RecordId:    "20123456789ABCDEFGHJKMNPQR0",
+		Title:       "New idea",
+		Home:        "dtc",
+		Description: "Describe the idea",
+		Status:      ticket.StatusDraft,
+		EditedAt:    1,
+	}
+	cases := map[string]func(*NewTicketEditParam){
+		"short record id":   func(p *NewTicketEditParam) { p.RecordId = "abc" },
+		"blank title":       func(p *NewTicketEditParam) { p.Title = "  " },
+		"blank description": func(p *NewTicketEditParam) { p.Description = "  " },
+		"long title":        func(p *NewTicketEditParam) { p.Title = longTitle },
+		"long home":         func(p *NewTicketEditParam) { p.Home = long },
+		"empty status":      func(p *NewTicketEditParam) { p.Status = "" },
+		"followed status":   func(p *NewTicketEditParam) { p.Status = ticket.StatusFollowed },
+		"done status":       func(p *NewTicketEditParam) { p.Status = ticket.StatusDone },
+		"closed status":     func(p *NewTicketEditParam) { p.Status = ticket.StatusClosed },
+		"unknown status":    func(p *NewTicketEditParam) { p.Status = "bogus" },
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			p := base
+			mutate(&p)
+			_, err := SaveNewTicketEdit(rail, db, p)
+			if code := errorCode(err); code != ticket.ErrCodeValidationFailed {
+				t.Fatalf("err = %v (code %q), want %q", err, code, ticket.ErrCodeValidationFailed)
+			}
+		})
+	}
+}
+
+func TestSaveNewTicketEditNewestWins(t *testing.T) {
+	db, rail := newDB(t)
+	const recordId = "20123456789ABCDEFGHJKMNPQR0"
+
+	first, err := SaveNewTicketEdit(rail, db, NewTicketEditParam{
+		RecordId: recordId, Title: "first", Home: "h1", Description: "d1", Status: ticket.StatusDraft, EditedAt: 200,
+	})
+	if err != nil {
+		t.Fatalf("first save: %v", err)
+	}
+	for _, editedAt := range []int64{100, 200} {
+		stored, err := SaveNewTicketEdit(rail, db, NewTicketEditParam{
+			RecordId: recordId, Title: "stale", Home: "h2", Description: "d2", Status: ticket.StatusReady, EditedAt: editedAt,
+		})
+		if err != nil {
+			t.Fatalf("stale save %d: %v", editedAt, err)
+		}
+		if stored != first {
+			t.Fatalf("stale save %d returned %+v, want unchanged %+v", editedAt, stored, first)
+		}
+		edits, err := ListNewTicketEdits(rail, db)
+		if err != nil {
+			t.Fatalf("list after stale save %d: %v", editedAt, err)
+		}
+		if len(edits) != 1 || edits[0] != first {
+			t.Fatalf("list after stale save %d = %+v, want [%+v]", editedAt, edits, first)
+		}
+	}
+
+	newer, err := SaveNewTicketEdit(rail, db, NewTicketEditParam{
+		RecordId: recordId, Title: "newer", Home: "h3", Description: "d3", Status: ticket.StatusReady, EditedAt: 201,
+	})
+	if err != nil {
+		t.Fatalf("newer save: %v", err)
+	}
+	if newer.Title != "newer" || newer.Home != "h3" || newer.Description != "d3" ||
+		newer.Status != ticket.StatusReady || newer.EditedAt != 201 {
+		t.Fatalf("newer save returned %+v, want new fields", newer)
+	}
+	edits, err := ListNewTicketEdits(rail, db)
+	if err != nil {
+		t.Fatalf("list after newer save: %v", err)
+	}
+	if len(edits) != 1 || edits[0] != newer {
+		t.Fatalf("list after newer save = %+v, want [%+v]", edits, newer)
+	}
+}
+
+func TestListNewTicketEditsOrdersByEditedAtDesc(t *testing.T) {
+	db, rail := newDB(t)
+	saves := []NewTicketEditParam{
+		{RecordId: "20123456789ABCDEFGHJKMNPQR0", Title: "oldest", Home: "h", Description: "d", Status: ticket.StatusDraft, EditedAt: 100},
+		{RecordId: "20123456789ABCDEFGHJKMNPQR1", Title: "newest", Home: "h", Description: "d", Status: ticket.StatusReady, EditedAt: 300},
+		{RecordId: "20123456789ABCDEFGHJKMNPQR2", Title: "middle", Home: "h", Description: "d", Status: ticket.StatusDraft, EditedAt: 200},
+	}
+	for _, p := range saves {
+		if _, err := SaveNewTicketEdit(rail, db, p); err != nil {
+			t.Fatalf("save %s: %v", p.RecordId, err)
+		}
+	}
+	edits, err := ListNewTicketEdits(rail, db)
+	if err != nil {
+		t.Fatalf("ListNewTicketEdits: %v", err)
+	}
+	if len(edits) != 3 {
+		t.Fatalf("len = %d, want 3", len(edits))
+	}
+	wantTitles := []string{"newest", "middle", "oldest"}
+	for i, want := range wantTitles {
+		if edits[i].Title != want {
+			t.Fatalf("edits[%d].Title = %q, want %q (full list %+v)", i, edits[i].Title, want, edits)
+		}
+	}
+	if edits[0].RecordId != saves[1].RecordId || edits[1].RecordId != saves[2].RecordId || edits[2].RecordId != saves[0].RecordId {
+		t.Fatalf("order = %+v, want newest first", edits)
+	}
+}
+
+func TestListTicketEditsOrdersByEditedAtDesc(t *testing.T) {
+	db, rail := newDB(t)
+	first := seedTicketInStatus(t, db, ticket.StatusDraft)
+	second := seedTicketInStatus(t, db, ticket.StatusDraft)
+	third := seedTicketInStatus(t, db, ticket.StatusDraft)
+	saves := []struct {
+		tk       ticket.Entry
+		recordId string
+		title    string
+		editedAt int64
+	}{
+		{first, "20123456789ABCDEFGHJKMNPQR0", "oldest", 100},
+		{second, "20123456789ABCDEFGHJKMNPQR1", "newest", 300},
+		{third, "20123456789ABCDEFGHJKMNPQR2", "middle", 200},
+	}
+	for _, s := range saves {
+		if _, err := SaveTicketEdit(rail, db, TicketEditParam{
+			RecordId: s.recordId, TicketId: s.tk.RecordId, Title: s.title, Home: "h", Description: "d", EditedAt: s.editedAt,
+		}); err != nil {
+			t.Fatalf("save %s: %v", s.title, err)
+		}
+	}
+	edits, err := ListTicketEdits(rail, db)
+	if err != nil {
+		t.Fatalf("ListTicketEdits: %v", err)
+	}
+	if len(edits) != 3 {
+		t.Fatalf("len = %d, want 3 (%+v)", len(edits), edits)
+	}
+	wantTitles := []string{"newest", "middle", "oldest"}
+	for i, want := range wantTitles {
+		if edits[i].Title != want {
+			t.Fatalf("edits[%d].Title = %q, want %q (full list %+v)", i, edits[i].Title, want, edits)
+		}
+	}
+	if edits[0].RecordId != saves[1].recordId || edits[1].RecordId != saves[2].recordId || edits[2].RecordId != saves[0].recordId {
+		t.Fatalf("order = %+v, want newest first", edits)
+	}
+}
+
+func TestDiscardNewTicketEditIsIdempotent(t *testing.T) {
+	db, rail := newDB(t)
+	const recordId = "20123456789ABCDEFGHJKMNPQR0"
+	if _, err := SaveNewTicketEdit(rail, db, NewTicketEditParam{
+		RecordId: recordId, Title: "t", Home: "h", Description: "d", Status: ticket.StatusDraft, EditedAt: 1,
+	}); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	for i := 0; i < 2; i++ {
+		if err := DiscardNewTicketEdit(rail, db, recordId); err != nil {
+			t.Fatalf("discard #%d: %v", i, err)
+		}
+	}
+	edits, err := ListNewTicketEdits(rail, db)
+	if err != nil || len(edits) != 0 {
+		t.Fatalf("after discard list = %+v, %v; want empty", edits, err)
+	}
+	if err := DiscardNewTicketEdit(rail, db, "20123456789ABCDEFGHJKMNPQRA"); err != nil {
+		t.Fatalf("discard unknown: %v", err)
+	}
+}
+
+func TestSweepDeletesOldNewTicketEdits(t *testing.T) {
+	db, rail := newDB(t)
+	now := int64(2_000_000_000_000)
+	old := now - 7*24*60*60*1000 - 1
+	recentId := "20123456789ABCDEFGHJKMNPQR0"
+	cutoffId := "20123456789ABCDEFGHJKMNPQR1"
+	oldId := "20123456789ABCDEFGHJKMNPQR2"
+
+	for recordId, editedAt := range map[string]int64{
+		recentId: now - 1000,
+		cutoffId: now - 7*24*60*60*1000,
+		oldId:    old,
+	} {
+		if _, err := SaveNewTicketEdit(rail, db, NewTicketEditParam{
+			RecordId: recordId, Title: "t", Home: "h", Description: "d", Status: ticket.StatusDraft, EditedAt: editedAt,
+		}); err != nil {
+			t.Fatalf("save %s: %v", recordId, err)
+		}
+	}
+	if err := Sweep(rail, db, now); err != nil {
+		t.Fatalf("Sweep: %v", err)
+	}
+	edits, err := ListNewTicketEdits(rail, db)
+	if err != nil {
+		t.Fatalf("ListNewTicketEdits: %v", err)
+	}
+	got := map[string]bool{}
+	for _, edit := range edits {
+		got[edit.RecordId] = true
+	}
+	if !got[recentId] || !got[cutoffId] || got[oldId] {
+		t.Fatalf("remaining new ticket edits = %+v, want recent and exact cutoff kept, old deleted", edits)
+	}
+}
+
+func TestSaveTicketEditStoresRow(t *testing.T) {
+	db, rail := newDB(t)
+	tk := seedTicketInStatus(t, db, ticket.StatusDraft)
+	const recordId = "20123456789ABCDEFGHJKMNPQR0"
+
+	entry, err := SaveTicketEdit(rail, db, TicketEditParam{
+		RecordId:    recordId,
+		TicketId:    tk.RecordId,
+		Title:       "  Edited title  ",
+		Home:        "  portal  ",
+		Description: "  Edited description  ",
+		EditedAt:    1730000000123,
+	})
+	if err != nil {
+		t.Fatalf("SaveTicketEdit: %v", err)
+	}
+	if entry.RecordId != recordId {
+		t.Fatalf("recordId = %q, want %q", entry.RecordId, recordId)
+	}
+	if entry.TicketId != tk.RecordId {
+		t.Fatalf("ticketId = %q, want %q", entry.TicketId, tk.RecordId)
+	}
+	if entry.Title != "Edited title" || entry.Home != "portal" || entry.Description != "Edited description" {
+		t.Fatalf("fields = %+v, want trimmed fields", entry)
+	}
+	if entry.EditedAt != 1730000000123 {
+		t.Fatalf("editedAt = %d, want verbatim 1730000000123", entry.EditedAt)
+	}
+
+	stored, err := GetTicketEdit(rail, db, tk.RecordId)
+	if err != nil {
+		t.Fatalf("GetTicketEdit: %v", err)
+	}
+	if stored == nil {
+		t.Fatal("GetTicketEdit returned nil after save")
+	}
+	if *stored != entry {
+		t.Fatalf("stored = %+v, want %+v", *stored, entry)
+	}
+}
+
+func TestGetTicketEditReturnsNilWhenAbsent(t *testing.T) {
+	db, rail := newDB(t)
+	tk := seedTicketInStatus(t, db, ticket.StatusDraft)
+
+	entry, err := GetTicketEdit(rail, db, tk.RecordId)
+	if err != nil {
+		t.Fatalf("GetTicketEdit: %v", err)
+	}
+	if entry != nil {
+		t.Fatalf("entry = %+v, want nil", entry)
+	}
+}
+
+func TestSaveTicketEditRejectsInvalidRecordIdFormat(t *testing.T) {
+	db, rail := newDB(t)
+	tk := seedTicketInStatus(t, db, ticket.StatusDraft)
+	for name, recordId := range invalidRecordIdCases() {
+		t.Run(name, func(t *testing.T) {
+			_, err := SaveTicketEdit(rail, db, TicketEditParam{
+				RecordId: recordId, TicketId: tk.RecordId, Title: "t", Home: "h", EditedAt: 1,
+			})
+			if code := errorCode(err); code != ticket.ErrCodeValidationFailed {
+				t.Fatalf("err = %v (code %q), want %q", err, code, ticket.ErrCodeValidationFailed)
+			}
+		})
+	}
+}
+
+func TestSaveTicketEditAllowsBlankTitleAndHome(t *testing.T) {
+	db, rail := newDB(t)
+	tk := seedTicketInStatus(t, db, ticket.StatusDraft)
+	const recordId = "20123456789ABCDEFGHJKMNPQR0"
+
+	entry, err := SaveTicketEdit(rail, db, TicketEditParam{
+		RecordId: recordId, TicketId: tk.RecordId, Title: "  ", Home: "  ", Description: "d", EditedAt: 1,
+	})
+	if err != nil {
+		t.Fatalf("SaveTicketEdit: %v", err)
+	}
+	if entry.Title != "" || entry.Home != "" {
+		t.Fatalf("entry = %+v, want blank title and home preserved as empty", entry)
+	}
+	stored, err := GetTicketEdit(rail, db, tk.RecordId)
+	if err != nil || stored == nil || *stored != entry {
+		t.Fatalf("stored = %+v, %v; want %+v", stored, err, entry)
+	}
+}
+
+func TestSaveTicketEditRejectsInvalidFields(t *testing.T) {
+	db, rail := newDB(t)
+	tk := seedTicketInStatus(t, db, ticket.StatusDraft)
+	long := strings.Repeat("x", ticket.MaxTitleLen+1)
+
+	cases := map[string]TicketEditParam{
+		"long title": {RecordId: "20123456789ABCDEFGHJKMNPQR0", TicketId: tk.RecordId, Title: long, Home: "h", EditedAt: 1},
+		"long home":  {RecordId: "20123456789ABCDEFGHJKMNPQR0", TicketId: tk.RecordId, Title: "t", Home: long, EditedAt: 1},
+	}
+	for name, p := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := SaveTicketEdit(rail, db, p)
+			if code := errorCode(err); code != ticket.ErrCodeValidationFailed {
+				t.Fatalf("err = %v (code %q), want %q", err, code, ticket.ErrCodeValidationFailed)
+			}
+		})
+	}
+}
+
+func TestSaveTicketEditRequiresExistingEditableTicket(t *testing.T) {
+	db, rail := newDB(t)
+	const recordId = "20123456789ABCDEFGHJKMNPQR0"
+
+	_, err := SaveTicketEdit(rail, db, TicketEditParam{
+		RecordId: recordId, TicketId: "999999", Title: "t", Home: "h", EditedAt: 1,
+	})
+	if code := errorCode(err); code != ticket.ErrCodeTicketNotFound {
+		t.Fatalf("unknown ticket err = %v (code %q), want %q", err, code, ticket.ErrCodeTicketNotFound)
+	}
+
+	for _, status := range []string{ticket.StatusFollowed, ticket.StatusDone, ticket.StatusClosed} {
+		t.Run(status, func(t *testing.T) {
+			tk := seedTicketInStatus(t, db, status)
+			_, err := SaveTicketEdit(rail, db, TicketEditParam{
+				RecordId: recordId, TicketId: tk.RecordId, Title: "t", Home: "h", EditedAt: 1,
+			})
+			if code := errorCode(err); code != ticket.ErrCodeTicketReadOnly {
+				t.Fatalf("status %s err = %v (code %q), want %q", status, err, code, ticket.ErrCodeTicketReadOnly)
+			}
+		})
+	}
+
+	deleted := seedTicketInStatus(t, db, ticket.StatusDraft)
+	if _, err := ticket.Delete(rail, db, deleted.RecordId); err != nil {
+		t.Fatalf("delete ticket: %v", err)
+	}
+	_, err = SaveTicketEdit(rail, db, TicketEditParam{
+		RecordId: recordId, TicketId: deleted.RecordId, Title: "t", Home: "h", EditedAt: 1,
+	})
+	if code := errorCode(err); code != ticket.ErrCodeTicketReadOnly {
+		t.Fatalf("deleted ticket err = %v (code %q), want %q", err, code, ticket.ErrCodeTicketReadOnly)
+	}
+}
+
+func TestSaveTicketEditNewestWins(t *testing.T) {
+	db, rail := newDB(t)
+	tk := seedTicketInStatus(t, db, ticket.StatusDraft)
+	const recordId = "20123456789ABCDEFGHJKMNPQR0"
+
+	first, err := SaveTicketEdit(rail, db, TicketEditParam{
+		RecordId: recordId, TicketId: tk.RecordId, Title: "first", Home: "h1", Description: "d1", EditedAt: 200,
+	})
+	if err != nil {
+		t.Fatalf("first save: %v", err)
+	}
+
+	for _, editedAt := range []int64{100, 200} {
+		stored, err := SaveTicketEdit(rail, db, TicketEditParam{
+			RecordId: recordId, TicketId: tk.RecordId, Title: "stale", Home: "h2", Description: "d2", EditedAt: editedAt,
+		})
+		if err != nil {
+			t.Fatalf("stale save %d: %v", editedAt, err)
+		}
+		if stored != first {
+			t.Fatalf("stale save %d returned %+v, want unchanged %+v", editedAt, stored, first)
+		}
+		got, err := GetTicketEdit(rail, db, tk.RecordId)
+		if err != nil || got == nil {
+			t.Fatalf("get after stale save %d: %+v, %v", editedAt, got, err)
+		}
+		if *got != first {
+			t.Fatalf("stored after stale save %d = %+v, want %+v", editedAt, *got, first)
+		}
+	}
+
+	newer, err := SaveTicketEdit(rail, db, TicketEditParam{
+		RecordId: recordId, TicketId: tk.RecordId, Title: "newer", Home: "h3", Description: "d3", EditedAt: 201,
+	})
+	if err != nil {
+		t.Fatalf("newer save: %v", err)
+	}
+	if newer.Title != "newer" || newer.Home != "h3" || newer.Description != "d3" || newer.EditedAt != 201 {
+		t.Fatalf("newer save returned %+v, want new fields", newer)
+	}
+	got, err := GetTicketEdit(rail, db, tk.RecordId)
+	if err != nil || got == nil || got.Title != "newer" || got.EditedAt != 201 {
+		t.Fatalf("stored after newer save = %+v, %v", got, err)
+	}
+}
+
+func TestTicketEditKeepsAtMostOneRowPerTicket(t *testing.T) {
+	db, rail := newDB(t)
+	tk := seedTicketInStatus(t, db, ticket.StatusDraft)
+	const firstId = "20123456789ABCDEFGHJKMNPQR0"
+	const secondId = "20123456789ABCDEFGHJKMNPQR1"
+
+	first, err := SaveTicketEdit(rail, db, TicketEditParam{
+		RecordId: firstId, TicketId: tk.RecordId, Title: "first", Home: "h", Description: "d", EditedAt: 100,
+	})
+	if err != nil {
+		t.Fatalf("first save: %v", err)
+	}
+	second, err := SaveTicketEdit(rail, db, TicketEditParam{
+		RecordId: secondId, TicketId: tk.RecordId, Title: "second", Home: "h", Description: "d", EditedAt: 200,
+	})
+	if err != nil {
+		t.Fatalf("second save: %v", err)
+	}
+	if second.RecordId != secondId || second.Title != "second" {
+		t.Fatalf("second save returned %+v, want row keyed by %q", second, secondId)
+	}
+	got, err := GetTicketEdit(rail, db, tk.RecordId)
+	if err != nil || got == nil || got.RecordId != secondId {
+		t.Fatalf("stored = %+v, %v; want second row", got, err)
+	}
+
+	stale, err := SaveTicketEdit(rail, db, TicketEditParam{
+		RecordId: firstId, TicketId: tk.RecordId, Title: "stale", Home: "h", Description: "d", EditedAt: 150,
+	})
+	if err != nil {
+		t.Fatalf("stale save: %v", err)
+	}
+	if stale != second {
+		t.Fatalf("stale save returned %+v, want %+v", stale, second)
+	}
+
+	if err := DiscardTicketEdit(rail, db, firstId); err != nil {
+		t.Fatalf("discard old id: %v", err)
+	}
+	still, err := GetTicketEdit(rail, db, tk.RecordId)
+	if err != nil || still == nil || still.RecordId != secondId {
+		t.Fatalf("after discarding replaced id stored = %+v, %v; want second row kept (first was %+v)", still, err, first)
+	}
+}
+
+func TestDiscardTicketEditIsIdempotent(t *testing.T) {
+	db, rail := newDB(t)
+	tk := seedTicketInStatus(t, db, ticket.StatusDraft)
+	const recordId = "20123456789ABCDEFGHJKMNPQR0"
+
+	if _, err := SaveTicketEdit(rail, db, TicketEditParam{
+		RecordId: recordId, TicketId: tk.RecordId, Title: "t", Home: "h", Description: "d", EditedAt: 1,
+	}); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	for i := 0; i < 2; i++ {
+		if err := DiscardTicketEdit(rail, db, recordId); err != nil {
+			t.Fatalf("discard #%d: %v", i, err)
+		}
+	}
+	got, err := GetTicketEdit(rail, db, tk.RecordId)
+	if err != nil || got != nil {
+		t.Fatalf("after discard stored = %+v, %v; want nil", got, err)
+	}
+	if err := DiscardTicketEdit(rail, db, "20123456789ABCDEFGHJKMNPQRA"); err != nil {
+		t.Fatalf("discard unknown: %v", err)
+	}
+}
+
+func TestReadsDoNotFilterOldOrIneligibleRows(t *testing.T) {
+	db, rail := newDB(t)
+	tk := seedTicketInStatus(t, db, ticket.StatusDraft)
+	const recordId = "20123456789ABCDEFGHJKMNPQR0"
+
+	if _, err := SaveTicketEdit(rail, db, TicketEditParam{
+		RecordId: recordId, TicketId: tk.RecordId, Title: "t", Home: "h", Description: "d", EditedAt: 1,
+	}); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	if _, err := ticket.Transition(rail, db, tk.RecordId, ticket.StatusReady, ""); err != nil {
+		t.Fatalf("transition to ready: %v", err)
+	}
+	if _, err := ticket.Transition(rail, db, tk.RecordId, ticket.StatusFollowed, ""); err != nil {
+		t.Fatalf("transition to followed: %v", err)
+	}
+	got, err := GetTicketEdit(rail, db, tk.RecordId)
+	if err != nil || got == nil || got.RecordId != recordId {
+		t.Fatalf("read-only ticket edit = %+v, %v; want stored row", got, err)
+	}
+	if _, err := ticket.Delete(rail, db, tk.RecordId); err != nil {
+		t.Fatalf("delete ticket: %v", err)
+	}
+	got, err = GetTicketEdit(rail, db, tk.RecordId)
+	if err != nil || got == nil || got.RecordId != recordId {
+		t.Fatalf("deleted ticket edit = %+v, %v; want stored row", got, err)
+	}
+}
+
+func TestSweepDeletesOldAndIneligibleTicketEdits(t *testing.T) {
+	db, rail := newDB(t)
+	now := int64(2_000_000_000_000)
+	old := now - 7*24*60*60*1000 - 1
+
+	save := func(tk ticket.Entry, recordId string, editedAt int64) {
+		t.Helper()
+		if _, err := SaveTicketEdit(rail, db, TicketEditParam{
+			RecordId: recordId, TicketId: tk.RecordId, Title: "t", Home: "h", Description: "d", EditedAt: editedAt,
+		}); err != nil {
+			t.Fatalf("save %s: %v", recordId, err)
+		}
+	}
+	assertPresent := func(ticketId string, want bool) {
+		t.Helper()
+		got, err := GetTicketEdit(rail, db, ticketId)
+		if err != nil {
+			t.Fatalf("get %s: %v", ticketId, err)
+		}
+		if (got != nil) != want {
+			t.Fatalf("ticket %s edit present = %v, want %v", ticketId, got != nil, want)
+		}
+	}
+
+	keepRecentDraft := seedTicketInStatus(t, db, ticket.StatusDraft)
+	keepRecentReady := seedTicketInStatus(t, db, ticket.StatusReady)
+	keepExactCutoff := seedTicketInStatus(t, db, ticket.StatusDraft)
+	oldDraft := seedTicketInStatus(t, db, ticket.StatusDraft)
+	oldReady := seedTicketInStatus(t, db, ticket.StatusReady)
+	saveThenChangeStatus := func(status, recordId string, editedAt int64) ticket.Entry {
+		t.Helper()
+		tk := seedTicketInStatus(t, db, ticket.StatusDraft)
+		save(tk, recordId, editedAt)
+		if err := db.Model(&ticket.Ticket{}).Where("record_id = ?", tk.RecordId).Update("status", status).Error; err != nil {
+			t.Fatalf("mark ticket %s: %v", status, err)
+		}
+		return tk
+	}
+	followed := saveThenChangeStatus(ticket.StatusFollowed, "20123456789ABCDEFGHJKMNPQR5", now-1000)
+	done := saveThenChangeStatus(ticket.StatusDone, "20123456789ABCDEFGHJKMNPQR6", now-1000)
+	closed := saveThenChangeStatus(ticket.StatusClosed, "20123456789ABCDEFGHJKMNPQR7", now-1000)
+	deleted := seedTicketInStatus(t, db, ticket.StatusDraft)
+	save(deleted, "20123456789ABCDEFGHJKMNPQR8", now-1000)
+	if _, err := ticket.Delete(rail, db, deleted.RecordId); err != nil {
+		t.Fatalf("delete ticket: %v", err)
+	}
+	missing := seedTicketInStatus(t, db, ticket.StatusDraft)
+	save(missing, "20123456789ABCDEFGHJKMNPQR9", now-1000)
+
+	save(keepRecentDraft, "20123456789ABCDEFGHJKMNPQR0", now-1000)
+	save(keepRecentReady, "20123456789ABCDEFGHJKMNPQR1", now-2000)
+	save(keepExactCutoff, "20123456789ABCDEFGHJKMNPQR2", now-7*24*60*60*1000)
+	save(oldDraft, "20123456789ABCDEFGHJKMNPQR3", old)
+	save(oldReady, "20123456789ABCDEFGHJKMNPQR4", old)
+
+	if err := db.Exec("DELETE FROM "+ticket.TableTicket+" WHERE record_id = ?", missing.RecordId).Error; err != nil {
+		t.Fatalf("remove ticket row: %v", err)
+	}
+
+	if err := Sweep(rail, db, now); err != nil {
+		t.Fatalf("Sweep: %v", err)
+	}
+
+	assertPresent(keepRecentDraft.RecordId, true)
+	assertPresent(keepRecentReady.RecordId, true)
+	assertPresent(keepExactCutoff.RecordId, true)
+	assertPresent(oldDraft.RecordId, false)
+	assertPresent(oldReady.RecordId, false)
+	assertPresent(followed.RecordId, false)
+	assertPresent(done.RecordId, false)
+	assertPresent(closed.RecordId, false)
+	assertPresent(deleted.RecordId, false)
+	assertPresent(missing.RecordId, false)
+}
