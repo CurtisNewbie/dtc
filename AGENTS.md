@@ -32,7 +32,7 @@ doc/agents/             // workflow docs
 ```
 go build ./...
 go test ./...
-./scripts/check.sh      # build, test, misoapi drift, embedded JS syntax and logic tests; also the pre-commit hook
+./scripts/check.sh      # build, test, misoapi drift, embedded JS syntax, status tone contrast and logic tests; also the pre-commit hook
 go install .            # installs ~/go/bin/dtc; restart running dtc to load embedded UI
 go run .                # http://127.0.0.1:7788, UI at /static
 ```
