@@ -12,6 +12,9 @@
   var ACTION_VIEW = 'view';
   var ACTION_EDIT = 'edit';
   var ACTION_RESTORE = 'restore';
+  var THEME_KEY = 'dtc.theme';
+  var THEME_LIGHT = 'light';
+  var THEME_DARK = 'dark';
   var CONTEXT_LINES = 3;
   var FIELDS = [
     { key: 'title', label: 'Title', multiline: false },
@@ -183,6 +186,18 @@
     return new Date(value).toLocaleString();
   }
 
+  function resolveTheme(stored) {
+    return stored === THEME_DARK ? THEME_DARK : THEME_LIGHT;
+  }
+
+  function toggleTheme(theme) {
+    return resolveTheme(theme) === THEME_DARK ? THEME_LIGHT : THEME_DARK;
+  }
+
+  function themeLabel(theme) {
+    return resolveTheme(theme) === THEME_DARK ? 'Light Mode' : 'Dark Mode';
+  }
+
   function commentPanel(comments) {
     if (!Array.isArray(comments) || comments.length === 0) {
       return { visible: false, items: [] };
@@ -205,6 +220,7 @@
     ACTION_VIEW: ACTION_VIEW,
     ACTION_EDIT: ACTION_EDIT,
     ACTION_RESTORE: ACTION_RESTORE,
+    THEME_KEY: THEME_KEY,
     CONTEXT_LINES: CONTEXT_LINES,
     FIELDS: FIELDS,
     splitLines: splitLines,
@@ -215,6 +231,9 @@
     diffToggleVisible: diffToggleVisible,
     rowActions: rowActions,
     formatTime: formatTime,
-    commentPanel: commentPanel
+    commentPanel: commentPanel,
+    resolveTheme: resolveTheme,
+    toggleTheme: toggleTheme,
+    themeLabel: themeLabel
   };
 });

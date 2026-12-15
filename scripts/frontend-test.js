@@ -122,3 +122,22 @@ test('commentPanel preserves the order returned by the server', () => {
     ]
   });
 });
+
+test('resolveTheme keeps dark and falls back to light for missing or invalid values', () => {
+  assert.equal(logic.resolveTheme('dark'), 'dark');
+  assert.equal(logic.resolveTheme('light'), 'light');
+  assert.equal(logic.resolveTheme(null), 'light');
+  assert.equal(logic.resolveTheme(undefined), 'light');
+  assert.equal(logic.resolveTheme(''), 'light');
+  assert.equal(logic.resolveTheme('blue'), 'light');
+});
+
+test('toggleTheme switches between light and dark', () => {
+  assert.equal(logic.toggleTheme('light'), 'dark');
+  assert.equal(logic.toggleTheme('dark'), 'light');
+});
+
+test('themeLabel names the next action for the current theme', () => {
+  assert.equal(logic.themeLabel('light'), 'Dark Mode');
+  assert.equal(logic.themeLabel('dark'), 'Light Mode');
+});

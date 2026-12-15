@@ -23,12 +23,12 @@ if command -v node >/dev/null 2>&1; then
 const fs = require("fs");
 const vm = require("vm");
 const html = fs.readFileSync("internal/static/static/index.htm", "utf8");
-const m = html.match(/<script>([\s\S]*?)<\/script>/);
-if (!m) {
+const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+if (scripts.length === 0) {
 	console.error("no inline <script> found in index.htm");
 	process.exit(1);
 }
-new vm.Script(m[1], { filename: "index.htm" });
+scripts.forEach((m, i) => new vm.Script(m[1], { filename: "index.htm#script" + i }));
 '
 	node --test scripts/frontend-test.js
 else
