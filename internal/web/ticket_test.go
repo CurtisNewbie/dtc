@@ -67,7 +67,6 @@ func prepare(t *testing.T) *gorm.DB {
 var registerApiOnce sync.Once
 
 func newRouter() *gin.Engine {
-	gin.SetMode(gin.TestMode)
 	registerApiOnce.Do(RegisterApi)
 	return miso.TestRouter()
 }
