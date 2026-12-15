@@ -527,6 +527,7 @@
   </footer>
 </dialog>
 
+<script src="ticket-logic.js"></script>
 <script>
 (function () {
   'use strict';
@@ -562,15 +563,10 @@
   var NEW_EDIT_DELETIONS_KEY = 'dtc.new-ticket-edit-del';
   var EDIT_SYNC_TICK_MS = 3000;
   var TICKET_DIFF_DEBOUNCE_MS = 300;
-  var TICKET_DIFF_CONTEXT_LINES = 3;
-  var TICKET_DIFF_OP_EQ = 'eq';
-  var TICKET_DIFF_OP_DEL = 'del';
-  var TICKET_DIFF_OP_INS = 'ins';
-  var TICKET_DIFF_FIELDS = [
-    { key: 'title', label: 'Title', multiline: false },
-    { key: 'home', label: 'Home', multiline: false },
-    { key: 'description', label: 'Description', multiline: true }
-  ];
+  var TICKET_DIFF_OP_EQ = DtcTicketLogic.OP_EQ;
+  var TICKET_DIFF_OP_DEL = DtcTicketLogic.OP_DEL;
+  var TICKET_DIFF_OP_INS = DtcTicketLogic.OP_INS;
+  var TICKET_DIFF_FIELDS = DtcTicketLogic.FIELDS;
   var TERMINAL_EDIT_ERRORS = ['VALIDATION_FAILED', 'TICKET_NOT_FOUND', 'TICKET_READ_ONLY'];
 
   function byId(id) {
@@ -909,122 +905,6 @@
     badge.hidden = !openedTicket || !openedTicket.editable || !ticketEditHasChanges();
   }
 
-  function ticketDiffSplitLines(text) {
-    return text === '' ? [] : text.split('\n');
-  }
-
-  function ticketDiffLineOps(oldText, newText) {
-    var a = ticketDiffSplitLines(oldText);
-    var b = ticketDiffSplitLines(newText);
-    var n = a.length;
-    var m = b.length;
-    var i;
-    var j;
-    var dp = new Array(n + 1);
-    for (i = 0; i <= n; i++) {
-      dp[i] = new Uint32Array(m + 1);
-    }
-    for (i = n - 1; i >= 0; i--) {
-      for (j = m - 1; j >= 0; j--) {
-        if (a[i] === b[j]) {
-          dp[i][j] = dp[i + 1][j + 1] + 1;
-        } else {
-          dp[i][j] = dp[i + 1][j] >= dp[i][j + 1] ? dp[i + 1][j] : dp[i][j + 1];
-        }
-      }
-    }
-    var ops = [];
-    i = 0;
-    j = 0;
-    while (i < n && j < m) {
-      if (a[i] === b[j]) {
-        ops.push({ type: TICKET_DIFF_OP_EQ, text: a[i], oldNo: i + 1, newNo: j + 1 });
-        i++;
-        j++;
-      } else if (dp[i + 1][j] >= dp[i][j + 1]) {
-        ops.push({ type: TICKET_DIFF_OP_DEL, text: a[i], oldNo: i + 1 });
-        i++;
-      } else {
-        ops.push({ type: TICKET_DIFF_OP_INS, text: b[j], newNo: j + 1 });
-        j++;
-      }
-    }
-    while (i < n) {
-      ops.push({ type: TICKET_DIFF_OP_DEL, text: a[i], oldNo: i + 1 });
-      i++;
-    }
-    while (j < m) {
-      ops.push({ type: TICKET_DIFF_OP_INS, text: b[j], newNo: j + 1 });
-      j++;
-    }
-    return ops;
-  }
-
-  function ticketDiffHunks(ops) {
-    var ranges = [];
-    var i;
-    for (i = 0; i < ops.length; i++) {
-      if (ops[i].type === TICKET_DIFF_OP_EQ) {
-        continue;
-      }
-      var start = Math.max(0, i - TICKET_DIFF_CONTEXT_LINES);
-      var end = Math.min(ops.length - 1, i + TICKET_DIFF_CONTEXT_LINES);
-      if (ranges.length > 0 && start <= ranges[ranges.length - 1].end + 1) {
-        if (end > ranges[ranges.length - 1].end) {
-          ranges[ranges.length - 1].end = end;
-        }
-      } else {
-        ranges.push({ start: start, end: end });
-      }
-    }
-    var oldSeen = 0;
-    var newSeen = 0;
-    var cursor = 0;
-    function countOp(op) {
-      if (op.oldNo != null) {
-        oldSeen++;
-      }
-      if (op.newNo != null) {
-        newSeen++;
-      }
-    }
-    return ranges.map(function (range) {
-      while (cursor < range.start) {
-        countOp(ops[cursor]);
-        cursor++;
-      }
-      var oldBefore = oldSeen;
-      var newBefore = newSeen;
-      var oldCount = 0;
-      var newCount = 0;
-      var firstOld = null;
-      var firstNew = null;
-      for (var k = range.start; k <= range.end; k++) {
-        var op = ops[k];
-        if (op.oldNo != null) {
-          oldCount++;
-          if (firstOld === null) {
-            firstOld = op.oldNo;
-          }
-        }
-        if (op.newNo != null) {
-          newCount++;
-          if (firstNew === null) {
-            firstNew = op.newNo;
-          }
-        }
-        countOp(op);
-      }
-      cursor = range.end + 1;
-      return {
-        start: range.start,
-        end: range.end,
-        header: '@@ -' + (firstOld === null ? oldBefore : firstOld) + ',' + oldCount +
-          ' +' + (firstNew === null ? newBefore : firstNew) + ',' + newCount + ' @@'
-      };
-    });
-  }
-
   function ticketDiffRow(op) {
     var tr = document.createElement('tr');
     if (op.hunk) {
@@ -1095,23 +975,7 @@
       section.appendChild(unchanged);
       return section;
     }
-    var rows;
-    if (!field.multiline) {
-      rows = [
-        { type: TICKET_DIFF_OP_DEL, text: oldText, oldNo: 1 },
-        { type: TICKET_DIFF_OP_INS, text: newText, newNo: 1 }
-      ];
-    } else {
-      var ops = ticketDiffLineOps(oldText, newText);
-      var hunks = ticketDiffHunks(ops);
-      rows = [];
-      hunks.forEach(function (hunk) {
-        rows.push({ hunk: true, text: hunk.header });
-        for (var i = hunk.start; i <= hunk.end; i++) {
-          rows.push(ops[i]);
-        }
-      });
-    }
+    var rows = DtcTicketLogic.fieldRows(field, oldText, newText);
     section.appendChild(ticketDiffTable(rows));
     return section;
   }
@@ -2391,14 +2255,12 @@
     if (!ticket || !ticket.editable) {
       return;
     }
-    if (!ticketReviewOn) {
-      if (!ticketEditHasChanges()) {
-        return;
-      }
-      setTicketReview(true);
+    var action = DtcTicketLogic.saveAction(ticketReviewOn, ticketEditHasChanges(), ticketSavePending);
+    if (action === 'noop' || action === 'ignore') {
       return;
     }
-    if (ticketSavePending) {
+    if (action === 'review') {
+      setTicketReview(true);
       return;
     }
     ticketSavePending = true;

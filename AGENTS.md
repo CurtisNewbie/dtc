@@ -32,7 +32,7 @@ doc/agents/             // workflow docs
 ```
 go build ./...
 go test ./...
-./scripts/check.sh      # build, test, misoapi drift, embedded JS syntax; also the pre-commit hook
+./scripts/check.sh      # build, test, misoapi drift, embedded JS syntax and logic tests; also the pre-commit hook
 go run .                # http://127.0.0.1:7788, UI at /static
 ```
 

@@ -1,0 +1,176 @@
+(function (root, factory) {
+  var api = factory();
+  if (typeof module === 'object' && module.exports) {
+    module.exports = api;
+  } else {
+    root.DtcTicketLogic = api;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  var OP_EQ = 'eq';
+  var OP_DEL = 'del';
+  var OP_INS = 'ins';
+  var CONTEXT_LINES = 3;
+  var FIELDS = [
+    { key: 'title', label: 'Title', multiline: false },
+    { key: 'home', label: 'Home', multiline: false },
+    { key: 'description', label: 'Description', multiline: true }
+  ];
+
+  function splitLines(text) {
+    return text === '' ? [] : text.split('\n');
+  }
+
+  function lineOps(oldText, newText) {
+    var a = splitLines(oldText);
+    var b = splitLines(newText);
+    var n = a.length;
+    var m = b.length;
+    var i;
+    var j;
+    var dp = new Array(n + 1);
+    for (i = 0; i <= n; i++) {
+      dp[i] = new Uint32Array(m + 1);
+    }
+    for (i = n - 1; i >= 0; i--) {
+      for (j = m - 1; j >= 0; j--) {
+        if (a[i] === b[j]) {
+          dp[i][j] = dp[i + 1][j + 1] + 1;
+        } else {
+          dp[i][j] = dp[i + 1][j] >= dp[i][j + 1] ? dp[i + 1][j] : dp[i][j + 1];
+        }
+      }
+    }
+    var ops = [];
+    i = 0;
+    j = 0;
+    while (i < n && j < m) {
+      if (a[i] === b[j]) {
+        ops.push({ type: OP_EQ, text: a[i], oldNo: i + 1, newNo: j + 1 });
+        i++;
+        j++;
+      } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+        ops.push({ type: OP_DEL, text: a[i], oldNo: i + 1 });
+        i++;
+      } else {
+        ops.push({ type: OP_INS, text: b[j], newNo: j + 1 });
+        j++;
+      }
+    }
+    while (i < n) {
+      ops.push({ type: OP_DEL, text: a[i], oldNo: i + 1 });
+      i++;
+    }
+    while (j < m) {
+      ops.push({ type: OP_INS, text: b[j], newNo: j + 1 });
+      j++;
+    }
+    return ops;
+  }
+
+  function hunks(ops) {
+    var ranges = [];
+    var i;
+    for (i = 0; i < ops.length; i++) {
+      if (ops[i].type === OP_EQ) {
+        continue;
+      }
+      var start = Math.max(0, i - CONTEXT_LINES);
+      var end = Math.min(ops.length - 1, i + CONTEXT_LINES);
+      if (ranges.length > 0 && start <= ranges[ranges.length - 1].end + 1) {
+        if (end > ranges[ranges.length - 1].end) {
+          ranges[ranges.length - 1].end = end;
+        }
+      } else {
+        ranges.push({ start: start, end: end });
+      }
+    }
+    var oldSeen = 0;
+    var newSeen = 0;
+    var cursor = 0;
+    function countOp(op) {
+      if (op.oldNo != null) {
+        oldSeen++;
+      }
+      if (op.newNo != null) {
+        newSeen++;
+      }
+    }
+    return ranges.map(function (range) {
+      while (cursor < range.start) {
+        countOp(ops[cursor]);
+        cursor++;
+      }
+      var oldBefore = oldSeen;
+      var newBefore = newSeen;
+      var oldCount = 0;
+      var newCount = 0;
+      var firstOld = null;
+      var firstNew = null;
+      for (var k = range.start; k <= range.end; k++) {
+        var op = ops[k];
+        if (op.oldNo != null) {
+          oldCount++;
+          if (firstOld === null) {
+            firstOld = op.oldNo;
+          }
+        }
+        if (op.newNo != null) {
+          newCount++;
+          if (firstNew === null) {
+            firstNew = op.newNo;
+          }
+        }
+        countOp(op);
+      }
+      cursor = range.end + 1;
+      return {
+        start: range.start,
+        end: range.end,
+        header: '@@ -' + (firstOld === null ? oldBefore : firstOld) + ',' + oldCount +
+          ' +' + (firstNew === null ? newBefore : firstNew) + ',' + newCount + ' @@'
+      };
+    });
+  }
+
+  function fieldRows(field, oldText, newText) {
+    if (!field.multiline) {
+      return [
+        { type: OP_DEL, text: oldText, oldNo: 1 },
+        { type: OP_INS, text: newText, newNo: 1 }
+      ];
+    }
+    var ops = lineOps(oldText, newText);
+    var diffHunks = hunks(ops);
+    var rows = [];
+    diffHunks.forEach(function (hunk) {
+      rows.push({ hunk: true, text: hunk.header });
+      for (var i = hunk.start; i <= hunk.end; i++) {
+        rows.push(ops[i]);
+      }
+    });
+    return rows;
+  }
+
+  function saveAction(reviewOn, hasChanges, pending) {
+    if (pending) {
+      return 'ignore';
+    }
+    if (!reviewOn) {
+      return hasChanges ? 'review' : 'noop';
+    }
+    return 'save';
+  }
+
+  return {
+    OP_EQ: OP_EQ,
+    OP_DEL: OP_DEL,
+    OP_INS: OP_INS,
+    CONTEXT_LINES: CONTEXT_LINES,
+    FIELDS: FIELDS,
+    splitLines: splitLines,
+    lineOps: lineOps,
+    hunks: hunks,
+    fieldRows: fieldRows,
+    saveAction: saveAction
+  };
+});

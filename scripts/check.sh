@@ -30,6 +30,7 @@ if (!m) {
 }
 new vm.Script(m[1], { filename: "index.htm" });
 '
+	node --test scripts/frontend-test.js
 else
-	echo "node not found; skipping frontend syntax check" >&2
+	echo "node not found; skipping frontend checks" >&2
 fi
