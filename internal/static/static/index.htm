@@ -258,6 +258,110 @@
   .picker-row-time { flex: none; color: #57606a; font-size: 12px; white-space: nowrap; }
   .picker-empty { margin: 0; color: #57606a; }
   #new-picker-detail { display: flex; flex-direction: column; gap: 12px; }
+  #ticket-dialog.t-diff-on { width: min(78rem, 94vw); }
+  #t-diff-toggle {
+    margin-left: auto;
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  #t-diff-toggle[aria-pressed="true"] { background: #f0f6ff; border-color: #1f6feb; color: #0a3069; }
+  #ticket-dialog.t-diff-on .dialog-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    column-gap: 16px;
+    row-gap: 12px;
+  }
+  #ticket-dialog.t-diff-on .detail,
+  #ticket-dialog.t-diff-on #t-error { grid-column: 1 / -1; }
+  #ticket-dialog.t-diff-on #t-edit-form { grid-column: 1; min-width: 0; }
+  #ticket-dialog.t-diff-on #t-diff-pane { grid-column: 2; min-width: 0; }
+  #t-diff-pane {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding-left: 16px;
+    border-left: 1px solid #eceff2;
+  }
+  @media (max-width: 54rem) {
+    #ticket-dialog.t-diff-on .dialog-body { grid-template-columns: minmax(0, 1fr); }
+    #ticket-dialog.t-diff-on .detail,
+    #ticket-dialog.t-diff-on #t-edit-form,
+    #ticket-dialog.t-diff-on #t-diff-pane,
+    #ticket-dialog.t-diff-on #t-error { grid-column: 1; }
+    #t-diff-pane {
+      padding-left: 0;
+      padding-top: 16px;
+      border-left: none;
+      border-top: 1px solid #eceff2;
+    }
+  }
+  .diff-section { min-width: 0; }
+  .diff-label { margin: 0 0 6px; font-size: 13px; font-weight: 600; }
+  .no-changes {
+    padding: 10px 12px;
+    border: 1px dashed #d0d7de;
+    border-radius: 6px;
+    background: #fafbfc;
+    color: #57606a;
+    font-size: 13px;
+  }
+  .diff-wrap { border: 1px solid #d0d7de; border-radius: 6px; overflow: hidden; background: #fff; }
+  .diff-wrap table.diff-table {
+    width: 100%;
+    min-width: 0;
+    border: none;
+    border-radius: 0;
+    background: #fff;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    font-size: 12px;
+    line-height: 20px;
+  }
+  .diff-table col.col-num { width: 38px; }
+  .diff-table td {
+    width: auto;
+    padding: 0 8px;
+    vertical-align: top;
+    height: 20px;
+    border-bottom: none;
+  }
+  .diff-table td.num {
+    width: 38px;
+    padding: 0 6px;
+    text-align: right;
+    color: #656d76;
+    background: #f6f8fa;
+    font-variant-numeric: tabular-nums;
+    user-select: none;
+  }
+  .diff-table td.code {
+    padding-left: 0;
+    padding-right: 8px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .diff-table .sign { display: inline-block; width: 14px; user-select: none; }
+  .diff-table tr.del td.code { background: #ffebe9; }
+  .diff-table tr.del td.num { background: #ffd7d5; color: #82071e; }
+  .diff-table tr.ins td.code { background: #dafbe1; }
+  .diff-table tr.ins td.num { background: #aceebb; color: #116329; }
+  .diff-table tr.hunk td { background: #ddf4ff; color: #57606a; padding: 2px 8px; }
+  #ticket-dialog.t-review { width: min(64rem, 94vw); }
+  #ticket-dialog.t-review .dialog-body {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  #t-review-pane {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+  }
 </style>
 </head>
 <body>
@@ -343,6 +447,7 @@
     <h2 id="t-dialog-title"></h2>
     <span id="t-unsaved" class="badge" hidden>Unsaved</span>
     <span id="t-deleted-badge" class="badge" hidden>Deleted</span>
+    <button id="t-diff-toggle" type="button" aria-pressed="false" hidden>Show Diff</button>
   </header>
   <div class="dialog-body">
     <dl class="detail">
@@ -364,12 +469,16 @@
         <textarea id="t-edit-description" name="description" rows="12"></textarea>
       </label>
     </form>
+    <aside id="t-diff-pane" class="diff-pane" aria-label="Changes Preview" hidden></aside>
+    <div id="t-review-pane" class="review-pane" aria-label="Review Changes" hidden></div>
     <p id="t-error" class="error" hidden></p>
   </div>
   <footer class="dialog-footer">
     <button id="t-save" class="primary" type="submit" form="t-edit-form" hidden>Save</button>
     <button id="t-restore" type="button" hidden>Restore</button>
     <button id="t-delete" type="button" hidden>Delete</button>
+    <button id="t-review-cancel" type="button" hidden>Cancel</button>
+    <button id="t-review-save" class="primary" type="button" hidden>Save</button>
     <button id="t-close" type="button">Close</button>
   </footer>
   <div id="ticket-unsaved-edit" class="unsaved-edit-chip" hidden>
@@ -438,6 +547,10 @@
   var listSeq = 0;
   var pendingConfirm = null;
   var ticketEditTimer = null;
+  var ticketDiffTimer = null;
+  var ticketDiffOn = false;
+  var ticketReviewOn = false;
+  var ticketSavePending = false;
   var ticketSyncRunning = false;
   var newTicketEditTimer = null;
   var newTicketSyncRunning = false;
@@ -448,6 +561,16 @@
   var NEW_EDIT_PREFIX = 'dtc.new-ticket-edit.';
   var NEW_EDIT_DELETIONS_KEY = 'dtc.new-ticket-edit-del';
   var EDIT_SYNC_TICK_MS = 3000;
+  var TICKET_DIFF_DEBOUNCE_MS = 300;
+  var TICKET_DIFF_CONTEXT_LINES = 3;
+  var TICKET_DIFF_OP_EQ = 'eq';
+  var TICKET_DIFF_OP_DEL = 'del';
+  var TICKET_DIFF_OP_INS = 'ins';
+  var TICKET_DIFF_FIELDS = [
+    { key: 'title', label: 'Title', multiline: false },
+    { key: 'home', label: 'Home', multiline: false },
+    { key: 'description', label: 'Description', multiline: true }
+  ];
   var TERMINAL_EDIT_ERRORS = ['VALIDATION_FAILED', 'TICKET_NOT_FOUND', 'TICKET_READ_ONLY'];
 
   function byId(id) {
@@ -786,6 +909,302 @@
     badge.hidden = !openedTicket || !openedTicket.editable || !ticketEditHasChanges();
   }
 
+  function ticketDiffSplitLines(text) {
+    return text === '' ? [] : text.split('\n');
+  }
+
+  function ticketDiffLineOps(oldText, newText) {
+    var a = ticketDiffSplitLines(oldText);
+    var b = ticketDiffSplitLines(newText);
+    var n = a.length;
+    var m = b.length;
+    var i;
+    var j;
+    var dp = new Array(n + 1);
+    for (i = 0; i <= n; i++) {
+      dp[i] = new Uint32Array(m + 1);
+    }
+    for (i = n - 1; i >= 0; i--) {
+      for (j = m - 1; j >= 0; j--) {
+        if (a[i] === b[j]) {
+          dp[i][j] = dp[i + 1][j + 1] + 1;
+        } else {
+          dp[i][j] = dp[i + 1][j] >= dp[i][j + 1] ? dp[i + 1][j] : dp[i][j + 1];
+        }
+      }
+    }
+    var ops = [];
+    i = 0;
+    j = 0;
+    while (i < n && j < m) {
+      if (a[i] === b[j]) {
+        ops.push({ type: TICKET_DIFF_OP_EQ, text: a[i], oldNo: i + 1, newNo: j + 1 });
+        i++;
+        j++;
+      } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+        ops.push({ type: TICKET_DIFF_OP_DEL, text: a[i], oldNo: i + 1 });
+        i++;
+      } else {
+        ops.push({ type: TICKET_DIFF_OP_INS, text: b[j], newNo: j + 1 });
+        j++;
+      }
+    }
+    while (i < n) {
+      ops.push({ type: TICKET_DIFF_OP_DEL, text: a[i], oldNo: i + 1 });
+      i++;
+    }
+    while (j < m) {
+      ops.push({ type: TICKET_DIFF_OP_INS, text: b[j], newNo: j + 1 });
+      j++;
+    }
+    return ops;
+  }
+
+  function ticketDiffHunks(ops) {
+    var ranges = [];
+    var i;
+    for (i = 0; i < ops.length; i++) {
+      if (ops[i].type === TICKET_DIFF_OP_EQ) {
+        continue;
+      }
+      var start = Math.max(0, i - TICKET_DIFF_CONTEXT_LINES);
+      var end = Math.min(ops.length - 1, i + TICKET_DIFF_CONTEXT_LINES);
+      if (ranges.length > 0 && start <= ranges[ranges.length - 1].end + 1) {
+        if (end > ranges[ranges.length - 1].end) {
+          ranges[ranges.length - 1].end = end;
+        }
+      } else {
+        ranges.push({ start: start, end: end });
+      }
+    }
+    var oldSeen = 0;
+    var newSeen = 0;
+    var cursor = 0;
+    function countOp(op) {
+      if (op.oldNo != null) {
+        oldSeen++;
+      }
+      if (op.newNo != null) {
+        newSeen++;
+      }
+    }
+    return ranges.map(function (range) {
+      while (cursor < range.start) {
+        countOp(ops[cursor]);
+        cursor++;
+      }
+      var oldBefore = oldSeen;
+      var newBefore = newSeen;
+      var oldCount = 0;
+      var newCount = 0;
+      var firstOld = null;
+      var firstNew = null;
+      for (var k = range.start; k <= range.end; k++) {
+        var op = ops[k];
+        if (op.oldNo != null) {
+          oldCount++;
+          if (firstOld === null) {
+            firstOld = op.oldNo;
+          }
+        }
+        if (op.newNo != null) {
+          newCount++;
+          if (firstNew === null) {
+            firstNew = op.newNo;
+          }
+        }
+        countOp(op);
+      }
+      cursor = range.end + 1;
+      return {
+        start: range.start,
+        end: range.end,
+        header: '@@ -' + (firstOld === null ? oldBefore : firstOld) + ',' + oldCount +
+          ' +' + (firstNew === null ? newBefore : firstNew) + ',' + newCount + ' @@'
+      };
+    });
+  }
+
+  function ticketDiffRow(op) {
+    var tr = document.createElement('tr');
+    if (op.hunk) {
+      tr.className = 'hunk';
+      var header = document.createElement('td');
+      header.colSpan = 3;
+      header.textContent = op.text;
+      tr.appendChild(header);
+      return tr;
+    }
+    tr.className = op.type === TICKET_DIFF_OP_EQ ? 'ctx' : op.type;
+    var oldNo = document.createElement('td');
+    oldNo.className = 'num';
+    oldNo.textContent = op.oldNo == null ? '' : String(op.oldNo);
+    var newNo = document.createElement('td');
+    newNo.className = 'num';
+    newNo.textContent = op.newNo == null ? '' : String(op.newNo);
+    var code = document.createElement('td');
+    code.className = 'code';
+    var sign = document.createElement('span');
+    sign.className = 'sign';
+    sign.textContent = op.type === TICKET_DIFF_OP_DEL ? '-' : (op.type === TICKET_DIFF_OP_INS ? '+' : ' ');
+    var text = document.createElement('span');
+    text.className = 'txt';
+    text.textContent = op.text;
+    code.appendChild(sign);
+    code.appendChild(text);
+    tr.appendChild(oldNo);
+    tr.appendChild(newNo);
+    tr.appendChild(code);
+    return tr;
+  }
+
+  function ticketDiffTable(rows) {
+    var wrap = document.createElement('div');
+    wrap.className = 'diff-wrap';
+    var table = document.createElement('table');
+    table.className = 'diff-table';
+    var colgroup = document.createElement('colgroup');
+    var oldCol = document.createElement('col');
+    oldCol.className = 'col-num';
+    var newCol = document.createElement('col');
+    newCol.className = 'col-num';
+    colgroup.appendChild(oldCol);
+    colgroup.appendChild(newCol);
+    colgroup.appendChild(document.createElement('col'));
+    table.appendChild(colgroup);
+    var tbody = document.createElement('tbody');
+    rows.forEach(function (row) {
+      tbody.appendChild(ticketDiffRow(row));
+    });
+    table.appendChild(tbody);
+    wrap.appendChild(table);
+    return wrap;
+  }
+
+  function ticketFieldDiffNode(field, oldText, newText) {
+    var section = document.createElement('section');
+    section.className = 'diff-section';
+    var label = document.createElement('h3');
+    label.className = 'diff-label';
+    label.textContent = field.label;
+    section.appendChild(label);
+    if (oldText === newText) {
+      var unchanged = document.createElement('div');
+      unchanged.className = 'no-changes';
+      unchanged.textContent = 'No changes';
+      section.appendChild(unchanged);
+      return section;
+    }
+    var rows;
+    if (!field.multiline) {
+      rows = [
+        { type: TICKET_DIFF_OP_DEL, text: oldText, oldNo: 1 },
+        { type: TICKET_DIFF_OP_INS, text: newText, newNo: 1 }
+      ];
+    } else {
+      var ops = ticketDiffLineOps(oldText, newText);
+      var hunks = ticketDiffHunks(ops);
+      rows = [];
+      hunks.forEach(function (hunk) {
+        rows.push({ hunk: true, text: hunk.header });
+        for (var i = hunk.start; i <= hunk.end; i++) {
+          rows.push(ops[i]);
+        }
+      });
+    }
+    section.appendChild(ticketDiffTable(rows));
+    return section;
+  }
+
+  function renderTicketDiffSections(pane) {
+    var fields = ticketEditFields();
+    var base = ticketEditBaseline();
+    pane.textContent = '';
+    TICKET_DIFF_FIELDS.forEach(function (field) {
+      pane.appendChild(ticketFieldDiffNode(field, base[field.key], fields[field.key]));
+    });
+  }
+
+  function renderTicketDiffPane() {
+    renderTicketDiffSections(byId('t-diff-pane'));
+  }
+
+  function setTicketDiff(on) {
+    var next = !!on;
+    if (next && (!openedTicket || !openedTicket.editable)) {
+      next = false;
+    }
+    window.clearTimeout(ticketDiffTimer);
+    ticketDiffTimer = null;
+    ticketDiffOn = next;
+    byId('ticket-dialog').classList.toggle('t-diff-on', next);
+    var toggle = byId('t-diff-toggle');
+    toggle.setAttribute('aria-pressed', String(next));
+    toggle.textContent = next ? 'Hide Diff' : 'Show Diff';
+    var pane = byId('t-diff-pane');
+    pane.hidden = !next;
+    if (next) {
+      renderTicketDiffPane();
+    }
+  }
+
+  function scheduleTicketDiff() {
+    window.clearTimeout(ticketDiffTimer);
+    ticketDiffTimer = window.setTimeout(function () {
+      ticketDiffTimer = null;
+      if (!byId('ticket-dialog').open || !ticketDiffOn || ticketReviewOn) {
+        return;
+      }
+      renderTicketDiffPane();
+    }, TICKET_DIFF_DEBOUNCE_MS);
+  }
+
+  function refreshTicketDiffIfOn() {
+    window.clearTimeout(ticketDiffTimer);
+    ticketDiffTimer = null;
+    if (ticketDiffOn) {
+      renderTicketDiffPane();
+    }
+  }
+
+  function renderTicketReview() {
+    renderTicketDiffSections(byId('t-review-pane'));
+  }
+
+  function setTicketReview(on) {
+    var next = !!on && !!openedTicket && openedTicket.editable;
+    window.clearTimeout(ticketDiffTimer);
+    ticketDiffTimer = null;
+    ticketReviewOn = next;
+    var dialog = byId('ticket-dialog');
+    dialog.classList.toggle('t-review', next);
+    byId('t-review-pane').hidden = !next;
+    if (next) {
+      renderTicketReview();
+      showTicketError('');
+      var body = dialog.querySelector('.dialog-body');
+      if (body) {
+        body.scrollTop = 0;
+      }
+    }
+    var editable = !!openedTicket && openedTicket.editable;
+    byId('t-dialog-title').textContent = next ? 'Review Changes' :
+      (editable ? 'Edit Ticket' : (openedTicket ? openedTicket.title : ''));
+    dialog.querySelector('.detail').hidden = next;
+    byId('t-edit-form').hidden = next || !editable;
+    byId('t-diff-pane').hidden = next || !ticketDiffOn || !editable;
+    byId('t-diff-toggle').hidden = next || !editable;
+    byId('t-save').hidden = next || !editable;
+    byId('t-restore').hidden = next || !openedTicket || !openedTicket.restorable;
+    byId('t-delete').hidden = next || !openedTicket || !openedTicket.deletable;
+    byId('t-close').hidden = next;
+    byId('t-review-cancel').hidden = !next;
+    byId('t-review-save').hidden = !next;
+    if (!next) {
+      refreshTicketDiffIfOn();
+    }
+  }
+
   function unsavedEditAge(savedAt) {
     var minutes = Math.floor((Date.now() - savedAt) / 60000);
     if (minutes < 1) {
@@ -1097,6 +1516,7 @@
     byId('t-edit-title').value = edit.title || '';
     byId('t-edit-home').value = edit.home || '';
     byId('t-edit-description').value = edit.description || '';
+    refreshTicketDiffIfOn();
     renderTicketEditChip();
     renderUnsavedBadge();
   }
@@ -1106,6 +1526,7 @@
     byId('t-edit-title').value = base.title;
     byId('t-edit-home').value = base.home;
     byId('t-edit-description').value = base.description;
+    refreshTicketDiffIfOn();
   }
 
   async function discardTicketEdit() {
@@ -1795,6 +2216,8 @@
 
   function openTicket(ticket) {
     showTicketError('');
+    setTicketDiff(false);
+    setTicketReview(false);
     renderTicket(ticket);
     var dialog = byId('ticket-dialog');
     if (!dialog.open) {
@@ -1817,6 +2240,7 @@
     byId('t-restore').hidden = !ticket.restorable;
     byId('t-deleted-badge').hidden = !ticket.restorable;
     renderEditFields(ticket);
+    refreshTicketDiffIfOn();
     renderStatusRow(ticket);
     renderTicketEditChip();
     renderUnsavedBadge();
@@ -1827,7 +2251,10 @@
     setDetailRow('t-description', !ticket.editable);
     byId('t-edit-form').hidden = !ticket.editable;
     byId('t-save').hidden = !ticket.editable;
+    byId('t-diff-toggle').hidden = !ticket.editable;
     if (!ticket.editable) {
+      setTicketReview(false);
+      setTicketDiff(false);
       return;
     }
     byId('t-edit-title').value = ticket.title;
@@ -1961,30 +2388,55 @@
   }
 
   async function saveTicket(ticket) {
-    var payload = {
-      id: ticket.id,
-      title: byId('t-edit-title').value,
-      home: byId('t-edit-home').value,
-      description: byId('t-edit-description').value
-    };
-    if (!(await askConfirm('Save changes', 'Save changes to "' + ticket.title + '"?', 'Save'))) {
+    if (!ticket || !ticket.editable) {
       return;
     }
-    var updated;
+    if (!ticketReviewOn) {
+      if (!ticketEditHasChanges()) {
+        return;
+      }
+      setTicketReview(true);
+      return;
+    }
+    if (ticketSavePending) {
+      return;
+    }
+    ticketSavePending = true;
+    var saveButton = byId('t-review-save');
+    var cancelButton = byId('t-review-cancel');
+    saveButton.disabled = true;
+    cancelButton.disabled = true;
     try {
-      updated = await requestData('/ticket/update', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-    } catch (err) {
-      showTicketError(err.message);
-      return;
+      var payload = {
+        id: ticket.id,
+        title: byId('t-edit-title').value,
+        home: byId('t-edit-home').value,
+        description: byId('t-edit-description').value
+      };
+      var updated;
+      try {
+        updated = await requestData('/ticket/update', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+      } catch (err) {
+        setTicketReview(false);
+        showTicketError(err.message);
+        return;
+      }
+      window.clearTimeout(ticketEditTimer);
+      setTicketDiff(false);
+      setTicketReview(false);
+      showTicketError('');
+      await refresh(state.page);
+      await discardTicketEditForTicket(ticket.id);
+      renderTicket(updated);
+    } finally {
+      ticketSavePending = false;
+      saveButton.disabled = false;
+      cancelButton.disabled = false;
     }
-    showTicketError('');
-    await refresh(state.page);
-    await discardTicketEditForTicket(ticket.id);
-    renderTicket(updated);
   }
 
   function showTicketError(message) {
@@ -2081,13 +2533,34 @@
     byId('new-picker-discard').addEventListener('click', discardSelectedNewTicketEdit);
     byId('ticket-unsaved-edit-resume').addEventListener('click', resumeTicketEdit);
     byId('ticket-unsaved-edit-discard').addEventListener('click', discardTicketEdit);
+    byId('t-diff-toggle').addEventListener('click', function () {
+      setTicketDiff(!ticketDiffOn);
+    });
+    byId('t-review-cancel').addEventListener('click', function () {
+      if (ticketSavePending) {
+        return;
+      }
+      setTicketReview(false);
+    });
+    byId('t-review-save').addEventListener('click', function () {
+      if (openedTicket) {
+        saveTicket(openedTicket);
+      }
+    });
     byId('create-form').addEventListener('input', scheduleNewTicketEditSave);
     byId('t-edit-form').addEventListener('input', function () {
       scheduleTicketEditSave();
       renderUnsavedBadge();
+      if (ticketDiffOn) {
+        scheduleTicketDiff();
+      }
     });
     byId('create-dialog').addEventListener('close', flushNewTicketEditSave);
-    byId('ticket-dialog').addEventListener('close', flushTicketEditSave);
+    byId('ticket-dialog').addEventListener('close', function () {
+      setTicketReview(false);
+      setTicketDiff(false);
+      flushTicketEditSave();
+    });
     byId('create-form').addEventListener('submit', submitCreate);
     byId('t-edit-form').addEventListener('submit', function (event) {
       event.preventDefault();
