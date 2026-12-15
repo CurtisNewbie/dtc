@@ -7,6 +7,7 @@ import (
 
 	"github.com/CurtisNewbie/dtc/internal/config"
 	"github.com/CurtisNewbie/dtc/internal/editdraft"
+	"github.com/CurtisNewbie/dtc/internal/homeoption"
 	"github.com/CurtisNewbie/dtc/internal/static"
 	"github.com/CurtisNewbie/dtc/internal/ticket"
 	"github.com/CurtisNewbie/dtc/internal/web"
@@ -27,14 +28,17 @@ func init() {
 	dbquery.PrepareCreateModelHook(onlyTicket)
 	dbquery.PrepareUpdateModelHook(onlyTicket)
 
-	// apply the ticket and edit tables schema once the sqlite component is connected
+	// apply the ticket, edit and home option table schemas once the sqlite component is connected
 	miso.RegisterBootstrapCallback(miso.ComponentBootstrap{
 		Name: "Bootstrap Ticket Table",
 		Bootstrap: func(rail miso.Rail) error {
 			if err := ticket.AutoMigrate(sqlite.GetDB()); err != nil {
 				return err
 			}
-			return editdraft.AutoMigrate(sqlite.GetDB())
+			if err := editdraft.AutoMigrate(sqlite.GetDB()); err != nil {
+				return err
+			}
+			return homeoption.AutoMigrate(sqlite.GetDB())
 		},
 		Condition: func(rail miso.Rail) (bool, error) {
 			return miso.GetPropStr(sqlite.PropSqliteFile) != "", nil

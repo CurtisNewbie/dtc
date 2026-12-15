@@ -9,6 +9,10 @@
 - [POST /edit-draft/new/save](#post-edit-draftnewsave)
 - [GET /edit-draft/new/list](#get-edit-draftnewlist)
 - [POST /edit-draft/new/discard](#post-edit-draftnewdiscard)
+- [GET /home-option/list](#get-home-optionlist)
+- [POST /home-option/create](#post-home-optioncreate)
+- [POST /home-option/update](#post-home-optionupdate)
+- [POST /home-option/delete](#post-home-optiondelete)
 - [POST /ticket/create](#post-ticketcreate)
 - [POST /ticket/status](#post-ticketstatus)
 - [POST /ticket/update](#post-ticketupdate)
@@ -708,6 +712,419 @@
             return;
           }
           let dat: EmptyRes = resp.data;
+        },
+        error: (err) => {
+          console.log(err)
+          this.snackBar.open("Request failed, unknown error", "ok", { duration: 3000 })
+        }
+      });
+  }
+  ```
+
+## GET /home-option/list
+
+- Description: List active Home Options, paged and searched
+- Query Parameter:
+  - "page": 
+  - "size": 
+  - "q": 
+- JSON Response:
+    - "errorCode": (string) error code
+    - "msg": (string) message
+    - "error": (bool) whether the request was successful
+    - "data": (ListHomeOptionRes) response data
+      - "page": (int) 
+      - "size": (int) 
+      - "total": (int64) 
+      - "maxNameLen": (int) 
+      - "homeOptions": ([]homeoption.Entry) 
+        - "id": (string) 
+        - "name": (string) 
+        - "createdAt": (int64) 
+        - "updatedAt": (int64) 
+- cURL:
+  ```sh
+  curl -X GET 'http://localhost:7788/home-option/list?page=&size=&q='
+  ```
+
+- Miso HTTP Client (experimental, demo may not work):
+  ```go
+  type ListHomeOptionRes struct {
+  	Page int `json:"page"`
+  	Size int `json:"size"`
+  	Total int64 `json:"total"`
+  	MaxNameLen int `json:"maxNameLen"`
+  	HomeOptions []Entry `json:"homeOptions"`
+  }
+
+  type Entry struct {
+  	RecordId string `json:"id"`
+  	Name string `json:"name"`
+  	CreatedAt atom.Time `json:"createdAt"`
+  	UpdatedAt atom.Time `json:"updatedAt"`
+  }
+
+  // List active Home Options, paged and searched
+  func ListHomeOptions(rail miso.Rail, page string, size string, q string) (ListHomeOptionRes, error) {
+  	var res miso.GnResp[ListHomeOptionRes]
+  	err := miso.NewDynClient(rail, "/home-option/list", "dtc").
+  		AddQuery("page", page).
+  		AddQuery("size", size).
+  		AddQuery("q", q).
+  		Get().
+  		Json(&res)
+  	if err != nil {
+  		var dat ListHomeOptionRes
+  		return dat, err
+  	}
+  	return res.Data, nil
+  }
+  ```
+
+- JSON Request / Response Object In TypeScript:
+  ```ts
+  export interface Resp {
+    errorCode?: string;            // error code
+    msg?: string;                  // message
+    error?: boolean;               // whether the request was successful
+    data?: ListHomeOptionRes;
+  }
+
+  export interface ListHomeOptionRes {
+    page?: number;
+    size?: number;
+    total?: number;
+    maxNameLen?: number;
+    homeOptions?: Entry[];
+  }
+
+  export interface Entry {
+    id?: string;
+    name?: string;
+    createdAt?: number;
+    updatedAt?: number;
+  }
+  ```
+
+- Angular HttpClient Demo:
+  ```ts
+  import { MatSnackBar } from "@angular/material/snack-bar";
+  import { HttpClient } from "@angular/common/http";
+
+  constructor(
+    private snackBar: MatSnackBar,
+    private http: HttpClient
+  ) {}
+
+  listHomeOptions() {
+    let page: any | null = null;
+    let size: any | null = null;
+    let q: any | null = null;
+    this.http.get<any>(`/dtc/home-option/list?page=${page}&size=${size}&q=${q}`)
+      .subscribe({
+        next: (resp) => {
+          if (resp.error) {
+            this.snackBar.open(resp.msg, "ok", { duration: 6000 })
+            return;
+          }
+          let dat: ListHomeOptionRes = resp.data;
+        },
+        error: (err) => {
+          console.log(err)
+          this.snackBar.open("Request failed, unknown error", "ok", { duration: 3000 })
+        }
+      });
+  }
+  ```
+
+## POST /home-option/create
+
+- Description: Create a Home Option
+- JSON Request:
+    - "name": (string) 
+- JSON Response:
+    - "errorCode": (string) error code
+    - "msg": (string) message
+    - "error": (bool) whether the request was successful
+    - "data": (Entry) response data
+      - "id": (string) 
+      - "name": (string) 
+      - "createdAt": (int64) 
+      - "updatedAt": (int64) 
+- cURL:
+  ```sh
+  curl -X POST 'http://localhost:7788/home-option/create' \
+    -H 'Content-Type: application/json' \
+    -d '{"name":""}'
+  ```
+
+- Miso HTTP Client (experimental, demo may not work):
+  ```go
+  type CreateHomeOptionReq struct {
+  	Name string `json:"name"`
+  }
+
+  type Entry struct {
+  	RecordId string `json:"id"`
+  	Name string `json:"name"`
+  	CreatedAt atom.Time `json:"createdAt"`
+  	UpdatedAt atom.Time `json:"updatedAt"`
+  }
+
+  // Create a Home Option
+  func CreateHomeOption(rail miso.Rail, req CreateHomeOptionReq) (Entry, error) {
+  	var res miso.GnResp[Entry]
+  	err := miso.NewDynClient(rail, "/home-option/create", "dtc").
+  		PostJson(req).
+  		Json(&res)
+  	if err != nil {
+  		var dat Entry
+  		return dat, err
+  	}
+  	return res.Data, nil
+  }
+  ```
+
+- JSON Request / Response Object In TypeScript:
+  ```ts
+  export interface CreateHomeOptionReq {
+    name?: string;
+  }
+
+  export interface Resp {
+    errorCode?: string;            // error code
+    msg?: string;                  // message
+    error?: boolean;               // whether the request was successful
+    data?: Entry;
+  }
+
+  export interface Entry {
+    id?: string;
+    name?: string;
+    createdAt?: number;
+    updatedAt?: number;
+  }
+  ```
+
+- Angular HttpClient Demo:
+  ```ts
+  import { MatSnackBar } from "@angular/material/snack-bar";
+  import { HttpClient } from "@angular/common/http";
+
+  constructor(
+    private snackBar: MatSnackBar,
+    private http: HttpClient
+  ) {}
+
+  createHomeOption() {
+    let req: CreateHomeOptionReq | null = null;
+    this.http.post<any>(`/dtc/home-option/create`, req)
+      .subscribe({
+        next: (resp) => {
+          if (resp.error) {
+            this.snackBar.open(resp.msg, "ok", { duration: 6000 })
+            return;
+          }
+          let dat: Entry = resp.data;
+        },
+        error: (err) => {
+          console.log(err)
+          this.snackBar.open("Request failed, unknown error", "ok", { duration: 3000 })
+        }
+      });
+  }
+  ```
+
+## POST /home-option/update
+
+- Description: Rename an active Home Option
+- JSON Request:
+    - "id": (string) 
+    - "name": (string) 
+- JSON Response:
+    - "errorCode": (string) error code
+    - "msg": (string) message
+    - "error": (bool) whether the request was successful
+    - "data": (Entry) response data
+      - "id": (string) 
+      - "name": (string) 
+      - "createdAt": (int64) 
+      - "updatedAt": (int64) 
+- cURL:
+  ```sh
+  curl -X POST 'http://localhost:7788/home-option/update' \
+    -H 'Content-Type: application/json' \
+    -d '{"id":"","name":""}'
+  ```
+
+- Miso HTTP Client (experimental, demo may not work):
+  ```go
+  type UpdateHomeOptionReq struct {
+  	RecordId string `json:"id"`
+  	Name string `json:"name"`
+  }
+
+  type Entry struct {
+  	RecordId string `json:"id"`
+  	Name string `json:"name"`
+  	CreatedAt atom.Time `json:"createdAt"`
+  	UpdatedAt atom.Time `json:"updatedAt"`
+  }
+
+  // Rename an active Home Option
+  func UpdateHomeOption(rail miso.Rail, req UpdateHomeOptionReq) (Entry, error) {
+  	var res miso.GnResp[Entry]
+  	err := miso.NewDynClient(rail, "/home-option/update", "dtc").
+  		PostJson(req).
+  		Json(&res)
+  	if err != nil {
+  		var dat Entry
+  		return dat, err
+  	}
+  	return res.Data, nil
+  }
+  ```
+
+- JSON Request / Response Object In TypeScript:
+  ```ts
+  export interface UpdateHomeOptionReq {
+    id?: string;
+    name?: string;
+  }
+
+  export interface Resp {
+    errorCode?: string;            // error code
+    msg?: string;                  // message
+    error?: boolean;               // whether the request was successful
+    data?: Entry;
+  }
+
+  export interface Entry {
+    id?: string;
+    name?: string;
+    createdAt?: number;
+    updatedAt?: number;
+  }
+  ```
+
+- Angular HttpClient Demo:
+  ```ts
+  import { MatSnackBar } from "@angular/material/snack-bar";
+  import { HttpClient } from "@angular/common/http";
+
+  constructor(
+    private snackBar: MatSnackBar,
+    private http: HttpClient
+  ) {}
+
+  updateHomeOption() {
+    let req: UpdateHomeOptionReq | null = null;
+    this.http.post<any>(`/dtc/home-option/update`, req)
+      .subscribe({
+        next: (resp) => {
+          if (resp.error) {
+            this.snackBar.open(resp.msg, "ok", { duration: 6000 })
+            return;
+          }
+          let dat: Entry = resp.data;
+        },
+        error: (err) => {
+          console.log(err)
+          this.snackBar.open("Request failed, unknown error", "ok", { duration: 3000 })
+        }
+      });
+  }
+  ```
+
+## POST /home-option/delete
+
+- Description: Delete a Home Option
+- JSON Request:
+    - "id": (string) 
+- JSON Response:
+    - "errorCode": (string) error code
+    - "msg": (string) message
+    - "error": (bool) whether the request was successful
+    - "data": (Entry) response data
+      - "id": (string) 
+      - "name": (string) 
+      - "createdAt": (int64) 
+      - "updatedAt": (int64) 
+- cURL:
+  ```sh
+  curl -X POST 'http://localhost:7788/home-option/delete' \
+    -H 'Content-Type: application/json' \
+    -d '{"id":""}'
+  ```
+
+- Miso HTTP Client (experimental, demo may not work):
+  ```go
+  type HomeOptionIDReq struct {
+  	RecordId string `json:"id"`
+  }
+
+  type Entry struct {
+  	RecordId string `json:"id"`
+  	Name string `json:"name"`
+  	CreatedAt atom.Time `json:"createdAt"`
+  	UpdatedAt atom.Time `json:"updatedAt"`
+  }
+
+  // Delete a Home Option
+  func DeleteHomeOption(rail miso.Rail, req HomeOptionIDReq) (Entry, error) {
+  	var res miso.GnResp[Entry]
+  	err := miso.NewDynClient(rail, "/home-option/delete", "dtc").
+  		PostJson(req).
+  		Json(&res)
+  	if err != nil {
+  		var dat Entry
+  		return dat, err
+  	}
+  	return res.Data, nil
+  }
+  ```
+
+- JSON Request / Response Object In TypeScript:
+  ```ts
+  export interface HomeOptionIDReq {
+    id?: string;
+  }
+
+  export interface Resp {
+    errorCode?: string;            // error code
+    msg?: string;                  // message
+    error?: boolean;               // whether the request was successful
+    data?: Entry;
+  }
+
+  export interface Entry {
+    id?: string;
+    name?: string;
+    createdAt?: number;
+    updatedAt?: number;
+  }
+  ```
+
+- Angular HttpClient Demo:
+  ```ts
+  import { MatSnackBar } from "@angular/material/snack-bar";
+  import { HttpClient } from "@angular/common/http";
+
+  constructor(
+    private snackBar: MatSnackBar,
+    private http: HttpClient
+  ) {}
+
+  deleteHomeOption() {
+    let req: HomeOptionIDReq | null = null;
+    this.http.post<any>(`/dtc/home-option/delete`, req)
+      .subscribe({
+        next: (resp) => {
+          if (resp.error) {
+            this.snackBar.open(resp.msg, "ok", { duration: 6000 })
+            return;
+          }
+          let dat: Entry = resp.data;
         },
         error: (err) => {
           console.log(err)

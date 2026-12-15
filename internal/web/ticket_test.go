@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/CurtisNewbie/dtc/internal/editdraft"
+	"github.com/CurtisNewbie/dtc/internal/homeoption"
 	"github.com/CurtisNewbie/dtc/internal/ticket"
 	"github.com/curtisnewbie/miso/middleware/sqlite"
 	"github.com/curtisnewbie/miso/miso"
@@ -51,6 +52,9 @@ func prepare(t *testing.T) *gorm.DB {
 		if err := editdraft.AutoMigrate(testDB); err != nil {
 			t.Fatalf("migrate editdraft: %v", err)
 		}
+		if err := homeoption.AutoMigrate(testDB); err != nil {
+			t.Fatalf("migrate homeoption: %v", err)
+		}
 	})
 	if err := testDB.Exec("DELETE FROM " + ticket.TableTicket).Error; err != nil {
 		t.Fatalf("clear tickets: %v", err)
@@ -60,6 +64,9 @@ func prepare(t *testing.T) *gorm.DB {
 	}
 	if err := testDB.Exec("DELETE FROM " + editdraft.TableNewTicketEdit).Error; err != nil {
 		t.Fatalf("clear new ticket edits: %v", err)
+	}
+	if err := testDB.Exec("DELETE FROM " + homeoption.TableHomeOption).Error; err != nil {
+		t.Fatalf("clear home options: %v", err)
 	}
 	return testDB
 }

@@ -180,3 +180,125 @@ test('statusTone maps the five statuses and falls back to gray', () => {
   assert.equal(logic.statusTone(null), 'gray');
   assert.equal(logic.statusTone(undefined), 'gray');
 });
+
+test('homeOptionSearchKeyword trims input and treats missing values as empty', () => {
+  assert.equal(logic.homeOptionSearchKeyword('  DTC  '), 'DTC');
+  assert.equal(logic.homeOptionSearchKeyword('   '), '');
+  assert.equal(logic.homeOptionSearchKeyword(''), '');
+  assert.equal(logic.homeOptionSearchKeyword(null), '');
+  assert.equal(logic.homeOptionSearchKeyword(undefined), '');
+});
+
+test('homeOptionSearchEligible fires only for a non-empty trimmed keyword', () => {
+  assert.equal(logic.homeOptionSearchEligible('dtc'), true);
+  assert.equal(logic.homeOptionSearchEligible('  dtc  '), true);
+  assert.equal(logic.homeOptionSearchEligible(''), false);
+  assert.equal(logic.homeOptionSearchEligible('   '), false);
+  assert.equal(logic.homeOptionSearchEligible(null), false);
+  assert.equal(logic.homeOptionSearchEligible(undefined), false);
+});
+
+test('homeOptionListUrl encodes paging and only includes a trimmed non-empty keyword', () => {
+  assert.equal(logic.homeOptionListUrl(1, 20, ''), '/home-option/list?page=1&size=20');
+  assert.equal(logic.homeOptionListUrl(1, 20, '   '), '/home-option/list?page=1&size=20');
+  assert.equal(logic.homeOptionListUrl(2, 50, '  DTC  '), '/home-option/list?page=2&size=50&q=DTC');
+  assert.equal(logic.homeOptionListUrl(1, 20, '100%_\\'), '/home-option/list?page=1&size=20&q=100%25_%5C');
+});
+
+test('homeOptionListData normalizes the page payload and keeps entries as an array', () => {
+  const entries = [{ id: 'a', name: 'dtc', createdAt: 1, updatedAt: 2 }];
+  assert.deepEqual(logic.homeOptionListData({
+    page: 2,
+    size: 50,
+    total: 21,
+    maxNameLen: 600,
+    homeOptions: entries
+  }), {
+    page: 2,
+    size: 50,
+    total: 21,
+    maxNameLen: 600,
+    homeOptions: entries
+  });
+  assert.deepEqual(logic.homeOptionListData(null), {
+    page: 1,
+    size: 0,
+    total: 0,
+    maxNameLen: 0,
+    homeOptions: []
+  });
+});
+
+test('homeOptionRenameConfirm names the target and consequence', () => {
+  const confirm = logic.homeOptionRenameConfirm('dtc', 'portal');
+  assert.equal(confirm.title, 'Rename Home Option');
+  assert.equal(confirm.okLabel, 'Rename');
+  assert.match(confirm.message, /"dtc"/);
+  assert.match(confirm.message, /"portal"/);
+  assert.match(confirm.message, /existing tickets/i);
+});
+
+test('homeOptionDeleteConfirm names the target and permanent consequence', () => {
+  const confirm = logic.homeOptionDeleteConfirm('dtc');
+  assert.equal(confirm.title, 'Delete Home Option');
+  assert.equal(confirm.okLabel, 'Delete');
+  assert.match(confirm.message, /"dtc"/);
+  assert.match(confirm.message, /permanently/i);
+  assert.match(confirm.message, /existing tickets/i);
+});
+
+test('homeAutocompleteUrl returns no request for empty trimmed input and one bounded page otherwise', () => {
+  assert.equal(logic.homeAutocompleteUrl(''), '');
+  assert.equal(logic.homeAutocompleteUrl('   '), '');
+  assert.equal(logic.homeAutocompleteUrl(null), '');
+  assert.equal(logic.homeAutocompleteUrl(undefined), '');
+  assert.equal(logic.homeAutocompleteUrl('  DTC  '), '/home-option/list?page=1&size=10&q=DTC');
+  assert.equal(logic.homeAutocompleteUrl('100%_\\'), '/home-option/list?page=1&size=10&q=100%25_%5C');
+});
+
+test('homeAutocompleteSuggestions extracts non-empty names in server order', () => {
+  assert.deepEqual(logic.homeAutocompleteSuggestions({
+    homeOptions: [
+      { id: 'b', name: 'portal' },
+      { id: 'a', name: 'dtc' }
+    ]
+  }), ['portal', 'dtc']);
+  assert.deepEqual(logic.homeAutocompleteSuggestions({
+    homeOptions: [
+      { id: 'a', name: '' },
+      { id: 'b', name: 'dtc' },
+      null
+    ]
+  }), ['dtc']);
+  assert.deepEqual(logic.homeAutocompleteSuggestions(null), []);
+  assert.deepEqual(logic.homeAutocompleteSuggestions({}), []);
+});
+
+test('homeAutocompleteKeyAction maps keyboard navigation and selection', () => {
+  assert.equal(logic.homeAutocompleteKeyAction('ArrowDown', -1, 2), 'next');
+  assert.equal(logic.homeAutocompleteKeyAction('ArrowUp', 0, 2), 'prev');
+  assert.equal(logic.homeAutocompleteKeyAction('Enter', 0, 2), 'select');
+  assert.equal(logic.homeAutocompleteKeyAction('Enter', 1, 2), 'select');
+  assert.equal(logic.homeAutocompleteKeyAction('Enter', -1, 2), 'none');
+  assert.equal(logic.homeAutocompleteKeyAction('Enter', 2, 2), 'none');
+  assert.equal(logic.homeAutocompleteKeyAction('Escape', -1, 2), 'close');
+  assert.equal(logic.homeAutocompleteKeyAction('ArrowDown', -1, 0), 'none');
+  assert.equal(logic.homeAutocompleteKeyAction('a', 0, 2), 'none');
+});
+
+test('homeAutocompleteIndex moves through suggestions with wrap-around', () => {
+  assert.equal(logic.homeAutocompleteIndex(-1, 1, 3), 0);
+  assert.equal(logic.homeAutocompleteIndex(0, 1, 3), 1);
+  assert.equal(logic.homeAutocompleteIndex(2, 1, 3), 0);
+  assert.equal(logic.homeAutocompleteIndex(-1, -1, 3), 2);
+  assert.equal(logic.homeAutocompleteIndex(0, -1, 3), 2);
+  assert.equal(logic.homeAutocompleteIndex(1, 1, 0), -1);
+});
+
+test('homeAutocompleteSelected returns the suggestion name only for an active index', () => {
+  assert.equal(logic.homeAutocompleteSelected(['portal', 'dtc'], 0), 'portal');
+  assert.equal(logic.homeAutocompleteSelected(['portal', 'dtc'], 1), 'dtc');
+  assert.equal(logic.homeAutocompleteSelected(['portal', 'dtc'], -1), '');
+  assert.equal(logic.homeAutocompleteSelected(['portal', 'dtc'], 2), '');
+  assert.equal(logic.homeAutocompleteSelected(null, 0), '');
+});

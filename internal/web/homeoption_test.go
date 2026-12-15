@@ -1,0 +1,304 @@
+// Seam: web HTTP handlers — /home-option/create, /home-option/list, /home-option/update and
+// /home-option/delete through the miso gin router.
+package web
+
+import (
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/CurtisNewbie/dtc/internal/homeoption"
+	"github.com/curtisnewbie/miso/miso"
+	"github.com/gin-gonic/gin"
+)
+
+type homeOptionEntryData struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	CreatedAt int64  `json:"createdAt"`
+	UpdatedAt int64  `json:"updatedAt"`
+}
+
+type homeOptionListData struct {
+	Page        int                   `json:"page"`
+	Size        int                   `json:"size"`
+	Total       int64                 `json:"total"`
+	MaxNameLen  int                   `json:"maxNameLen"`
+	HomeOptions []homeOptionEntryData `json:"homeOptions"`
+}
+
+func postHomeOptionCreate(t *testing.T, engine *gin.Engine, name string) miso.GnResp[homeOptionEntryData] {
+	t.Helper()
+	body := fmt.Sprintf(`{"name":%q}`, name)
+	return decodeResp[homeOptionEntryData](t, serve(t, engine, http.MethodPost, "/home-option/create", body))
+}
+
+func getHomeOptionList(t *testing.T, engine *gin.Engine, query string) miso.GnResp[homeOptionListData] {
+	t.Helper()
+	return decodeResp[homeOptionListData](t, serve(t, engine, http.MethodGet, "/home-option/list"+query, ""))
+}
+
+func TestHomeOptionListEndpointStartsEmpty(t *testing.T) {
+	prepare(t)
+	engine := newRouter()
+
+	rec := serve(t, engine, http.MethodGet, "/home-option/list", "")
+	resp := decodeResp[homeOptionListData](t, rec)
+	if resp.Error {
+		t.Fatalf("error response: %+v", resp)
+	}
+	data := resp.Data
+	if data.Page != 1 || data.Size != homeoption.DefaultSize {
+		t.Fatalf("page/size = %d/%d, want 1/%d", data.Page, data.Size, homeoption.DefaultSize)
+	}
+	if data.Total != 0 {
+		t.Fatalf("total = %d, want 0", data.Total)
+	}
+	if data.MaxNameLen != homeoption.MaxNameLen {
+		t.Fatalf("maxNameLen = %d, want %d", data.MaxNameLen, homeoption.MaxNameLen)
+	}
+	if data.HomeOptions == nil || len(data.HomeOptions) != 0 {
+		t.Fatalf("homeOptions = %#v, want empty", data.HomeOptions)
+	}
+	if !strings.Contains(rec.Body.String(), `"homeOptions":[]`) {
+		t.Fatalf("body = %s, want empty homeOptions array", rec.Body.String())
+	}
+}
+
+func TestHomeOptionCreateEndpointReturnsTrimmedEntry(t *testing.T) {
+	prepare(t)
+	engine := newRouter()
+
+	rec := serve(t, engine, http.MethodPost, "/home-option/create", `{"name":"  DTC  "}`)
+	resp := decodeResp[homeOptionEntryData](t, rec)
+	if resp.Error {
+		t.Fatalf("error response: %+v", resp)
+	}
+	entry := resp.Data
+	if len(entry.ID) != 27 {
+		t.Fatalf("id = %q, %d characters, want 27", entry.ID, len(entry.ID))
+	}
+	if entry.Name != "DTC" {
+		t.Fatalf("name = %q, want %q", entry.Name, "DTC")
+	}
+	if entry.CreatedAt <= 0 || entry.UpdatedAt <= 0 {
+		t.Fatalf("timestamps = %d/%d, want positive", entry.CreatedAt, entry.UpdatedAt)
+	}
+	if strings.Contains(rec.Body.String(), `"recordId"`) {
+		t.Fatalf("body = %s, must expose id, not recordId", rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "nameFolded") || strings.Contains(rec.Body.String(), "name_folded") {
+		t.Fatalf("body = %s, must not expose derived name_folded", rec.Body.String())
+	}
+	second := postHomeOptionCreate(t, engine, "portal")
+	if second.Error || second.Data.ID == entry.ID {
+		t.Fatalf("second create = %+v, want distinct id", second.Data)
+	}
+}
+
+func TestHomeOptionCreateEndpointValidation(t *testing.T) {
+	prepare(t)
+	engine := newRouter()
+
+	created := postHomeOptionCreate(t, engine, "dtc")
+	if created.Error {
+		t.Fatalf("create dtc: %+v", created)
+	}
+	tooLong := strings.Repeat("x", homeoption.MaxNameLen+1)
+	cases := map[string]string{
+		"blank name":     `{"name":"   "}`,
+		"overlong name":  fmt.Sprintf(`{"name":%q}`, tooLong),
+		"duplicate name": `{"name":"  DTC  "}`,
+		"missing name":   `{}`,
+	}
+	for name, body := range cases {
+		t.Run(name, func(t *testing.T) {
+			resp := decodeResp[any](t, serve(t, engine, http.MethodPost, "/home-option/create", body))
+			if !resp.Error || resp.ErrorCode != homeoption.ErrCodeValidationFailed {
+				t.Fatalf("response = %+v, want %q", resp, homeoption.ErrCodeValidationFailed)
+			}
+			if resp.Msg == "" {
+				t.Fatal("error response has no msg")
+			}
+		})
+	}
+}
+
+func TestHomeOptionListEndpointOrdersSearchesAndPages(t *testing.T) {
+	prepare(t)
+	engine := newRouter()
+
+	first := postHomeOptionCreate(t, engine, "Alpha DTC")
+	second := postHomeOptionCreate(t, engine, "Beta portal")
+	if first.Error || second.Error {
+		t.Fatalf("create: %+v / %+v", first, second)
+	}
+
+	pageOne := getHomeOptionList(t, engine, "?page=1&size=1")
+	if pageOne.Error {
+		t.Fatalf("list page 1: %+v", pageOne)
+	}
+	if pageOne.Data.Total != 2 || len(pageOne.Data.HomeOptions) != 1 || pageOne.Data.HomeOptions[0].ID != second.Data.ID {
+		t.Fatalf("page 1 = %+v, want newest %q", pageOne.Data, second.Data.ID)
+	}
+	if pageOne.Data.HomeOptions[0].Name != "Beta portal" {
+		t.Fatalf("name = %q, want %q", pageOne.Data.HomeOptions[0].Name, "Beta portal")
+	}
+
+	search := getHomeOptionList(t, engine, "?q=%20dtc%20")
+	if search.Error {
+		t.Fatalf("search: %+v", search)
+	}
+	if search.Data.Total != 1 || len(search.Data.HomeOptions) != 1 || search.Data.HomeOptions[0].ID != first.Data.ID {
+		t.Fatalf("search dtc = %+v, want only %q", search.Data, first.Data.ID)
+	}
+	if search.Data.MaxNameLen != homeoption.MaxNameLen {
+		t.Fatalf("maxNameLen = %d, want %d", search.Data.MaxNameLen, homeoption.MaxNameLen)
+	}
+
+	if max := getHomeOptionList(t, engine, "?size=200"); max.Error {
+		t.Fatalf("max size: %+v", max)
+	}
+	for _, query := range []string{"?page=-1", "?size=-1", "?size=201"} {
+		t.Run(query, func(t *testing.T) {
+			resp := getHomeOptionList(t, engine, query)
+			if !resp.Error || resp.ErrorCode != homeoption.ErrCodeValidationFailed {
+				t.Fatalf("response = %+v, want %q", resp, homeoption.ErrCodeValidationFailed)
+			}
+		})
+	}
+}
+
+func postHomeOptionUpdate(t *testing.T, engine *gin.Engine, id, name string) miso.GnResp[homeOptionEntryData] {
+	t.Helper()
+	body := fmt.Sprintf(`{"id":%q,"name":%q}`, id, name)
+	return decodeResp[homeOptionEntryData](t, serve(t, engine, http.MethodPost, "/home-option/update", body))
+}
+
+func postHomeOptionDelete(t *testing.T, engine *gin.Engine, id string) miso.GnResp[homeOptionEntryData] {
+	t.Helper()
+	body := fmt.Sprintf(`{"id":%q}`, id)
+	return decodeResp[homeOptionEntryData](t, serve(t, engine, http.MethodPost, "/home-option/delete", body))
+}
+
+func TestHomeOptionUpdateEndpointRenamesAndValidates(t *testing.T) {
+	prepare(t)
+	engine := newRouter()
+
+	dtc := postHomeOptionCreate(t, engine, "dtc")
+	if dtc.Error {
+		t.Fatalf("create dtc: %+v", dtc)
+	}
+	portal := postHomeOptionCreate(t, engine, "portal")
+	if portal.Error {
+		t.Fatalf("create portal: %+v", portal)
+	}
+
+	renamed := postHomeOptionUpdate(t, engine, dtc.Data.ID, "  DTC  ")
+	if renamed.Error {
+		t.Fatalf("rename: %+v", renamed)
+	}
+	if renamed.Data.ID != dtc.Data.ID || renamed.Data.Name != "DTC" {
+		t.Fatalf("renamed = %+v, want id %q named DTC", renamed.Data, dtc.Data.ID)
+	}
+	if renamed.Data.CreatedAt != dtc.Data.CreatedAt {
+		t.Fatalf("createdAt = %d, want unchanged %d", renamed.Data.CreatedAt, dtc.Data.CreatedAt)
+	}
+	if renamed.Data.UpdatedAt < dtc.Data.UpdatedAt {
+		t.Fatalf("updatedAt = %d, want not before %d", renamed.Data.UpdatedAt, dtc.Data.UpdatedAt)
+	}
+
+	cases := []struct {
+		name string
+		body string
+		code string
+	}{
+		{"duplicate case-insensitive", fmt.Sprintf(`{"id":%q,"name":"PORTAL"}`, dtc.Data.ID), homeoption.ErrCodeValidationFailed},
+		{"blank name", fmt.Sprintf(`{"id":%q,"name":"  "}`, dtc.Data.ID), homeoption.ErrCodeValidationFailed},
+		{"unknown id", `{"id":"nosuchid","name":"valid"}`, homeoption.ErrCodeHomeOptionNotFound},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			resp := decodeResp[any](t, serve(t, engine, http.MethodPost, "/home-option/update", c.body))
+			if !resp.Error || resp.ErrorCode != c.code {
+				t.Fatalf("response = %+v, want %q", resp, c.code)
+			}
+		})
+	}
+}
+
+func TestHomeOptionDeleteEndpointHidesAndAllowsReAdd(t *testing.T) {
+	prepare(t)
+	engine := newRouter()
+
+	created := postHomeOptionCreate(t, engine, "dtc")
+	if created.Error {
+		t.Fatalf("create: %+v", created)
+	}
+	deleted := postHomeOptionDelete(t, engine, created.Data.ID)
+	if deleted.Error {
+		t.Fatalf("delete: %+v", deleted)
+	}
+	if deleted.Data.ID != created.Data.ID || deleted.Data.Name != "dtc" {
+		t.Fatalf("deleted = %+v, want original entry", deleted.Data)
+	}
+	again := postHomeOptionDelete(t, engine, created.Data.ID)
+	if again.Error || again.Data.ID != created.Data.ID {
+		t.Fatalf("second delete = %+v, want idempotent success", again)
+	}
+
+	list := getHomeOptionList(t, engine, "")
+	if list.Error || list.Data.Total != 0 || len(list.Data.HomeOptions) != 0 {
+		t.Fatalf("list after delete = %+v, want empty", list.Data)
+	}
+	if search := getHomeOptionList(t, engine, "?q=dtc"); search.Error || search.Data.Total != 0 {
+		t.Fatalf("search after delete = %+v, want no match", search.Data)
+	}
+	if resp := postHomeOptionUpdate(t, engine, created.Data.ID, "renamed"); !resp.Error || resp.ErrorCode != homeoption.ErrCodeHomeOptionNotFound {
+		t.Fatalf("update deleted = %+v, want %q", resp, homeoption.ErrCodeHomeOptionNotFound)
+	}
+	if resp := postHomeOptionDelete(t, engine, "nosuchid"); !resp.Error || resp.ErrorCode != homeoption.ErrCodeHomeOptionNotFound {
+		t.Fatalf("delete unknown = %+v, want %q", resp, homeoption.ErrCodeHomeOptionNotFound)
+	}
+
+	reAdded := postHomeOptionCreate(t, engine, "DTC")
+	if reAdded.Error {
+		t.Fatalf("re-add: %+v", reAdded)
+	}
+	if reAdded.Data.ID == created.Data.ID {
+		t.Fatalf("re-added id = %q, want a new id", reAdded.Data.ID)
+	}
+	restore := serve(t, engine, http.MethodPost, "/home-option/restore", fmt.Sprintf(`{"id":%q}`, created.Data.ID))
+	if restore.Code != http.StatusNotFound {
+		t.Fatalf("restore status = %d, want 404 (no restore endpoint)", restore.Code)
+	}
+}
+
+func TestHomeOptionMutationsLeaveTicketsUnchanged(t *testing.T) {
+	prepare(t)
+	engine := newRouter()
+
+	ticketRec := serve(t, engine, http.MethodPost, "/ticket/create", `{"title":"t","home":"dtc","description":"d","status":"draft"}`)
+	if ticketRec.Code != http.StatusOK {
+		t.Fatalf("create ticket: %d %s", ticketRec.Code, ticketRec.Body.String())
+	}
+	created := postHomeOptionCreate(t, engine, "dtc")
+	if created.Error {
+		t.Fatalf("create home option: %+v", created)
+	}
+	if resp := postHomeOptionUpdate(t, engine, created.Data.ID, "portal"); resp.Error {
+		t.Fatalf("rename home option: %+v", resp)
+	}
+	if resp := postHomeOptionDelete(t, engine, created.Data.ID); resp.Error {
+		t.Fatalf("delete home option: %+v", resp)
+	}
+
+	list := decodeResp[ListTicketRes](t, serve(t, engine, http.MethodGet, "/ticket/list", ""))
+	if list.Error {
+		t.Fatalf("ticket list: %+v", list)
+	}
+	if len(list.Data.Tickets) != 1 || list.Data.Tickets[0].Home != "dtc" {
+		t.Fatalf("tickets = %+v, want Home dtc unchanged", list.Data.Tickets)
+	}
+}

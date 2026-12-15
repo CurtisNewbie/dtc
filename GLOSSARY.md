@@ -47,6 +47,12 @@ The place where work on a **Ticket** starts, written as free text — usually th
 repositories to begin with.
 _Avoid_: Project, repo, location, target
 
+**Home Option**:
+A curated, selectable **Home** value saved to speed **Ticket** entry. **Home** stays free text; a
+Home Option never constrains or rewrites **Tickets**. Deleting a Home Option hides it permanently
+and is not the reversible **Delete** used for **Tickets**.
+_Avoid_: Saved home, frequent home, repo option
+
 **Delete**:
 Flagging a **Ticket** so it leaves the list while its row and **Status** stay. Reversible.
 _Avoid_: Remove, archive, trash

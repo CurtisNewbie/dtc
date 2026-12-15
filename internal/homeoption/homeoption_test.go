@@ -1,0 +1,551 @@
+// Seam: Home Option domain service — create, list/search/paging, update and delete against a real
+// temporary SQLite database.
+package homeoption
+
+import (
+	"errors"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+	"unicode/utf8"
+
+	"github.com/CurtisNewbie/dtc/internal/ticket"
+	"github.com/curtisnewbie/miso/errs"
+	"github.com/curtisnewbie/miso/middleware/sqlite"
+	"github.com/curtisnewbie/miso/miso"
+	"gorm.io/gorm"
+)
+
+func errorCode(err error) string {
+	var me *errs.MisoErr
+	if errors.As(err, &me) {
+		return me.Code()
+	}
+	return ""
+}
+
+func newDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	db, err := sqlite.NewConn(filepath.Join(t.TempDir(), "dtc.db"), false)
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	if err := AutoMigrate(db); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	return db
+}
+
+func TestFreshTableStartsEmptyAndUsesListDefaults(t *testing.T) {
+	db := newDB(t)
+	rail := miso.EmptyRail()
+
+	res, err := List(rail, db, ListParam{})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if res.Page != 1 || res.Size != DefaultSize {
+		t.Fatalf("defaults = page %d size %d, want 1/%d", res.Page, res.Size, DefaultSize)
+	}
+	if res.Total != 0 {
+		t.Fatalf("total = %d, want 0", res.Total)
+	}
+	if res.HomeOptions == nil || len(res.HomeOptions) != 0 {
+		t.Fatalf("homeOptions = %#v, want empty non-nil slice", res.HomeOptions)
+	}
+}
+
+func TestAutoMigrateDoesNotSeedFromExistingTickets(t *testing.T) {
+	db, err := sqlite.NewConn(filepath.Join(t.TempDir(), "dtc.db"), false)
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	if err := ticket.AutoMigrate(db); err != nil {
+		t.Fatalf("migrate ticket: %v", err)
+	}
+	rail := miso.EmptyRail()
+	if _, err := ticket.Create(rail, db, ticket.CreateParam{
+		Title: "Existing", Home: "dtc", Description: "d", Status: ticket.StatusDraft,
+	}); err != nil {
+		t.Fatalf("ticket Create: %v", err)
+	}
+	if err := AutoMigrate(db); err != nil {
+		t.Fatalf("migrate homeoption: %v", err)
+	}
+	res, err := List(rail, db, ListParam{})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if res.Total != 0 || len(res.HomeOptions) != 0 {
+		t.Fatalf("home options = %+v, want none seeded from existing tickets", res.HomeOptions)
+	}
+}
+
+func TestCreateTrimsPreservesCasingAndGivesUniqueIds(t *testing.T) {
+	db := newDB(t)
+	rail := miso.EmptyRail()
+
+	first, err := Create(rail, db, "  DTC  ")
+	if err != nil {
+		t.Fatalf("Create first: %v", err)
+	}
+	if first.RecordId == "" || len(first.RecordId) != 27 {
+		t.Fatalf("id = %q, want 27 characters", first.RecordId)
+	}
+	if first.Name != "DTC" {
+		t.Fatalf("name = %q, want trimmed %q", first.Name, "DTC")
+	}
+	if first.CreatedAt.IsZero() || first.UpdatedAt.IsZero() {
+		t.Fatalf("timestamps not set: createdAt=%v updatedAt=%v", first.CreatedAt, first.UpdatedAt)
+	}
+
+	second, err := Create(rail, db, "portal")
+	if err != nil {
+		t.Fatalf("Create second: %v", err)
+	}
+	if second.RecordId == first.RecordId {
+		t.Fatalf("both creates returned id %q, want distinct ids", first.RecordId)
+	}
+}
+
+func TestCreateRejectsBlankAndOverlongNames(t *testing.T) {
+	db := newDB(t)
+	rail := miso.EmptyRail()
+
+	for _, name := range []string{"", "   ", "\t\n"} {
+		if _, err := Create(rail, db, name); errorCode(err) != ErrCodeValidationFailed {
+			t.Fatalf("Create %q err = %v (code %q), want %q", name, err, errorCode(err), ErrCodeValidationFailed)
+		}
+	}
+
+	atLimit := strings.Repeat("x", MaxNameLen)
+	if utf8.RuneCountInString(atLimit) != MaxNameLen {
+		t.Fatal("test fixture length mismatch")
+	}
+	if _, err := Create(rail, db, atLimit); err != nil {
+		t.Fatalf("Create at %d characters: %v", MaxNameLen, err)
+	}
+	tooLong := strings.Repeat("x", MaxNameLen+1)
+	if _, err := Create(rail, db, tooLong); errorCode(err) != ErrCodeValidationFailed {
+		t.Fatalf("long name err = %v (code %q), want %q", err, errorCode(err), ErrCodeValidationFailed)
+	}
+
+	res, err := List(rail, db, ListParam{})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if res.Total != 1 {
+		t.Fatalf("total = %d, want only the at-limit row stored", res.Total)
+	}
+}
+
+func TestCreateRejectsDuplicateActiveNameIgnoringCaseAndWhitespace(t *testing.T) {
+	db := newDB(t)
+	rail := miso.EmptyRail()
+
+	if _, err := Create(rail, db, "dtc"); err != nil {
+		t.Fatalf("Create dtc: %v", err)
+	}
+	for _, name := range []string{"dtc", "DTC", "  DtC  "} {
+		if _, err := Create(rail, db, name); errorCode(err) != ErrCodeValidationFailed {
+			t.Fatalf("Create duplicate %q err = %v (code %q), want %q", name, err, errorCode(err), ErrCodeValidationFailed)
+		}
+	}
+}
+
+func TestCreateRejectsDuplicateActiveNameIgnoringUnicodeCase(t *testing.T) {
+	db := newDB(t)
+	rail := miso.EmptyRail()
+
+	if _, err := Create(rail, db, "Ärger"); err != nil {
+		t.Fatalf("Create Ärger: %v", err)
+	}
+	for _, name := range []string{"ärger", "ÄRGER", "  äRger  "} {
+		if _, err := Create(rail, db, name); errorCode(err) != ErrCodeValidationFailed {
+			t.Fatalf("Create duplicate %q err = %v (code %q), want %q", name, err, errorCode(err), ErrCodeValidationFailed)
+		}
+	}
+}
+
+func createOptions(t *testing.T, db *gorm.DB, names ...string) []Entry {
+	t.Helper()
+	rail := miso.EmptyRail()
+	entries := make([]Entry, 0, len(names))
+	for _, name := range names {
+		entry, err := Create(rail, db, name)
+		if err != nil {
+			t.Fatalf("Create %q: %v", name, err)
+		}
+		entries = append(entries, entry)
+	}
+	return entries
+}
+
+func TestListOrdersNewestFirstAndPages(t *testing.T) {
+	db := newDB(t)
+	rail := miso.EmptyRail()
+	entries := createOptions(t, db, "one", "two", "three", "four", "five")
+
+	res, err := List(rail, db, ListParam{Page: 1, Size: 2})
+	if err != nil {
+		t.Fatalf("List page 1: %v", err)
+	}
+	if res.Total != 5 || len(res.HomeOptions) != 2 {
+		t.Fatalf("page 1 = %d rows, total %d, want 2 of 5", len(res.HomeOptions), res.Total)
+	}
+	wantFirst := []string{entries[4].RecordId, entries[3].RecordId}
+	for i, id := range wantFirst {
+		if res.HomeOptions[i].RecordId != id {
+			t.Fatalf("page 1 entry[%d] = %q, want %q", i, res.HomeOptions[i].RecordId, id)
+		}
+	}
+
+	last, err := List(rail, db, ListParam{Page: 3, Size: 2})
+	if err != nil {
+		t.Fatalf("List page 3: %v", err)
+	}
+	if last.Total != 5 || len(last.HomeOptions) != 1 || last.HomeOptions[0].RecordId != entries[0].RecordId {
+		t.Fatalf("page 3 = %+v, total %d, want oldest entry %q", last.HomeOptions, last.Total, entries[0].RecordId)
+	}
+
+	beyond, err := List(rail, db, ListParam{Page: 4, Size: 2})
+	if err != nil {
+		t.Fatalf("List page 4: %v", err)
+	}
+	if len(beyond.HomeOptions) != 0 || beyond.Total != 5 || beyond.HomeOptions == nil {
+		t.Fatalf("page 4 = %#v, total %d, want empty non-nil page with total 5", beyond.HomeOptions, beyond.Total)
+	}
+}
+
+func TestListOrdersEqualTimestampsByRecordIdDescending(t *testing.T) {
+	db := newDB(t)
+	rail := miso.EmptyRail()
+	entries := createOptions(t, db, "alpha", "beta", "gamma")
+	if err := db.Exec("UPDATE "+TableHomeOption+" SET created_at = ?", entries[0].CreatedAt).Error; err != nil {
+		t.Fatalf("equalize created_at: %v", err)
+	}
+
+	res, err := List(rail, db, ListParam{})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(res.HomeOptions) != 3 {
+		t.Fatalf("entries = %d, want 3", len(res.HomeOptions))
+	}
+	if res.HomeOptions[0].RecordId < res.HomeOptions[1].RecordId ||
+		res.HomeOptions[1].RecordId < res.HomeOptions[2].RecordId {
+		t.Fatalf("ids = [%q %q %q], want descending record_id on equal created_at",
+			res.HomeOptions[0].RecordId, res.HomeOptions[1].RecordId, res.HomeOptions[2].RecordId)
+	}
+}
+
+func TestListSearchesCaseInsensitiveLiteralSubstrings(t *testing.T) {
+	db := newDB(t)
+	rail := miso.EmptyRail()
+	entries := createOptions(t, db, "Save 100% now", "Save 1000 now", "under_score", "underXscore", `back\slash`, "backslash")
+
+	cases := []struct {
+		name    string
+		keyword string
+		want    []Entry
+	}{
+		{"case-insensitive substring", "  SAVE 1000  ", []Entry{entries[1]}},
+		{"percent literal", "100%", []Entry{entries[0]}},
+		{"underscore literal", "under_score", []Entry{entries[2]}},
+		{"backslash literal", `back\slash`, []Entry{entries[4]}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			res, err := List(rail, db, ListParam{Keyword: c.keyword})
+			if err != nil {
+				t.Fatalf("List: %v", err)
+			}
+			if res.Total != int64(len(c.want)) || len(res.HomeOptions) != len(c.want) {
+				t.Fatalf("search %q = %d rows, total %d, want %d", c.keyword, len(res.HomeOptions), res.Total, len(c.want))
+			}
+			for i, want := range c.want {
+				if res.HomeOptions[i].RecordId != want.RecordId {
+					t.Fatalf("entry[%d] = %+v, want %q", i, res.HomeOptions[i], want.RecordId)
+				}
+			}
+		})
+	}
+}
+
+func TestListSearchesUnicodeCaseInsensitively(t *testing.T) {
+	db := newDB(t)
+	rail := miso.EmptyRail()
+	entries := createOptions(t, db, "Ärger", "Übung")
+
+	cases := []struct {
+		keyword string
+		want    Entry
+	}{
+		{"ärger", entries[0]},
+		{"ÄRGER", entries[0]},
+		{"übung", entries[1]},
+		{"ÜBUNG", entries[1]},
+	}
+	for _, c := range cases {
+		t.Run(c.keyword, func(t *testing.T) {
+			res, err := List(rail, db, ListParam{Keyword: c.keyword})
+			if err != nil {
+				t.Fatalf("List: %v", err)
+			}
+			if res.Total != 1 || len(res.HomeOptions) != 1 || res.HomeOptions[0].RecordId != c.want.RecordId {
+				t.Fatalf("search %q = %+v, total %d, want %q", c.keyword, res.HomeOptions, res.Total, c.want.RecordId)
+			}
+		})
+	}
+}
+
+func TestListRejectsInvalidPagingAndAcceptsMaxSize(t *testing.T) {
+	db := newDB(t)
+	rail := miso.EmptyRail()
+
+	if _, err := List(rail, db, ListParam{Page: 1, Size: MaxSize}); err != nil {
+		t.Fatalf("List at max size: %v", err)
+	}
+	for _, p := range []ListParam{{Page: -1}, {Size: -1}, {Page: 1, Size: MaxSize + 1}} {
+		if _, err := List(rail, db, p); errorCode(err) != ErrCodeValidationFailed {
+			t.Fatalf("List %+v err = %v (code %q), want %q", p, err, errorCode(err), ErrCodeValidationFailed)
+		}
+	}
+}
+
+func TestUpdateRenamesActiveOptionAndAllowsOwnCaseChange(t *testing.T) {
+	db := newDB(t)
+	rail := miso.EmptyRail()
+	created := createOptions(t, db, "dtc")[0]
+	time.Sleep(10 * time.Millisecond)
+
+	updated, err := Update(rail, db, UpdateParam{RecordId: created.RecordId, Name: "  Portal  "})
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if updated.RecordId != created.RecordId || updated.Name != "Portal" {
+		t.Fatalf("updated = %+v, want id %q named Portal", updated, created.RecordId)
+	}
+	if updated.CreatedAt.Compare(created.CreatedAt) != 0 {
+		t.Fatalf("createdAt = %v, want unchanged %v", updated.CreatedAt, created.CreatedAt)
+	}
+	if !updated.UpdatedAt.After(created.UpdatedAt) {
+		t.Fatalf("updatedAt = %v, want after %v", updated.UpdatedAt, created.UpdatedAt)
+	}
+
+	sameCase, err := Update(rail, db, UpdateParam{RecordId: created.RecordId, Name: "PORTAL"})
+	if err != nil {
+		t.Fatalf("Update own case: %v", err)
+	}
+	if sameCase.Name != "PORTAL" {
+		t.Fatalf("name = %q, want %q", sameCase.Name, "PORTAL")
+	}
+
+	res, err := List(rail, db, ListParam{})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if res.Total != 1 || len(res.HomeOptions) != 1 || res.HomeOptions[0].Name != "PORTAL" {
+		t.Fatalf("list = %+v, want only PORTAL", res.HomeOptions)
+	}
+}
+
+func TestUpdateRejectsInvalidNamesDuplicatesAndMissingIds(t *testing.T) {
+	db := newDB(t)
+	rail := miso.EmptyRail()
+	entries := createOptions(t, db, "dtc", "portal")
+	tooLong := strings.Repeat("x", MaxNameLen+1)
+
+	cases := []struct {
+		name string
+		p    UpdateParam
+		code string
+	}{
+		{"blank name", UpdateParam{RecordId: entries[0].RecordId, Name: "   "}, ErrCodeValidationFailed},
+		{"long name", UpdateParam{RecordId: entries[0].RecordId, Name: tooLong}, ErrCodeValidationFailed},
+		{"duplicate name", UpdateParam{RecordId: entries[0].RecordId, Name: "  PORTAL  "}, ErrCodeValidationFailed},
+		{"unknown id", UpdateParam{RecordId: "nosuchid", Name: "valid"}, ErrCodeHomeOptionNotFound},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := Update(rail, db, c.p)
+			if errorCode(err) != c.code {
+				t.Fatalf("Update %+v err = %v (code %q), want %q", c.p, err, errorCode(err), c.code)
+			}
+		})
+	}
+
+	res, err := List(rail, db, ListParam{})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if res.Total != 2 {
+		t.Fatalf("list total = %d, want unchanged 2", res.Total)
+	}
+}
+
+func TestUpdateRejectsDuplicateNameIgnoringUnicodeCase(t *testing.T) {
+	db := newDB(t)
+	rail := miso.EmptyRail()
+	entries := createOptions(t, db, "Ärger", "portal")
+
+	if _, err := Update(rail, db, UpdateParam{RecordId: entries[1].RecordId, Name: "ärger"}); errorCode(err) != ErrCodeValidationFailed {
+		t.Fatalf("Update duplicate err = %v (code %q), want %q", err, errorCode(err), ErrCodeValidationFailed)
+	}
+	ownCase, err := Update(rail, db, UpdateParam{RecordId: entries[0].RecordId, Name: "ärger"})
+	if err != nil {
+		t.Fatalf("Update own unicode case: %v", err)
+	}
+	if ownCase.Name != "ärger" {
+		t.Fatalf("name = %q, want %q", ownCase.Name, "ärger")
+	}
+}
+
+func TestDeleteHidesOptionIsIdempotentAndAllowsReAddWithNewId(t *testing.T) {
+	db := newDB(t)
+	rail := miso.EmptyRail()
+	entries := createOptions(t, db, "dtc", "portal")
+
+	deleted, err := Delete(rail, db, entries[0].RecordId)
+	if err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if deleted.RecordId != entries[0].RecordId || deleted.Name != "dtc" {
+		t.Fatalf("deleted entry = %+v, want original id/name", deleted)
+	}
+	again, err := Delete(rail, db, entries[0].RecordId)
+	if err != nil {
+		t.Fatalf("Delete again: %v", err)
+	}
+	if again.RecordId != deleted.RecordId || again.UpdatedAt.Compare(deleted.UpdatedAt) != 0 {
+		t.Fatalf("second delete = %+v, want idempotent no-op of %+v", again, deleted)
+	}
+
+	res, err := List(rail, db, ListParam{})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if res.Total != 1 || len(res.HomeOptions) != 1 || res.HomeOptions[0].RecordId != entries[1].RecordId {
+		t.Fatalf("list = %+v, want only portal", res.HomeOptions)
+	}
+	search, err := List(rail, db, ListParam{Keyword: "dtc"})
+	if err != nil {
+		t.Fatalf("List search: %v", err)
+	}
+	if search.Total != 0 {
+		t.Fatalf("search dtc = %d, want deleted hidden", search.Total)
+	}
+	if _, err := Update(rail, db, UpdateParam{RecordId: entries[0].RecordId, Name: "renamed"}); errorCode(err) != ErrCodeHomeOptionNotFound {
+		t.Fatalf("Update deleted err = %v (code %q), want %q", err, errorCode(err), ErrCodeHomeOptionNotFound)
+	}
+
+	reAdded, err := Create(rail, db, "DTC")
+	if err != nil {
+		t.Fatalf("re-add deleted name: %v", err)
+	}
+	if reAdded.RecordId == entries[0].RecordId {
+		t.Fatalf("re-added id = %q, want a new id", reAdded.RecordId)
+	}
+	if reAdded.Name != "DTC" {
+		t.Fatalf("re-added name = %q, want %q", reAdded.Name, "DTC")
+	}
+	res, err = List(rail, db, ListParam{})
+	if err != nil {
+		t.Fatalf("List after re-add: %v", err)
+	}
+	if res.Total != 2 || res.HomeOptions[0].RecordId != reAdded.RecordId {
+		t.Fatalf("list after re-add = %+v, want new DTC newest first plus portal", res.HomeOptions)
+	}
+}
+
+func TestDeleteRejectsUnknownId(t *testing.T) {
+	db := newDB(t)
+	rail := miso.EmptyRail()
+
+	if _, err := Delete(rail, db, "nosuchid"); errorCode(err) != ErrCodeHomeOptionNotFound {
+		t.Fatalf("Delete unknown err = %v (code %q), want %q", err, errorCode(err), ErrCodeHomeOptionNotFound)
+	}
+}
+
+func TestRenameAndDeleteLeaveTicketsUnchanged(t *testing.T) {
+	db := newDB(t)
+	if err := ticket.AutoMigrate(db); err != nil {
+		t.Fatalf("migrate ticket: %v", err)
+	}
+	rail := miso.EmptyRail()
+
+	createdTicket, err := ticket.Create(rail, db, ticket.CreateParam{
+		Title: "Ticket", Home: "dtc", Description: "d", Status: ticket.StatusDraft,
+	})
+	if err != nil {
+		t.Fatalf("ticket Create: %v", err)
+	}
+	option := createOptions(t, db, "dtc")[0]
+
+	if _, err := Update(rail, db, UpdateParam{RecordId: option.RecordId, Name: "portal"}); err != nil {
+		t.Fatalf("option Update: %v", err)
+	}
+	assertTicketHome(t, rail, db, createdTicket.RecordId, "dtc")
+
+	if _, err := Delete(rail, db, option.RecordId); err != nil {
+		t.Fatalf("option Delete: %v", err)
+	}
+	assertTicketHome(t, rail, db, createdTicket.RecordId, "dtc")
+}
+
+func assertTicketHome(t *testing.T, rail miso.Rail, db *gorm.DB, ticketId, wantHome string) {
+	t.Helper()
+	res, err := ticket.List(rail, db, ticket.ListParam{})
+	if err != nil {
+		t.Fatalf("ticket List: %v", err)
+	}
+	if res.Total != 1 || len(res.Tickets) != 1 || res.Tickets[0].RecordId != ticketId {
+		t.Fatalf("tickets = %+v, want only %q", res.Tickets, ticketId)
+	}
+	if res.Tickets[0].Home != wantHome || res.Tickets[0].Title != "Ticket" || res.Tickets[0].Description != "d" {
+		t.Fatalf("ticket = %+v, want unchanged Home %q", res.Tickets[0], wantHome)
+	}
+}
+
+func TestConcurrentCreatesOfSameNameAllowOnlyOne(t *testing.T) {
+	db := newDB(t)
+	rail := miso.EmptyRail()
+
+	const attempts = 8
+	var wg sync.WaitGroup
+	results := make(chan string, attempts)
+	for i := 0; i < attempts; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := Create(rail, db, "Race")
+			results <- errorCode(err)
+		}()
+	}
+	wg.Wait()
+	close(results)
+
+	succeeded, rejected := 0, 0
+	for code := range results {
+		switch code {
+		case "":
+			succeeded++
+		case ErrCodeValidationFailed:
+			rejected++
+		default:
+			t.Fatalf("unexpected create result: %q", code)
+		}
+	}
+	if succeeded != 1 || rejected != attempts-1 {
+		t.Fatalf("creates = %d succeeded / %d rejected, want 1 / %d", succeeded, rejected, attempts-1)
+	}
+	res, err := List(rail, db, ListParam{})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if res.Total != 1 {
+		t.Fatalf("list total = %d, want 1", res.Total)
+	}
+}

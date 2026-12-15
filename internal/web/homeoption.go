@@ -1,0 +1,75 @@
+package web
+
+import (
+	"github.com/CurtisNewbie/dtc/internal/homeoption"
+	"github.com/curtisnewbie/miso/middleware/sqlite"
+	"github.com/curtisnewbie/miso/miso"
+)
+
+type CreateHomeOptionReq struct {
+	Name string `json:"name"`
+}
+
+type ListHomeOptionReq struct {
+	Page int    `json:"page" form:"page"`
+	Size int    `json:"size" form:"size"`
+	Q    string `json:"q" form:"q"`
+}
+
+type ListHomeOptionRes struct {
+	Page        int                `json:"page"`
+	Size        int                `json:"size"`
+	Total       int64              `json:"total"`
+	MaxNameLen  int                `json:"maxNameLen"`
+	HomeOptions []homeoption.Entry `json:"homeOptions"`
+}
+
+type UpdateHomeOptionReq struct {
+	RecordId string `json:"id"`
+	Name     string `json:"name"`
+}
+
+type HomeOptionIDReq struct {
+	RecordId string `json:"id"`
+}
+
+// misoapi-http: GET /home-option/list
+// misoapi-desc: List active Home Options, paged and searched
+func ListHomeOptions(inb *miso.Inbound, req ListHomeOptionReq) (ListHomeOptionRes, error) {
+	res, err := homeoption.List(inb.Rail(), sqlite.GetDB(), homeoption.ListParam{
+		Page:    req.Page,
+		Size:    req.Size,
+		Keyword: req.Q,
+	})
+	if err != nil {
+		return ListHomeOptionRes{}, err
+	}
+	return ListHomeOptionRes{
+		Page:        res.Page,
+		Size:        res.Size,
+		Total:       res.Total,
+		MaxNameLen:  homeoption.MaxNameLen,
+		HomeOptions: res.HomeOptions,
+	}, nil
+}
+
+// misoapi-http: POST /home-option/create
+// misoapi-desc: Create a Home Option
+func CreateHomeOption(inb *miso.Inbound, req CreateHomeOptionReq) (homeoption.Entry, error) {
+	return homeoption.Create(inb.Rail(), sqlite.GetDB(), req.Name)
+}
+
+// misoapi-http: POST /home-option/update
+// misoapi-desc: Rename an active Home Option
+func UpdateHomeOption(inb *miso.Inbound, req UpdateHomeOptionReq) (homeoption.Entry, error) {
+	return homeoption.Update(inb.Rail(), sqlite.GetDB(), homeoption.UpdateParam{
+		RecordId: req.RecordId,
+		Name:     req.Name,
+	})
+}
+
+// misoapi-http: POST /home-option/delete
+// misoapi-desc: Delete a Home Option
+func DeleteHomeOption(inb *miso.Inbound, req HomeOptionIDReq) (homeoption.Entry, error) {
+	return homeoption.Delete(inb.Rail(), sqlite.GetDB(), req.RecordId)
+}

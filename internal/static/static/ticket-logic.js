@@ -23,6 +23,7 @@
     closed: 'red'
   };
   var CONTEXT_LINES = 3;
+  var HOME_AUTOCOMPLETE_PAGE_SIZE = 10;
   var FIELDS = [
     { key: 'title', label: 'Title', multiline: false },
     { key: 'home', label: 'Home', multiline: false },
@@ -239,6 +240,106 @@
     };
   }
 
+  function homeOptionSearchKeyword(value) {
+    return typeof value === 'string' ? value.trim() : '';
+  }
+
+  function homeOptionSearchEligible(value) {
+    return homeOptionSearchKeyword(value) !== '';
+  }
+
+  function homeOptionListUrl(page, size, keyword) {
+    var params = new URLSearchParams();
+    params.set('page', page);
+    params.set('size', size);
+    var q = homeOptionSearchKeyword(keyword);
+    if (q !== '') {
+      params.set('q', q);
+    }
+    return '/home-option/list?' + params.toString();
+  }
+
+  function homeOptionListData(data) {
+    var d = data && typeof data === 'object' ? data : {};
+    return {
+      page: d.page > 0 ? d.page : 1,
+      size: d.size > 0 ? d.size : 0,
+      total: typeof d.total === 'number' ? d.total : 0,
+      maxNameLen: d.maxNameLen > 0 ? d.maxNameLen : 0,
+      homeOptions: Array.isArray(d.homeOptions) ? d.homeOptions : []
+    };
+  }
+
+  function homeOptionRenameConfirm(oldName, newName) {
+    return {
+      title: 'Rename Home Option',
+      message: 'Rename "' + oldName + '" to "' + newName + '"? Only the saved Home Option changes; existing tickets keep their Home values.',
+      okLabel: 'Rename'
+    };
+  }
+
+  function homeOptionDeleteConfirm(name) {
+    return {
+      title: 'Delete Home Option',
+      message: 'Delete "' + name + '"? It is hidden permanently and cannot be restored; existing tickets keep their Home values.',
+      okLabel: 'Delete'
+    };
+  }
+
+  function homeAutocompleteUrl(keyword) {
+    if (!homeOptionSearchEligible(keyword)) {
+      return '';
+    }
+    return homeOptionListUrl(1, HOME_AUTOCOMPLETE_PAGE_SIZE, keyword);
+  }
+
+  function homeAutocompleteSuggestions(data) {
+    var names = [];
+    homeOptionListData(data).homeOptions.forEach(function (entry) {
+      if (entry && typeof entry.name === 'string' && entry.name !== '') {
+        names.push(entry.name);
+      }
+    });
+    return names;
+  }
+
+  function homeAutocompleteKeyAction(key, activeIndex, count) {
+    if (key === 'Escape') {
+      return 'close';
+    }
+    if (!count || count <= 0) {
+      return 'none';
+    }
+    if (key === 'ArrowDown') {
+      return 'next';
+    }
+    if (key === 'ArrowUp') {
+      return 'prev';
+    }
+    if (key === 'Enter' && activeIndex >= 0 && activeIndex < count) {
+      return 'select';
+    }
+    return 'none';
+  }
+
+  function homeAutocompleteIndex(activeIndex, delta, count) {
+    if (!count || count <= 0) {
+      return -1;
+    }
+    if (activeIndex < 0) {
+      return delta > 0 ? 0 : count - 1;
+    }
+    var next = activeIndex + delta;
+    return (next % count + count) % count;
+  }
+
+  function homeAutocompleteSelected(suggestions, activeIndex) {
+    if (!Array.isArray(suggestions) || activeIndex < 0 || activeIndex >= suggestions.length) {
+      return '';
+    }
+    return typeof suggestions[activeIndex] === 'string' ? suggestions[activeIndex] : '';
+  }
+
   return {
     OP_EQ: OP_EQ,
     OP_DEL: OP_DEL,
@@ -261,6 +362,17 @@
     rowActions: rowActions,
     formatTime: formatTime,
     commentPanel: commentPanel,
+    homeOptionSearchKeyword: homeOptionSearchKeyword,
+    homeOptionSearchEligible: homeOptionSearchEligible,
+    homeOptionListUrl: homeOptionListUrl,
+    homeOptionListData: homeOptionListData,
+    homeOptionRenameConfirm: homeOptionRenameConfirm,
+    homeOptionDeleteConfirm: homeOptionDeleteConfirm,
+    homeAutocompleteUrl: homeAutocompleteUrl,
+    homeAutocompleteSuggestions: homeAutocompleteSuggestions,
+    homeAutocompleteKeyAction: homeAutocompleteKeyAction,
+    homeAutocompleteIndex: homeAutocompleteIndex,
+    homeAutocompleteSelected: homeAutocompleteSelected,
     resolveTheme: resolveTheme,
     toggleTheme: toggleTheme,
     themeLabel: themeLabel,
