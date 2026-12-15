@@ -112,6 +112,7 @@
   .dialog-header { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #eceff2; }
   .dialog-header h2 { margin: 0; font-size: 16px; }
   #t-deleted-badge { background: #fde8e8; color: #b42318; }
+  #t-unsaved { background: #fff4d6; color: #8a6100; }
   .dialog-body {
     display: flex;
     flex-direction: column;
@@ -146,9 +147,9 @@
   #create-dialog { width: min(46rem, 94vw); }
   #ticket-dialog { width: min(56rem, 94vw); }
   .draft-chip {
-    position: absolute;
+    position: fixed;
     top: 50%;
-    right: 10px;
+    right: max(0.5rem, calc((100vw - min(56rem, 94vw)) / 2 - 7rem));
     transform: translateY(-50%);
     display: flex;
     flex-direction: column;
@@ -162,7 +163,9 @@
     box-shadow: 0 6px 18px rgba(0, 0, 0, .12);
     font-size: 11px;
     text-align: center;
+    z-index: 1;
   }
+  #create-dialog .draft-chip { right: max(0.5rem, calc((100vw - min(46rem, 94vw)) / 2 - 7rem)); }
   .draft-chip[hidden] { display: none; }
   .draft-chip-age { color: #57606a; }
   .draft-chip-discard {
@@ -174,7 +177,6 @@
     text-decoration: underline;
     cursor: pointer;
   }
-  dialog.has-draft .dialog-body { padding-right: 8.5rem; }
 </style>
 </head>
 <body>
@@ -256,6 +258,7 @@
 <dialog id="ticket-dialog">
   <header class="dialog-header">
     <h2 id="t-dialog-title"></h2>
+    <span id="t-unsaved" class="badge" hidden>Unsaved</span>
     <span id="t-deleted-badge" class="badge" hidden>Deleted</span>
   </header>
   <div class="dialog-body">
@@ -727,6 +730,12 @@
     return fields.title !== base.title || fields.home !== base.home || fields.description !== base.description;
   }
 
+  // Edits in the ticket dialog are unsaved until Save; the header badge says so.
+  function renderUnsavedBadge() {
+    var badge = byId('t-unsaved');
+    badge.hidden = !openedTicket || !openedTicket.editable || !draftHasChanges('ticket');
+  }
+
   function saveDraft(kind) {
     var key = draftStoreKey(kind);
     if (!key) {
@@ -786,12 +795,10 @@
       fields.description !== draft.fields.description);
     if (!differs) {
       nodes.chip.hidden = true;
-      nodes.dialog.classList.remove('has-draft');
       return;
     }
     nodes.age.textContent = draftAge(draft.savedAt);
     nodes.chip.hidden = false;
-    nodes.dialog.classList.add('has-draft');
   }
 
   function resumeDraft(kind) {
@@ -812,6 +819,9 @@
       byId('t-edit-description').value = draft.fields.description || '';
     }
     renderDraftChip(kind);
+    if (kind === 'ticket') {
+      renderUnsavedBadge();
+    }
   }
 
   function discardDraft(kind) {
@@ -864,6 +874,7 @@
     renderEditFields(ticket);
     renderStatusRow(ticket);
     renderDraftChip('ticket');
+    renderUnsavedBadge();
   }
 
   function renderEditFields(ticket) {
@@ -1117,7 +1128,10 @@
     byId('ticket-draft-resume').addEventListener('click', function () { resumeDraft('ticket'); });
     byId('ticket-draft-discard').addEventListener('click', function () { discardDraft('ticket'); });
     byId('create-form').addEventListener('input', function () { scheduleDraftSave('create'); });
-    byId('t-edit-form').addEventListener('input', function () { scheduleDraftSave('ticket'); });
+    byId('t-edit-form').addEventListener('input', function () {
+      scheduleDraftSave('ticket');
+      renderUnsavedBadge();
+    });
     byId('create-dialog').addEventListener('close', function () { flushDraft('create'); });
     byId('ticket-dialog').addEventListener('close', function () { flushDraft('ticket'); });
     byId('create-form').addEventListener('submit', submitCreate);
