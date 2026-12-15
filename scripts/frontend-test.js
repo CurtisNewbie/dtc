@@ -1,5 +1,7 @@
 'use strict';
 
+// Seam: pure frontend logic exported by internal/static/static/ticket-logic.js.
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const logic = require('../internal/static/static/ticket-logic.js');
@@ -63,10 +65,60 @@ test('diffToggleVisible shows only for an editable ticket with changes outside r
   assert.equal(logic.diffToggleVisible(true, true, true), false);
 });
 
+test('rowActions shows View always and Edit only for editable live rows', () => {
+  assert.deepEqual(logic.rowActions({ editable: true }, false), ['view', 'edit']);
+  assert.deepEqual(logic.rowActions({ editable: false }, false), ['view']);
+});
+
+test('rowActions offers View and Restore on deleted rows', () => {
+  assert.deepEqual(logic.rowActions({ editable: true, restorable: true }, true), ['view', 'restore']);
+  assert.deepEqual(logic.rowActions({ editable: false, restorable: true }, true), ['view', 'restore']);
+});
+
 test('field descriptors keep Title, Home and Description ordering', () => {
   assert.deepEqual(logic.FIELDS, [
     { key: 'title', label: 'Title', multiline: false },
     { key: 'home', label: 'Home', multiline: false },
     { key: 'description', label: 'Description', multiline: true }
   ]);
+});
+
+test('commentPanel hides when there are no comments', () => {
+  assert.deepEqual(logic.commentPanel([]), { visible: false, items: [] });
+  assert.deepEqual(logic.commentPanel(null), { visible: false, items: [] });
+  assert.deepEqual(logic.commentPanel(undefined), { visible: false, items: [] });
+});
+
+test('commentPanel keeps server newest-first order, including equal timestamps', () => {
+  const newer = new Date(1700000060000).toLocaleString();
+  const older = new Date(1700000000000).toLocaleString();
+  const panel = logic.commentPanel([
+    { content: 'later append', time: 1700000060000 },
+    { content: 'earlier append', time: 1700000060000 },
+    { content: 'older', time: 1700000000000 }
+  ]);
+  assert.deepEqual(panel, {
+    visible: true,
+    items: [
+      { time: newer, content: 'later append' },
+      { time: newer, content: 'earlier append' },
+      { time: older, content: 'older' }
+    ]
+  });
+});
+
+test('commentPanel preserves the order returned by the server', () => {
+  const first = new Date(1700000000000).toLocaleString();
+  const second = new Date(1700000060000).toLocaleString();
+  const panel = logic.commentPanel([
+    { content: 'first', time: 1700000000000 },
+    { content: 'second', time: 1700000060000 }
+  ]);
+  assert.deepEqual(panel, {
+    visible: true,
+    items: [
+      { time: first, content: 'first' },
+      { time: second, content: 'second' }
+    ]
+  });
 });

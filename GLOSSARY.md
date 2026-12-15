@@ -9,6 +9,10 @@ not forgotten.
 An idea together with the approach already decided for working on it.
 _Avoid_: Note, card, task, issue
 
+**Comment**:
+An append-only note an agent attaches to a **Ticket** through the API, carrying its time and content.
+_Avoid_: Remark, Note, Log entry
+
 **Ticket box**:
 The collection of all non-deleted **Tickets**, browsed through the list or the deleted view.
 _Avoid_: Backlog, board, tracker

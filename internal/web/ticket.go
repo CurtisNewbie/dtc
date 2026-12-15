@@ -50,6 +50,19 @@ type TicketIDReq struct {
 	RecordId string `json:"id"`
 }
 
+type CommentTicketReq struct {
+	RecordId string `json:"id"`
+	Content  string `json:"content"`
+}
+
+type ListTicketCommentsReq struct {
+	RecordId string `json:"id" form:"id"`
+}
+
+type ListTicketCommentsRes struct {
+	Comments []ticket.Comment `json:"comments"`
+}
+
 // misoapi-http: POST /ticket/create
 // misoapi-desc: Create a ticket in draft or ready
 func CreateTicket(inb *miso.Inbound, req CreateTicketReq) (ticket.Entry, error) {
@@ -76,6 +89,22 @@ func UpdateTicket(inb *miso.Inbound, req UpdateTicketReq) (ticket.Entry, error) 
 		Home:        req.Home,
 		Description: req.Description,
 	})
+}
+
+// misoapi-http: POST /ticket/comment
+// misoapi-desc: Append a comment to a ticket
+func CommentTicket(inb *miso.Inbound, req CommentTicketReq) (ticket.Comment, error) {
+	return ticket.AppendComment(inb.Rail(), sqlite.GetDB(), req.RecordId, req.Content)
+}
+
+// misoapi-http: GET /ticket/comments
+// misoapi-desc: List a ticket's comments, newest first
+func ListTicketComments(inb *miso.Inbound, req ListTicketCommentsReq) (ListTicketCommentsRes, error) {
+	comments, err := ticket.ListComments(inb.Rail(), sqlite.GetDB(), req.RecordId)
+	if err != nil {
+		return ListTicketCommentsRes{}, err
+	}
+	return ListTicketCommentsRes{Comments: comments}, nil
 }
 
 // misoapi-http: GET /ticket/list

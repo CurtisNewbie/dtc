@@ -73,21 +73,15 @@
   th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid #eceff2; }
   th { font-weight: 600; font-size: 12px; color: #57606a; background: #fafbfc; white-space: nowrap; }
   tbody tr:last-child td { border-bottom: none; }
-  th:nth-child(1), td:nth-child(1) { width: 40%; }
-  th:nth-child(2), td:nth-child(2) { width: 13%; }
-  th:nth-child(3), td:nth-child(3) { width: 24%; }
-  th:nth-child(4), td:nth-child(4) { width: 23%; }
-  table.deleted th:nth-child(1), table.deleted td:nth-child(1) { width: 32%; }
-  table.deleted th:nth-child(2), table.deleted td:nth-child(2) { width: 11%; }
-  table.deleted th:nth-child(3), table.deleted td:nth-child(3) { width: 21%; }
-  table.deleted th:nth-child(4), table.deleted td:nth-child(4) { width: 20%; }
-  table.deleted th:nth-child(5), table.deleted td:nth-child(5) { width: 16%; }
+  th:nth-child(1), td:nth-child(1) { width: 32%; }
+  th:nth-child(2), td:nth-child(2) { width: 11%; }
+  th:nth-child(3), td:nth-child(3) { width: 20%; }
+  th:nth-child(4), td:nth-child(4) { width: 18%; }
+  th:nth-child(5), td:nth-child(5) { width: 19%; }
   td.cut { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   td.time { white-space: nowrap; }
   td.empty { color: #57606a; text-align: center; }
-  tr.clickable { cursor: pointer; }
-  tr.clickable:hover td { background: #f6f8fa; }
-  tr.clickable:focus-visible { outline: 2px solid #1f6feb; outline-offset: -2px; }
+  .row-actions { display: flex; align-items: center; gap: 8px; }
   [hidden] { display: none !important; }
   .badge {
     display: inline-block;
@@ -111,7 +105,7 @@
   .dialog-header, .dialog-footer { padding: 12px 16px; }
   .dialog-header { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #eceff2; }
   .dialog-header h2 { margin: 0; font-size: 16px; }
-  #t-deleted-badge { background: #fde8e8; color: #b42318; }
+  #v-deleted-badge { background: #fde8e8; color: #b42318; }
   #t-unsaved { background: #fff4d6; color: #8a6100; }
   .dialog-body {
     display: flex;
@@ -141,11 +135,43 @@
   .detail dt { color: #57606a; font-weight: 500; }
   .detail dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
   .edit-form { display: flex; flex-direction: column; gap: 12px; }
-  #t-status select { min-width: 9rem; }
+  #v-status select { min-width: 9rem; }
   #confirm-dialog { width: min(24rem, 92vw); }
   #confirm-dialog .dialog-body p { margin: 0; }
   #create-dialog { width: min(46rem, 94vw); }
-  #ticket-dialog { --dialog-width: min(56rem, 94vw); width: var(--dialog-width); }
+  #view-dialog { width: min(56rem, 94vw); }
+  #view-dialog.t-comments { width: min(72rem, 94vw); }
+  .view-details { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  #view-dialog.t-comments .dialog-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
+    align-items: start;
+    column-gap: 16px;
+    row-gap: 12px;
+  }
+  .comments-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    padding-left: 16px;
+    border-left: 1px solid #eceff2;
+  }
+  .comments-title { margin: 0; font-size: 13px; font-weight: 600; }
+  .comments-list { display: flex; flex-direction: column; gap: 12px; }
+  .comment { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .comment-time { color: #57606a; font-size: 12px; white-space: nowrap; }
+  .comment-content { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+  @media (max-width: 54rem) {
+    #view-dialog.t-comments .dialog-body { grid-template-columns: minmax(0, 1fr); }
+    .comments-panel {
+      padding-left: 0;
+      padding-top: 16px;
+      border-left: none;
+      border-top: 1px solid #eceff2;
+    }
+  }
+  #edit-dialog { --dialog-width: min(56rem, 94vw); width: var(--dialog-width); }
   .unsaved-edit-chip {
     --chip-width: 10.5rem;
     --chip-gap: 0.5rem;
@@ -167,10 +193,10 @@
     text-align: center;
     z-index: 1;
   }
-  #ticket-dialog .unsaved-edit-chip { right: max(var(--chip-gap), calc((100vw - var(--dialog-width)) / 2 - var(--chip-width) - var(--chip-gap))); }
+  #edit-dialog .unsaved-edit-chip { right: max(var(--chip-gap), calc((100vw - var(--dialog-width)) / 2 - var(--chip-width) - var(--chip-gap))); }
   #create-dialog .unsaved-edit-chip { right: max(var(--chip-gap), calc((100vw - min(46rem, 94vw)) / 2 - var(--chip-width) - var(--chip-gap))); }
   @media (max-width: 79rem) {
-    #ticket-dialog .unsaved-edit-chip {
+    #edit-dialog .unsaved-edit-chip {
       position: static;
       transform: none;
       order: -1;
@@ -188,7 +214,7 @@
     }
   }
   @media (max-width: 100rem) {
-    #ticket-dialog.t-diff-on .unsaved-edit-chip {
+    #edit-dialog.t-diff-on .unsaved-edit-chip {
       position: static;
       transform: none;
       order: -1;
@@ -206,7 +232,7 @@
     }
   }
   @media (max-width: 86rem) {
-    #ticket-dialog.t-review .unsaved-edit-chip {
+    #edit-dialog.t-review .unsaved-edit-chip {
       position: static;
       transform: none;
       order: -1;
@@ -295,7 +321,7 @@
   .picker-row-time { flex: none; color: #57606a; font-size: 12px; white-space: nowrap; }
   .picker-empty { margin: 0; color: #57606a; }
   #new-picker-detail { display: flex; flex-direction: column; gap: 12px; }
-  #ticket-dialog.t-diff-on { --dialog-width: min(78rem, 94vw); }
+  #edit-dialog.t-diff-on { --dialog-width: min(78rem, 94vw); }
   #t-diff-toggle {
     margin-left: auto;
     padding: 4px 10px;
@@ -304,17 +330,16 @@
     white-space: nowrap;
   }
   #t-diff-toggle[aria-pressed="true"] { background: #f0f6ff; border-color: #1f6feb; color: #0a3069; }
-  #ticket-dialog.t-diff-on .dialog-body {
+  #edit-dialog.t-diff-on .dialog-body {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: start;
     column-gap: 16px;
     row-gap: 12px;
   }
-  #ticket-dialog.t-diff-on .detail,
-  #ticket-dialog.t-diff-on #t-error { grid-column: 1 / -1; }
-  #ticket-dialog.t-diff-on #t-edit-form { grid-column: 1; min-width: 0; }
-  #ticket-dialog.t-diff-on #t-diff-pane { grid-column: 2; min-width: 0; }
+  #edit-dialog.t-diff-on #t-error { grid-column: 1 / -1; }
+  #edit-dialog.t-diff-on #t-edit-form { grid-column: 1; min-width: 0; }
+  #edit-dialog.t-diff-on #t-diff-pane { grid-column: 2; min-width: 0; }
   #t-diff-pane {
     display: flex;
     flex-direction: column;
@@ -323,11 +348,10 @@
     border-left: 1px solid #eceff2;
   }
   @media (max-width: 54rem) {
-    #ticket-dialog.t-diff-on .dialog-body { grid-template-columns: minmax(0, 1fr); }
-    #ticket-dialog.t-diff-on .detail,
-    #ticket-dialog.t-diff-on #t-edit-form,
-    #ticket-dialog.t-diff-on #t-diff-pane,
-    #ticket-dialog.t-diff-on #t-error { grid-column: 1; }
+    #edit-dialog.t-diff-on .dialog-body { grid-template-columns: minmax(0, 1fr); }
+    #edit-dialog.t-diff-on #t-edit-form,
+    #edit-dialog.t-diff-on #t-diff-pane,
+    #edit-dialog.t-diff-on #t-error { grid-column: 1; }
     #t-diff-pane {
       padding-left: 0;
       padding-top: 16px;
@@ -387,8 +411,8 @@
   .diff-table tr.ins td.code { background: #dafbe1; }
   .diff-table tr.ins td.num { background: #aceebb; color: #116329; }
   .diff-table tr.hunk td { background: #ddf4ff; color: #57606a; padding: 2px 8px; }
-  #ticket-dialog.t-review { --dialog-width: min(64rem, 94vw); }
-  #ticket-dialog.t-review .dialog-body {
+  #edit-dialog.t-review { --dialog-width: min(64rem, 94vw); }
+  #edit-dialog.t-review .dialog-body {
     display: flex;
     flex-direction: column;
     gap: 16px;
@@ -432,7 +456,7 @@
           <th>Status</th>
           <th>Home</th>
           <th>Updated At</th>
-          <th id="action-head" hidden>Actions</th>
+          <th>Actions</th>
         </tr>
       </thead>
       <tbody id="tickets"></tbody>
@@ -479,23 +503,43 @@
   </div>
 </dialog>
 
-<dialog id="ticket-dialog">
+<dialog id="view-dialog">
+  <header class="dialog-header">
+    <h2 id="v-dialog-title"></h2>
+    <span id="v-deleted-badge" class="badge" hidden>Deleted</span>
+  </header>
+  <div class="dialog-body">
+    <div class="view-details">
+      <dl class="detail">
+        <dt>Status</dt><dd id="v-status"></dd>
+        <dt>Home</dt><dd id="v-home"></dd>
+        <dt>Description</dt><dd id="v-description"></dd>
+        <dt hidden>Followed Remark</dt><dd id="v-followed-remark" hidden></dd>
+        <dt hidden>Done Remark</dt><dd id="v-done-remark" hidden></dd>
+        <dt>Updated At</dt><dd id="v-updated"></dd>
+      </dl>
+      <p id="v-error" class="error" hidden></p>
+    </div>
+    <aside id="v-comments" class="comments-panel" aria-label="Comments" hidden>
+      <h3 class="comments-title">Comments</h3>
+      <div id="v-comments-list" class="comments-list"></div>
+    </aside>
+  </div>
+  <footer class="dialog-footer">
+    <button id="v-restore" type="button" hidden>Restore</button>
+    <button id="v-delete" type="button" hidden>Delete</button>
+    <button id="v-close" type="button">Close</button>
+  </footer>
+</dialog>
+
+<dialog id="edit-dialog">
   <header class="dialog-header">
     <h2 id="t-dialog-title"></h2>
     <span id="t-unsaved" class="badge" hidden>Unsaved</span>
-    <span id="t-deleted-badge" class="badge" hidden>Deleted</span>
     <button id="t-diff-toggle" type="button" aria-pressed="false" hidden>Show Diff</button>
   </header>
   <div class="dialog-body">
-    <dl class="detail">
-      <dt>Status</dt><dd id="t-status"></dd>
-      <dt>Home</dt><dd id="t-home"></dd>
-      <dt>Description</dt><dd id="t-description"></dd>
-      <dt hidden>Followed Remark</dt><dd id="t-followed-remark" hidden></dd>
-      <dt hidden>Done Remark</dt><dd id="t-done-remark" hidden></dd>
-      <dt>Updated At</dt><dd id="t-updated"></dd>
-    </dl>
-    <form id="t-edit-form" class="edit-form" hidden>
+    <form id="t-edit-form" class="edit-form">
       <label>Title
         <input id="t-edit-title" name="title" type="text" required>
       </label>
@@ -512,8 +556,6 @@
   </div>
   <footer class="dialog-footer">
     <button id="t-save" class="primary" type="submit" form="t-edit-form" hidden>Save</button>
-    <button id="t-restore" type="button" hidden>Restore</button>
-    <button id="t-delete" type="button" hidden>Delete</button>
     <button id="t-review-cancel" type="button" hidden>Cancel</button>
     <button id="t-review-save" class="primary" type="button" hidden>Save</button>
     <button id="t-close" type="button">Close</button>
@@ -582,6 +624,8 @@
 
   var keywordTimer = null;
   var openedTicket = null;
+  var openedViewTicket = null;
+  var viewCommentsSeq = 0;
   var listSeq = 0;
   var pendingConfirm = null;
   var ticketEditTimer = null;
@@ -589,6 +633,7 @@
   var ticketDiffOn = false;
   var ticketReviewOn = false;
   var ticketSavePending = false;
+  var viewActionPending = false;
   var ticketSyncRunning = false;
   var newTicketEditTimer = null;
   var newTicketSyncRunning = false;
@@ -604,6 +649,9 @@
   var TICKET_DIFF_OP_DEL = DtcTicketLogic.OP_DEL;
   var TICKET_DIFF_OP_INS = DtcTicketLogic.OP_INS;
   var TICKET_DIFF_FIELDS = DtcTicketLogic.FIELDS;
+  var ACTION_VIEW = DtcTicketLogic.ACTION_VIEW;
+  var ACTION_EDIT = DtcTicketLogic.ACTION_EDIT;
+  var ACTION_RESTORE = DtcTicketLogic.ACTION_RESTORE;
   var TERMINAL_EDIT_ERRORS = ['VALIDATION_FAILED', 'TICKET_NOT_FOUND', 'TICKET_READ_ONLY'];
 
   function byId(id) {
@@ -620,7 +668,7 @@
     try {
       await loadList(1);
     } catch (err) {
-      showPageError(err.message);
+      showError('page-error', err.message);
     }
   }
 
@@ -692,7 +740,7 @@
     try {
       await loadList(page);
     } catch (err) {
-      showPageError(err.message);
+      showError('page-error', err.message);
     }
   }
 
@@ -706,7 +754,7 @@
     state.maxHomeLen = data.maxHomeLen || 0;
     renderStatusFilters();
     renderTab();
-    showPageError('');
+    showError('page-error', '');
     applyLimits();
     byId('new-ticket').disabled = !state.statusesLoaded;
     renderTable(data.tickets || []);
@@ -718,7 +766,6 @@
     byId('tab-tickets').setAttribute('aria-selected', String(!deleted));
     byId('tab-deleted').setAttribute('aria-selected', String(deleted));
     byId('ticket-table').classList.toggle('deleted', deleted);
-    byId('action-head').hidden = !deleted;
     renderCreateAction();
   }
 
@@ -747,7 +794,7 @@
     if (tickets.length === 0) {
       var row = document.createElement('tr');
       var cell = document.createElement('td');
-      cell.colSpan = deleted ? 5 : 4;
+      cell.colSpan = 5;
       cell.className = 'empty';
       cell.textContent = deleted ? 'No deleted tickets.' : 'No tickets yet.';
       row.appendChild(cell);
@@ -756,33 +803,35 @@
     }
     tickets.forEach(function (ticket) {
       var row = document.createElement('tr');
-      row.className = 'clickable';
-      row.tabIndex = 0;
       row.appendChild(cutCell(ticket.title));
       row.appendChild(statusCell(ticket.status));
       row.appendChild(cutCell(ticket.home));
       row.appendChild(timeCell(ticket.updatedAt));
-      if (deleted) {
-        row.appendChild(restoreCell(ticket));
-      }
-      row.addEventListener('click', function () { openTicket(ticket); });
-      row.addEventListener('keydown', function (event) {
-        if (event.key === 'Enter') openTicket(ticket);
-      });
+      row.appendChild(actionsCell(ticket, deleted));
       tbody.appendChild(row);
     });
   }
 
-  function restoreCell(ticket) {
+  function actionsCell(ticket, deleted) {
     var cell = document.createElement('td');
-    var button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = 'Restore';
-    button.addEventListener('click', function (event) {
-      event.stopPropagation();
-      restoreTicket(ticket);
+    var wrap = document.createElement('div');
+    wrap.className = 'row-actions';
+    DtcTicketLogic.rowActions(ticket, deleted).forEach(function (action) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      if (action === ACTION_VIEW) {
+        button.textContent = 'View';
+        button.addEventListener('click', function () { openView(ticket); });
+      } else if (action === ACTION_EDIT) {
+        button.textContent = 'Edit';
+        button.addEventListener('click', function () { openEdit(ticket); });
+      } else if (action === ACTION_RESTORE) {
+        button.textContent = 'Restore';
+        button.addEventListener('click', function () { restoreTicket(ticket); });
+      }
+      wrap.appendChild(button);
     });
-    cell.appendChild(button);
+    cell.appendChild(wrap);
     return cell;
   }
 
@@ -806,7 +855,7 @@
   function timeCell(value) {
     var cell = document.createElement('td');
     cell.className = 'time';
-    cell.textContent = new Date(value).toLocaleString();
+    cell.textContent = DtcTicketLogic.formatTime(value);
     return cell;
   }
 
@@ -1047,7 +1096,7 @@
     window.clearTimeout(ticketDiffTimer);
     ticketDiffTimer = null;
     ticketDiffOn = next;
-    byId('ticket-dialog').classList.toggle('t-diff-on', next);
+    byId('edit-dialog').classList.toggle('t-diff-on', next);
     var toggle = byId('t-diff-toggle');
     toggle.setAttribute('aria-pressed', String(next));
     toggle.textContent = next ? 'Hide Diff' : 'Show Diff';
@@ -1062,7 +1111,7 @@
     window.clearTimeout(ticketDiffTimer);
     ticketDiffTimer = window.setTimeout(function () {
       ticketDiffTimer = null;
-      if (!byId('ticket-dialog').open || !ticketDiffOn || ticketReviewOn) {
+      if (!byId('edit-dialog').open || !ticketDiffOn || ticketReviewOn) {
         return;
       }
       renderTicketDiffPane();
@@ -1086,26 +1135,22 @@
     window.clearTimeout(ticketDiffTimer);
     ticketDiffTimer = null;
     ticketReviewOn = next;
-    var dialog = byId('ticket-dialog');
+    var dialog = byId('edit-dialog');
     dialog.classList.toggle('t-review', next);
     byId('t-review-pane').hidden = !next;
     if (next) {
       renderTicketReview();
-      showTicketError('');
+      showError('t-error', '');
       var body = dialog.querySelector('.dialog-body');
       if (body) {
         body.scrollTop = 0;
       }
     }
     var editable = !!openedTicket && openedTicket.editable;
-    byId('t-dialog-title').textContent = next ? 'Review Changes' :
-      (editable ? 'Edit Ticket' : (openedTicket ? openedTicket.title : ''));
-    dialog.querySelector('.detail').hidden = next;
+    byId('t-dialog-title').textContent = next ? 'Review Changes' : 'Edit Ticket';
     byId('t-edit-form').hidden = next || !editable;
     byId('t-diff-pane').hidden = next || !ticketDiffOn || !editable;
     byId('t-save').hidden = next || !editable;
-    byId('t-restore').hidden = next || !openedTicket || !openedTicket.restorable;
-    byId('t-delete').hidden = next || !openedTicket || !openedTicket.deletable;
     byId('t-close').hidden = next;
     byId('t-review-cancel').hidden = !next;
     byId('t-review-save').hidden = !next;
@@ -1134,7 +1179,7 @@
     if (kind === 'create') {
       return { dialog: byId('create-dialog'), chip: byId('create-unsaved-edit'), age: byId('create-unsaved-edit-age') };
     }
-    return { dialog: byId('ticket-dialog'), chip: byId('ticket-unsaved-edit'), age: byId('ticket-unsaved-edit-age') };
+    return { dialog: byId('edit-dialog'), chip: byId('ticket-unsaved-edit'), age: byId('ticket-unsaved-edit-age') };
   }
 
   function ticketEditKey(recordId) {
@@ -1391,7 +1436,7 @@
   }
 
   function scheduleTicketEditSave() {
-    if (!byId('ticket-dialog').open) {
+    if (!byId('edit-dialog').open) {
       return;
     }
     window.clearTimeout(ticketEditTimer);
@@ -1958,7 +2003,7 @@
     window.clearTimeout(newTicketEditTimer);
     createNewEditId = null;
     byId('create-form').reset();
-    showFormError('');
+    showError('form-error', '');
     renderStatusOptions();
   }
 
@@ -2125,53 +2170,105 @@
     }
   }
 
-  function openTicket(ticket) {
-    showTicketError('');
+  function openView(ticket) {
+    if (!ticket) {
+      return;
+    }
+    showError('v-error', '');
+    renderViewTicket(ticket);
+    var dialog = byId('view-dialog');
+    if (!dialog.open) {
+      dialog.showModal();
+    }
+    loadViewComments(ticket.id);
+  }
+
+  function viewCommentsCurrent(seq, ticketId) {
+    return seq === viewCommentsSeq && byId('view-dialog').open &&
+      !!openedViewTicket && openedViewTicket.id === ticketId;
+  }
+
+  async function loadViewComments(ticketId) {
+    var seq = ++viewCommentsSeq;
+    renderViewComments([]);
+    try {
+      var data = await requestData('/ticket/comments?id=' + encodeURIComponent(ticketId));
+      if (!viewCommentsCurrent(seq, ticketId)) {
+        return;
+      }
+      renderViewComments(data && data.comments);
+    } catch (err) {
+      if (!viewCommentsCurrent(seq, ticketId)) {
+        return;
+      }
+      renderViewComments([]);
+      showError('v-error', err.message);
+    }
+  }
+
+  function renderViewComments(comments) {
+    var panel = DtcTicketLogic.commentPanel(comments);
+    var list = byId('v-comments-list');
+    list.textContent = '';
+    panel.items.forEach(function (item) {
+      var entry = document.createElement('div');
+      entry.className = 'comment';
+      var time = document.createElement('div');
+      time.className = 'comment-time';
+      time.textContent = item.time;
+      var content = document.createElement('p');
+      content.className = 'comment-content';
+      content.textContent = item.content;
+      entry.appendChild(time);
+      entry.appendChild(content);
+      list.appendChild(entry);
+    });
+    byId('v-comments').hidden = !panel.visible;
+    byId('view-dialog').classList.toggle('t-comments', panel.visible);
+  }
+
+  function renderViewTicket(ticket) {
+    openedViewTicket = ticket;
+    byId('v-dialog-title').textContent = ticket.title;
+    byId('v-deleted-badge').hidden = !ticket.restorable;
+    byId('v-home').textContent = ticket.home;
+    byId('v-description').textContent = ticket.description;
+    byId('v-updated').textContent = DtcTicketLogic.formatTime(ticket.updatedAt);
+    byId('v-followed-remark').textContent = ticket.followedRemark || '';
+    setDetailRow('v-followed-remark', !!ticket.followedRemark);
+    byId('v-done-remark').textContent = ticket.doneRemark || '';
+    setDetailRow('v-done-remark', !!ticket.doneRemark);
+    byId('v-delete').hidden = !ticket.deletable;
+    byId('v-restore').hidden = !ticket.restorable;
+    renderStatusRow(ticket);
+  }
+
+  function openEdit(ticket) {
+    if (!ticket || !ticket.editable) {
+      return;
+    }
+    openedTicket = ticket;
+    showError('t-error', '');
     setTicketDiff(false);
     setTicketReview(false);
-    renderTicket(ticket);
-    var dialog = byId('ticket-dialog');
+    renderEditTicket(ticket);
+    var dialog = byId('edit-dialog');
     if (!dialog.open) {
       dialog.showModal();
     }
     mergeTicketEditForOpen(ticket);
   }
 
-  function renderTicket(ticket) {
+  function renderEditTicket(ticket) {
     openedTicket = ticket;
-    byId('t-dialog-title').textContent = ticket.editable ? 'Edit Ticket' : ticket.title;
-    byId('t-home').textContent = ticket.home;
-    byId('t-description').textContent = ticket.description;
-    byId('t-updated').textContent = new Date(ticket.updatedAt).toLocaleString();
-    byId('t-followed-remark').textContent = ticket.followedRemark || '';
-    setDetailRow('t-followed-remark', !!ticket.followedRemark);
-    byId('t-done-remark').textContent = ticket.doneRemark || '';
-    setDetailRow('t-done-remark', !!ticket.doneRemark);
-    byId('t-delete').hidden = !ticket.deletable;
-    byId('t-restore').hidden = !ticket.restorable;
-    byId('t-deleted-badge').hidden = !ticket.restorable;
-    renderEditFields(ticket);
-    refreshTicketDiffIfOn();
-    renderStatusRow(ticket);
-    renderTicketEditChip();
-    renderUnsavedBadge();
-  }
-
-  function renderEditFields(ticket) {
-    setDetailRow('t-home', !ticket.editable);
-    setDetailRow('t-description', !ticket.editable);
-    byId('t-edit-form').hidden = !ticket.editable;
-    byId('t-save').hidden = !ticket.editable;
-    if (!ticket.editable) {
-      setTicketReview(false);
-      setTicketDiff(false);
-      syncTicketDiffAvailability();
-      return;
-    }
+    byId('t-dialog-title').textContent = 'Edit Ticket';
     byId('t-edit-title').value = ticket.title;
     byId('t-edit-home').value = ticket.home;
     byId('t-edit-description').value = ticket.description;
     syncTicketDiffAvailability();
+    refreshTicketDiffIfOn();
+    renderTicketEditChip();
+    renderUnsavedBadge();
   }
 
   function setDetailRow(ddId, visible) {
@@ -2184,7 +2281,7 @@
 
   // The status row is a control only while the ticket has a legal target; otherwise it is a label.
   function renderStatusRow(ticket) {
-    var cell = byId('t-status');
+    var cell = byId('v-status');
     cell.textContent = '';
     if (ticket.nextStatuses.length === 0) {
       var badge = document.createElement('span');
@@ -2194,8 +2291,9 @@
       return;
     }
     var select = document.createElement('select');
-    select.id = 't-status-select';
+    select.id = 'v-status-select';
     select.setAttribute('aria-label', 'Status');
+    select.disabled = viewActionPending;
     [ticket.status].concat(ticket.nextStatuses).forEach(function (value) {
       var option = document.createElement('option');
       option.value = value;
@@ -2210,93 +2308,144 @@
     cell.appendChild(select);
   }
 
-  function closeTicket() {
-    byId('ticket-dialog').close();
+  function closeView() {
+    viewCommentsSeq++;
+    byId('view-dialog').close();
+  }
+
+  function closeEdit() {
+    byId('edit-dialog').close();
+  }
+
+  function setViewActionPending(pending) {
+    viewActionPending = pending;
+    var select = byId('v-status-select');
+    if (select) {
+      select.disabled = pending;
+    }
+    byId('v-delete').disabled = pending;
+    byId('v-restore').disabled = pending;
+    byId('v-close').disabled = pending;
+    Array.prototype.forEach.call(document.querySelectorAll('#tickets .row-actions button'), function (button) {
+      button.disabled = pending;
+    });
   }
 
   async function deleteTicket() {
-    if (!openedTicket) {
+    if (viewActionPending) {
       return;
     }
-    if (!(await askConfirm('Delete ticket', 'Delete "' + openedTicket.title + '"? It leaves the list but stays on the Deleted tab.', 'Delete', true))) {
+    var ticket = openedViewTicket;
+    if (!ticket) {
       return;
     }
+    setViewActionPending(true);
     try {
-      await requestData('/ticket/delete', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: openedTicket.id })
-      });
-    } catch (err) {
-      showTicketError(err.message);
-      return;
+      if (!(await askConfirm('Delete ticket', 'Delete "' + ticket.title + '"? It leaves the list but stays on the Deleted tab.', 'Delete', true))) {
+        return;
+      }
+      try {
+        await requestData('/ticket/delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: ticket.id })
+        });
+      } catch (err) {
+        showError('v-error', err.message);
+        return;
+      }
+      await discardTicketEditForTicket(ticket.id);
+      openedViewTicket = null;
+      closeView();
+      await refresh(state.page);
+    } finally {
+      setViewActionPending(false);
     }
-    await discardTicketEditForTicket(openedTicket.id);
-    openedTicket = null;
-    closeTicket();
-    await refresh(state.page);
   }
 
   async function restoreTicket(ticket) {
-    if (!(await askConfirm('Restore ticket', 'Restore "' + ticket.title + '"? It returns to the list with status ' + statusLabel(ticket.status) + '.', 'Restore'))) {
+    if (viewActionPending) {
       return;
     }
+    setViewActionPending(true);
     try {
-      await requestData('/ticket/restore', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: ticket.id })
-      });
-    } catch (err) {
-      showPageError(err.message);
-      return;
+      if (!(await askConfirm('Restore ticket', 'Restore "' + ticket.title + '"? It returns to the list with status ' + statusLabel(ticket.status) + '.', 'Restore'))) {
+        return;
+      }
+      try {
+        await requestData('/ticket/restore', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: ticket.id })
+        });
+      } catch (err) {
+        if (byId('view-dialog').open) {
+          showError('v-error', err.message);
+        } else {
+          showError('page-error', err.message);
+        }
+        return;
+      }
+      await discardTicketEditForTicket(ticket.id);
+      if (byId('view-dialog').open) {
+        openedViewTicket = null;
+        closeView();
+      }
+      await refresh(state.page);
+    } finally {
+      setViewActionPending(false);
     }
-    await discardTicketEditForTicket(ticket.id);
-    if (byId('ticket-dialog').open) {
-      openedTicket = null;
-      closeTicket();
-    }
-    await refresh(state.page);
   }
 
   async function changeStatus(ticket, target) {
-    var select = byId('t-status-select');
+    var select = byId('v-status-select');
+    if (viewActionPending) {
+      if (select) {
+        select.value = ticket.status;
+      }
+      return;
+    }
     var label = statusLabel(target);
     var remark = '';
-    if (targetTakesRemark(target)) {
-      var message = 'Change the status of "' + ticket.title + '" to ' + label +
-        '? Add a remark, or leave it empty.';
-      if (await askConfirm('Change status', message, 'Change', false, true)) {
-        remark = byId('confirm-remark').value;
-      } else {
+    setViewActionPending(true);
+    try {
+      if (targetTakesRemark(target)) {
+        var message = 'Change the status of "' + ticket.title + '" to ' + label +
+          '? Add a remark, or leave it empty.';
+        if (await askConfirm('Change status', message, 'Change', false, true)) {
+          remark = byId('confirm-remark').value;
+        } else {
+          if (select) {
+            select.value = ticket.status;
+          }
+          return;
+        }
+      } else if (!(await askConfirm('Change status', 'Change the status of "' + ticket.title + '" to ' + label + '?', 'Change'))) {
         if (select) {
           select.value = ticket.status;
         }
         return;
       }
-    } else if (!(await askConfirm('Change status', 'Change the status of "' + ticket.title + '" to ' + label + '?', 'Change'))) {
-      if (select) {
-        select.value = ticket.status;
+      var updated;
+      try {
+        updated = await requestData('/ticket/status', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: ticket.id, status: target, remark: remark })
+        });
+      } catch (err) {
+        if (select) {
+          select.value = ticket.status;
+        }
+        showError('v-error', err.message);
+        return;
       }
-      return;
+      showError('v-error', '');
+      await refresh(state.page);
+      renderViewTicket(updated);
+    } finally {
+      setViewActionPending(false);
     }
-    var updated;
-    try {
-      updated = await requestData('/ticket/status', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: ticket.id, status: target, remark: remark })
-      });
-    } catch (err) {
-      if (select) {
-        select.value = ticket.status;
-      }
-      showTicketError(err.message);
-      return;
-    }
-    showTicketError('');
-    await refresh(state.page);
-    renderTicket(updated);
   }
 
   async function saveTicket(ticket) {
@@ -2332,16 +2481,16 @@
         });
       } catch (err) {
         setTicketReview(false);
-        showTicketError(err.message);
+        showError('t-error', err.message);
         return;
       }
       window.clearTimeout(ticketEditTimer);
       setTicketDiff(false);
       setTicketReview(false);
-      showTicketError('');
+      showError('t-error', '');
       await refresh(state.page);
       await discardTicketEditForTicket(ticket.id);
-      renderTicket(updated);
+      renderEditTicket(updated);
     } finally {
       ticketSavePending = false;
       saveButton.disabled = false;
@@ -2349,20 +2498,8 @@
     }
   }
 
-  function showTicketError(message) {
-    var node = byId('t-error');
-    node.textContent = message;
-    node.hidden = !message;
-  }
-
-  function showPageError(message) {
-    var node = byId('page-error');
-    node.textContent = message;
-    node.hidden = !message;
-  }
-
-  function showFormError(message) {
-    var node = byId('form-error');
+  function showError(id, message) {
+    var node = byId(id);
     node.textContent = message;
     node.hidden = !message;
   }
@@ -2382,7 +2519,7 @@
         body: JSON.stringify(payload)
       });
     } catch (err) {
-      showFormError(err.message);
+      showError('form-error', err.message);
       return;
     }
     var currentEditId = createNewEditId;
@@ -2467,21 +2604,28 @@
       }
     });
     byId('create-dialog').addEventListener('close', flushNewTicketEditSave);
-    byId('ticket-dialog').addEventListener('close', function () {
+    byId('edit-dialog').addEventListener('close', function () {
       setTicketReview(false);
       setTicketDiff(false);
       flushTicketEditSave();
+    });
+    byId('view-dialog').addEventListener('close', function () {
+      openedViewTicket = null;
+      viewCommentsSeq++;
+      renderViewComments([]);
+      showError('v-error', '');
     });
     byId('create-form').addEventListener('submit', submitCreate);
     byId('t-edit-form').addEventListener('submit', function (event) {
       event.preventDefault();
       saveTicket(openedTicket);
     });
-    byId('t-close').addEventListener('click', closeTicket);
-    byId('t-restore').addEventListener('click', function () {
-      if (openedTicket) restoreTicket(openedTicket);
+    byId('t-close').addEventListener('click', closeEdit);
+    byId('v-close').addEventListener('click', closeView);
+    byId('v-restore').addEventListener('click', function () {
+      if (openedViewTicket) restoreTicket(openedViewTicket);
     });
-    byId('t-delete').addEventListener('click', deleteTicket);
+    byId('v-delete').addEventListener('click', deleteTicket);
     byId('confirm-ok').addEventListener('click', function () { answerConfirm(true); });
     byId('confirm-cancel').addEventListener('click', function () { answerConfirm(false); });
     byId('confirm-dialog').addEventListener('close', function () {

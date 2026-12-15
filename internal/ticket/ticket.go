@@ -1,6 +1,7 @@
 package ticket
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -98,6 +99,7 @@ type Ticket struct {
 	UpdatedAt      atom.Time `json:"updatedAt" gorm:"autoUpdateTime"`
 	UpdatedBy      string    `json:"updatedBy" gorm:"size:255;not null;default:''"`
 	Deleted        bool      `json:"deleted" gorm:"not null;default:0"`
+	Comments       string    `json:"-" gorm:"type:json;not null;default:'[]'"`
 }
 
 func (Ticket) TableName() string {
@@ -118,6 +120,11 @@ type Entry struct {
 	Deletable      bool      `json:"deletable"`
 	Restorable     bool      `json:"restorable"`
 	NextStatuses   []string  `json:"nextStatuses"`
+}
+
+type Comment struct {
+	Content string    `json:"content"`
+	Time    atom.Time `json:"time"`
 }
 
 func AutoMigrate(db *gorm.DB) error {
@@ -480,6 +487,64 @@ func validateFields(title, home string) error {
 
 func validationErr(msg string, args ...any) error {
 	return errs.NewErrfCode(ErrCodeValidationFailed, msg, args...)
+}
+
+func AppendComment(rail miso.Rail, db *gorm.DB, recordId string, content string) (Comment, error) {
+	content = strings.TrimSpace(content)
+	if content == "" {
+		return Comment{}, validationErr("Content is required")
+	}
+	unlock := ticketLocks.Lock(recordId)
+	defer unlock()
+
+	t, err := loadTicket(rail, db, recordId)
+	if err != nil {
+		return Comment{}, err
+	}
+	if t.Deleted {
+		return Comment{}, readOnlyErr(t)
+	}
+	comments, err := decodeComments(t.Comments)
+	if err != nil {
+		return Comment{}, err
+	}
+	comment := Comment{Content: content, Time: atom.Now()}
+	comments = slices.Insert(comments, 0, comment)
+	encoded, err := json.Marshal(comments)
+	if err != nil {
+		return Comment{}, errs.Wrapf(err, "failed to encode comments of ticket %s", recordId)
+	}
+	if err := dbquery.NewQuery(rail, db).
+		Table(TableTicket).
+		Eq("record_id", recordId).
+		NotInsertModelFields().
+		Set("comments", string(encoded)).
+		UpdateAny(); err != nil {
+		return Comment{}, errs.Wrapf(err, "failed to append comment to ticket %s", recordId)
+	}
+	return comment, nil
+}
+
+func ListComments(rail miso.Rail, db *gorm.DB, recordId string) ([]Comment, error) {
+	t, err := loadTicket(rail, db, recordId)
+	if err != nil {
+		return nil, err
+	}
+	return decodeComments(t.Comments)
+}
+
+func decodeComments(raw string) ([]Comment, error) {
+	if strings.TrimSpace(raw) == "" {
+		return make([]Comment, 0), nil
+	}
+	var comments []Comment
+	if err := json.Unmarshal([]byte(raw), &comments); err != nil {
+		return nil, errs.Wrapf(err, "failed to decode comments")
+	}
+	if comments == nil {
+		comments = make([]Comment, 0)
+	}
+	return comments, nil
 }
 
 func toEntry(t Ticket) Entry {

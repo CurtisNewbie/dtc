@@ -12,6 +12,8 @@
 - [POST /ticket/create](#post-ticketcreate)
 - [POST /ticket/status](#post-ticketstatus)
 - [POST /ticket/update](#post-ticketupdate)
+- [POST /ticket/comment](#post-ticketcomment)
+- [GET /ticket/comments](#get-ticketcomments)
 - [GET /ticket/list](#get-ticketlist)
 - [GET /ticket/deleted](#get-ticketdeleted)
 - [POST /ticket/delete](#post-ticketdelete)
@@ -1105,6 +1107,193 @@
             return;
           }
           let dat: Entry = resp.data;
+        },
+        error: (err) => {
+          console.log(err)
+          this.snackBar.open("Request failed, unknown error", "ok", { duration: 3000 })
+        }
+      });
+  }
+  ```
+
+## POST /ticket/comment
+
+- Description: Append a comment to a ticket
+- JSON Request:
+    - "id": (string) 
+    - "content": (string) 
+- JSON Response:
+    - "errorCode": (string) error code
+    - "msg": (string) message
+    - "error": (bool) whether the request was successful
+    - "data": (Comment) response data
+      - "content": (string) 
+      - "time": (int64) 
+- cURL:
+  ```sh
+  curl -X POST 'http://localhost:7788/ticket/comment' \
+    -H 'Content-Type: application/json' \
+    -d '{"content":"","id":""}'
+  ```
+
+- Miso HTTP Client (experimental, demo may not work):
+  ```go
+  type CommentTicketReq struct {
+  	RecordId string `json:"id"`
+  	Content string `json:"content"`
+  }
+
+  type Comment struct {
+  	Content string `json:"content"`
+  	Time atom.Time `json:"time"`
+  }
+
+  // Append a comment to a ticket
+  func CommentTicket(rail miso.Rail, req CommentTicketReq) (Comment, error) {
+  	var res miso.GnResp[Comment]
+  	err := miso.NewDynClient(rail, "/ticket/comment", "dtc").
+  		PostJson(req).
+  		Json(&res)
+  	if err != nil {
+  		var dat Comment
+  		return dat, err
+  	}
+  	return res.Data, nil
+  }
+  ```
+
+- JSON Request / Response Object In TypeScript:
+  ```ts
+  export interface CommentTicketReq {
+    id?: string;
+    content?: string;
+  }
+
+  export interface Resp {
+    errorCode?: string;            // error code
+    msg?: string;                  // message
+    error?: boolean;               // whether the request was successful
+    data?: Comment;
+  }
+
+  export interface Comment {
+    content?: string;
+    time?: number;
+  }
+  ```
+
+- Angular HttpClient Demo:
+  ```ts
+  import { MatSnackBar } from "@angular/material/snack-bar";
+  import { HttpClient } from "@angular/common/http";
+
+  constructor(
+    private snackBar: MatSnackBar,
+    private http: HttpClient
+  ) {}
+
+  commentTicket() {
+    let req: CommentTicketReq | null = null;
+    this.http.post<any>(`/dtc/ticket/comment`, req)
+      .subscribe({
+        next: (resp) => {
+          if (resp.error) {
+            this.snackBar.open(resp.msg, "ok", { duration: 6000 })
+            return;
+          }
+          let dat: Comment = resp.data;
+        },
+        error: (err) => {
+          console.log(err)
+          this.snackBar.open("Request failed, unknown error", "ok", { duration: 3000 })
+        }
+      });
+  }
+  ```
+
+## GET /ticket/comments
+
+- Description: List a ticket's comments, newest first
+- Query Parameter:
+  - "id": 
+- JSON Response:
+    - "errorCode": (string) error code
+    - "msg": (string) message
+    - "error": (bool) whether the request was successful
+    - "data": (ListTicketCommentsRes) response data
+      - "comments": ([]ticket.Comment) 
+        - "content": (string) 
+        - "time": (int64) 
+- cURL:
+  ```sh
+  curl -X GET 'http://localhost:7788/ticket/comments?id='
+  ```
+
+- Miso HTTP Client (experimental, demo may not work):
+  ```go
+  type ListTicketCommentsRes struct {
+  	Comments []Comment `json:"comments"`
+  }
+
+  type Comment struct {
+  	Content string `json:"content"`
+  	Time atom.Time `json:"time"`
+  }
+
+  // List a ticket's comments, newest first
+  func ListTicketComments(rail miso.Rail, id string) (ListTicketCommentsRes, error) {
+  	var res miso.GnResp[ListTicketCommentsRes]
+  	err := miso.NewDynClient(rail, "/ticket/comments", "dtc").
+  		AddQuery("id", id).
+  		Get().
+  		Json(&res)
+  	if err != nil {
+  		var dat ListTicketCommentsRes
+  		return dat, err
+  	}
+  	return res.Data, nil
+  }
+  ```
+
+- JSON Request / Response Object In TypeScript:
+  ```ts
+  export interface Resp {
+    errorCode?: string;            // error code
+    msg?: string;                  // message
+    error?: boolean;               // whether the request was successful
+    data?: ListTicketCommentsRes;
+  }
+
+  export interface ListTicketCommentsRes {
+    comments?: Comment[];
+  }
+
+  export interface Comment {
+    content?: string;
+    time?: number;
+  }
+  ```
+
+- Angular HttpClient Demo:
+  ```ts
+  import { MatSnackBar } from "@angular/material/snack-bar";
+  import { HttpClient } from "@angular/common/http";
+
+  constructor(
+    private snackBar: MatSnackBar,
+    private http: HttpClient
+  ) {}
+
+  listTicketComments() {
+    let id: any | null = null;
+    this.http.get<any>(`/dtc/ticket/comments?id=${id}`)
+      .subscribe({
+        next: (resp) => {
+          if (resp.error) {
+            this.snackBar.open(resp.msg, "ok", { duration: 6000 })
+            return;
+          }
+          let dat: ListTicketCommentsRes = resp.data;
         },
         error: (err) => {
           console.log(err)

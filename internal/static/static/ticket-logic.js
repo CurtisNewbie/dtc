@@ -9,6 +9,9 @@
   var OP_EQ = 'eq';
   var OP_DEL = 'del';
   var OP_INS = 'ins';
+  var ACTION_VIEW = 'view';
+  var ACTION_EDIT = 'edit';
+  var ACTION_RESTORE = 'restore';
   var CONTEXT_LINES = 3;
   var FIELDS = [
     { key: 'title', label: 'Title', multiline: false },
@@ -165,10 +168,46 @@
     return !!editable && !!hasChanges && !reviewOn;
   }
 
+  function rowActions(ticket, deleted) {
+    var actions = [ACTION_VIEW];
+    if (deleted) {
+      if (ticket && ticket.restorable) {
+        actions.push(ACTION_RESTORE);
+      }
+      return actions;
+    }
+    if (ticket && ticket.editable) {
+      actions.push(ACTION_EDIT);
+    }
+    return actions;
+  }
+
+  function formatTime(value) {
+    return new Date(value).toLocaleString();
+  }
+
+  function commentPanel(comments) {
+    if (!Array.isArray(comments) || comments.length === 0) {
+      return { visible: false, items: [] };
+    }
+    return {
+      visible: true,
+      items: comments.map(function (comment) {
+        return {
+          time: formatTime(comment.time),
+          content: comment.content == null ? '' : String(comment.content)
+        };
+      })
+    };
+  }
+
   return {
     OP_EQ: OP_EQ,
     OP_DEL: OP_DEL,
     OP_INS: OP_INS,
+    ACTION_VIEW: ACTION_VIEW,
+    ACTION_EDIT: ACTION_EDIT,
+    ACTION_RESTORE: ACTION_RESTORE,
     CONTEXT_LINES: CONTEXT_LINES,
     FIELDS: FIELDS,
     splitLines: splitLines,
@@ -176,6 +215,9 @@
     hunks: hunks,
     fieldRows: fieldRows,
     saveAction: saveAction,
-    diffToggleVisible: diffToggleVisible
+    diffToggleVisible: diffToggleVisible,
+    rowActions: rowActions,
+    formatTime: formatTime,
+    commentPanel: commentPanel
   };
 });

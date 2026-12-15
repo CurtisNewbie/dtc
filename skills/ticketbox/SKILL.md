@@ -7,7 +7,7 @@ description: Read and move tickets in the local dtc ticketbox over HTTP — list
 
 dtc is a local ticket box. One ticket records an idea together with the approach already decided for
 working on it: `title`, `home` (the repo it belongs to), `description` (the approach) and `status`.
-Agents read tickets here and move them along; the user creates them.
+Agents read tickets here, move them along and append comments; the user creates them.
 
 Base URL is `http://127.0.0.1:7788` unless `conf.yml` sets another port. There is no auth. Every
 response is `{errorCode, msg, error, data}`, and `error: true` means the call failed. A refused
@@ -111,12 +111,39 @@ The remark must be empty for any target other than followed or done, or the call
 `VALIDATION_FAILED`. The followed remark is kept as history and is replaced if the ticket is taken
 again.
 
+## 6. Append and read comments
+
+Comments are append-only notes an agent attaches to a ticket beyond the status remark. Append one in
+any status except deleted — draft, ready, followed, done and closed all accept it:
+
+```sh
+curl -s -X POST 'http://127.0.0.1:7788/ticket/comment' \
+  -H 'Content-Type: application/json' \
+  -d '{"id":"201M9SR9ZX1ACCWSRVHM6RW6PY0","content":"Tried the migration path; SQLite rejects the composite key."}'
+```
+
+The response data is the created comment `{content, time}`. Content is trimmed and must not be
+empty; there is no length cap. Appending leaves the ticket's `updatedAt` and other fields unchanged.
+Comments cannot be edited or deleted, and they are not included in ticket entries.
+
+Read a ticket's comments newest first, including for a deleted ticket:
+
+```sh
+curl -s 'http://127.0.0.1:7788/ticket/comments?id=201M9SR9ZX1ACCWSRVHM6RW6PY0' \
+  | jq '.data.comments[]'
+```
+
+Each comment carries `content` and `time` (the server time it was added, serialized like the
+ticket's `createdAt`/`updatedAt`). A ticket with no comments returns an empty `comments` array.
+
 ## Core endpoints
 
 | Call | Purpose |
 |---|---|
 | `GET /ticket/list?status=ready&home=<repo>&q=<word>&page=1&size=50` | list tickets, filtered and paged |
 | `POST /ticket/status` `{id, status, remark}` | move one ticket along |
+| `POST /ticket/comment` `{id, content}` | append a comment to a ticket |
+| `GET /ticket/comments?id=<recordId>` | read a ticket's comments, newest first |
 
 `/ticket/create`, `/ticket/update`, `/ticket/delete` and `/ticket/restore` exist but belong to the
 user's side of the box; reach for them only when the user asks for that specific change.
@@ -128,11 +155,13 @@ Print `errorCode` and `msg` as they come back rather than guessing at a cause.
 
 - `VALIDATION_FAILED` — `/ticket/list`: negative `page` or `size`, `size` above 200, a `status` that is
   not one of the five. `/ticket/status`: an unknown target status, or a remark on a move that takes
-  none.
+  none. `/ticket/comment`: empty or whitespace-only content.
 - `INVALID_TRANSITION` — the target is not in the ticket's `nextStatuses`, most often `ready → done`.
 - `TICKET_READ_ONLY` — `/ticket/update` on a followed, done, closed or deleted ticket; any status move
-  on a `done` or deleted ticket; on a `closed` ticket anything but reopening to draft.
-- `TICKET_NOT_FOUND` — the record id is wrong; list again rather than retrying.
+  on a `done` or deleted ticket; on a `closed` ticket anything but reopening to draft;
+  `/ticket/comment` on a deleted ticket.
+- `TICKET_NOT_FOUND` — the record id is wrong (or missing on `/ticket/comments`); list again rather
+  than retrying.
 
 ## Rules
 
