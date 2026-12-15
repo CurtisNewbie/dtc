@@ -18,7 +18,7 @@
   main { max-width: 960px; margin: 0 auto; padding: 24px; }
   .tabs { display: flex; gap: 4px; margin-bottom: 12px; }
   .tabs button { border-radius: 6px 6px 0 0; border-bottom-color: transparent; }
-  .tabs button[aria-selected="true"] { background: #fff; border-color: #d0d5da; font-weight: 600; }
+  .tabs button[aria-selected="true"] { background: #eaf2ff; border-color: #1f6feb; color: #0a3069; font-weight: 600; }
   .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
   .filters input[type="search"] { flex: 1 1 16rem; min-width: 12rem; }
   .status-filter { position: relative; }
@@ -129,13 +129,15 @@
     border-radius: 6px;
     background: #fff;
   }
+  input:disabled, select:disabled, textarea:disabled { background: #f6f8fa; color: #57606a; cursor: default; }
   textarea { resize: vertical; }
-  #f-description, #t-edit-description { min-height: 16rem; }
+  #f-description, #t-edit-description, #v-description { min-height: 16rem; }
   .detail { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; }
   .detail dt { color: #57606a; font-weight: 500; }
   .detail dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
   .edit-form { display: flex; flex-direction: column; gap: 12px; }
-  #v-status select { min-width: 9rem; }
+  #t-status-select { min-width: 9rem; }
+  #t-delete { margin-right: auto; }
   #confirm-dialog { width: min(24rem, 92vw); }
   #confirm-dialog .dialog-body p { margin: 0; }
   #create-dialog { width: min(46rem, 94vw); }
@@ -505,15 +507,26 @@
 
 <dialog id="view-dialog">
   <header class="dialog-header">
-    <h2 id="v-dialog-title"></h2>
+    <h2 id="v-dialog-title">View Ticket</h2>
     <span id="v-deleted-badge" class="badge" hidden>Deleted</span>
   </header>
   <div class="dialog-body">
     <div class="view-details">
+      <div class="edit-form">
+        <label>Status
+          <input id="v-status" type="text" disabled>
+        </label>
+        <label>Title
+          <input id="v-title" type="text" disabled>
+        </label>
+        <label>Home
+          <input id="v-home" type="text" disabled>
+        </label>
+        <label>Description
+          <textarea id="v-description" rows="12" disabled></textarea>
+        </label>
+      </div>
       <dl class="detail">
-        <dt>Status</dt><dd id="v-status"></dd>
-        <dt>Home</dt><dd id="v-home"></dd>
-        <dt>Description</dt><dd id="v-description"></dd>
         <dt hidden>Followed Remark</dt><dd id="v-followed-remark" hidden></dd>
         <dt hidden>Done Remark</dt><dd id="v-done-remark" hidden></dd>
         <dt>Updated At</dt><dd id="v-updated"></dd>
@@ -526,8 +539,6 @@
     </aside>
   </div>
   <footer class="dialog-footer">
-    <button id="v-restore" type="button" hidden>Restore</button>
-    <button id="v-delete" type="button" hidden>Delete</button>
     <button id="v-close" type="button">Close</button>
   </footer>
 </dialog>
@@ -540,6 +551,9 @@
   </header>
   <div class="dialog-body">
     <form id="t-edit-form" class="edit-form">
+      <label>Status
+        <select id="t-status-select" aria-label="Status"></select>
+      </label>
       <label>Title
         <input id="t-edit-title" name="title" type="text" required>
       </label>
@@ -555,6 +569,7 @@
     <p id="t-error" class="error" hidden></p>
   </div>
   <footer class="dialog-footer">
+    <button id="t-delete" class="danger" type="button" hidden>Delete</button>
     <button id="t-save" class="primary" type="submit" form="t-edit-form" hidden>Save</button>
     <button id="t-review-cancel" type="button" hidden>Cancel</button>
     <button id="t-review-save" class="primary" type="button" hidden>Save</button>
@@ -1148,9 +1163,10 @@
     }
     var editable = !!openedTicket && openedTicket.editable;
     byId('t-dialog-title').textContent = next ? 'Review Changes' : 'Edit Ticket';
-    byId('t-edit-form').hidden = next || !editable;
+    byId('t-edit-form').hidden = next;
     byId('t-diff-pane').hidden = next || !ticketDiffOn || !editable;
     byId('t-save').hidden = next || !editable;
+    byId('t-delete').hidden = next || !openedTicket || !openedTicket.deletable;
     byId('t-close').hidden = next;
     byId('t-review-cancel').hidden = !next;
     byId('t-review-save').hidden = !next;
@@ -2229,22 +2245,20 @@
 
   function renderViewTicket(ticket) {
     openedViewTicket = ticket;
-    byId('v-dialog-title').textContent = ticket.title;
     byId('v-deleted-badge').hidden = !ticket.restorable;
-    byId('v-home').textContent = ticket.home;
-    byId('v-description').textContent = ticket.description;
+    byId('v-status').value = statusLabel(ticket.status);
+    byId('v-title').value = ticket.title || '';
+    byId('v-home').value = ticket.home || '';
+    byId('v-description').value = ticket.description || '';
     byId('v-updated').textContent = DtcTicketLogic.formatTime(ticket.updatedAt);
     byId('v-followed-remark').textContent = ticket.followedRemark || '';
     setDetailRow('v-followed-remark', !!ticket.followedRemark);
     byId('v-done-remark').textContent = ticket.doneRemark || '';
     setDetailRow('v-done-remark', !!ticket.doneRemark);
-    byId('v-delete').hidden = !ticket.deletable;
-    byId('v-restore').hidden = !ticket.restorable;
-    renderStatusRow(ticket);
   }
 
   function openEdit(ticket) {
-    if (!ticket || !ticket.editable) {
+    if (!ticket || ticket.restorable) {
       return;
     }
     openedTicket = ticket;
@@ -2262,9 +2276,16 @@
   function renderEditTicket(ticket) {
     openedTicket = ticket;
     byId('t-dialog-title').textContent = 'Edit Ticket';
+    var editable = !!ticket.editable;
+    byId('t-edit-title').disabled = !editable;
+    byId('t-edit-home').disabled = !editable;
+    byId('t-edit-description').disabled = !editable;
     byId('t-edit-title').value = ticket.title;
     byId('t-edit-home').value = ticket.home;
     byId('t-edit-description').value = ticket.description;
+    byId('t-delete').hidden = !ticket.deletable;
+    byId('t-save').hidden = ticketReviewOn || !editable;
+    renderEditStatus(ticket);
     syncTicketDiffAvailability();
     refreshTicketDiffIfOn();
     renderTicketEditChip();
@@ -2279,33 +2300,17 @@
     }
   }
 
-  // The status row is a control only while the ticket has a legal target; otherwise it is a label.
-  function renderStatusRow(ticket) {
-    var cell = byId('v-status');
-    cell.textContent = '';
-    if (ticket.nextStatuses.length === 0) {
-      var badge = document.createElement('span');
-      badge.className = 'badge';
-      badge.textContent = statusLabel(ticket.status);
-      cell.appendChild(badge);
-      return;
-    }
-    var select = document.createElement('select');
-    select.id = 'v-status-select';
-    select.setAttribute('aria-label', 'Status');
-    select.disabled = viewActionPending;
-    [ticket.status].concat(ticket.nextStatuses).forEach(function (value) {
+  function renderEditStatus(ticket) {
+    var select = byId('t-status-select');
+    select.textContent = '';
+    [ticket.status].concat(ticket.nextStatuses || []).forEach(function (value) {
       var option = document.createElement('option');
       option.value = value;
       option.textContent = statusLabel(value);
       select.appendChild(option);
     });
-    select.addEventListener('change', function () {
-      if (select.value !== ticket.status) {
-        changeStatus(ticket, select.value);
-      }
-    });
-    cell.appendChild(select);
+    select.value = ticket.status;
+    select.disabled = viewActionPending || !ticket.nextStatuses || ticket.nextStatuses.length === 0;
   }
 
   function closeView() {
@@ -2319,12 +2324,12 @@
 
   function setViewActionPending(pending) {
     viewActionPending = pending;
-    var select = byId('v-status-select');
+    var select = byId('t-status-select');
     if (select) {
-      select.disabled = pending;
+      select.disabled = pending || !openedTicket || !openedTicket.nextStatuses || openedTicket.nextStatuses.length === 0;
     }
-    byId('v-delete').disabled = pending;
-    byId('v-restore').disabled = pending;
+    byId('t-delete').disabled = pending;
+    byId('t-close').disabled = pending;
     byId('v-close').disabled = pending;
     Array.prototype.forEach.call(document.querySelectorAll('#tickets .row-actions button'), function (button) {
       button.disabled = pending;
@@ -2335,8 +2340,8 @@
     if (viewActionPending) {
       return;
     }
-    var ticket = openedViewTicket;
-    if (!ticket) {
+    var ticket = openedTicket;
+    if (!ticket || !ticket.deletable) {
       return;
     }
     setViewActionPending(true);
@@ -2351,12 +2356,12 @@
           body: JSON.stringify({ id: ticket.id })
         });
       } catch (err) {
-        showError('v-error', err.message);
+        showError('t-error', err.message);
         return;
       }
       await discardTicketEditForTicket(ticket.id);
-      openedViewTicket = null;
-      closeView();
+      openedTicket = null;
+      closeEdit();
       await refresh(state.page);
     } finally {
       setViewActionPending(false);
@@ -2398,7 +2403,7 @@
   }
 
   async function changeStatus(ticket, target) {
-    var select = byId('v-status-select');
+    var select = byId('t-status-select');
     if (viewActionPending) {
       if (select) {
         select.value = ticket.status;
@@ -2437,12 +2442,12 @@
         if (select) {
           select.value = ticket.status;
         }
-        showError('v-error', err.message);
+        showError('t-error', err.message);
         return;
       }
-      showError('v-error', '');
+      showError('t-error', '');
       await refresh(state.page);
-      renderViewTicket(updated);
+      renderEditTicket(updated);
     } finally {
       setViewActionPending(false);
     }
@@ -2595,7 +2600,10 @@
       }
     });
     byId('create-form').addEventListener('input', scheduleNewTicketEditSave);
-    byId('t-edit-form').addEventListener('input', function () {
+    byId('t-edit-form').addEventListener('input', function (event) {
+      if (event.target && event.target.id === 't-status-select') {
+        return;
+      }
       scheduleTicketEditSave();
       renderUnsavedBadge();
       syncTicketDiffAvailability();
@@ -2622,10 +2630,12 @@
     });
     byId('t-close').addEventListener('click', closeEdit);
     byId('v-close').addEventListener('click', closeView);
-    byId('v-restore').addEventListener('click', function () {
-      if (openedViewTicket) restoreTicket(openedViewTicket);
+    byId('t-delete').addEventListener('click', deleteTicket);
+    byId('t-status-select').addEventListener('change', function () {
+      if (openedTicket && byId('t-status-select').value !== openedTicket.status) {
+        changeStatus(openedTicket, byId('t-status-select').value);
+      }
     });
-    byId('v-delete').addEventListener('click', deleteTicket);
     byId('confirm-ok').addEventListener('click', function () { answerConfirm(true); });
     byId('confirm-cancel').addEventListener('click', function () { answerConfirm(false); });
     byId('confirm-dialog').addEventListener('close', function () {

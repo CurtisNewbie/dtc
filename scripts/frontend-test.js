@@ -65,9 +65,9 @@ test('diffToggleVisible shows only for an editable ticket with changes outside r
   assert.equal(logic.diffToggleVisible(true, true, true), false);
 });
 
-test('rowActions shows View always and Edit only for editable live rows', () => {
+test('rowActions shows View and Edit on every live row', () => {
   assert.deepEqual(logic.rowActions({ editable: true }, false), ['view', 'edit']);
-  assert.deepEqual(logic.rowActions({ editable: false }, false), ['view']);
+  assert.deepEqual(logic.rowActions({ editable: false }, false), ['view', 'edit']);
 });
 
 test('rowActions offers View and Restore on deleted rows', () => {

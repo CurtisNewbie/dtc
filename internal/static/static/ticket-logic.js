@@ -169,17 +169,14 @@
   }
 
   function rowActions(ticket, deleted) {
-    var actions = [ACTION_VIEW];
     if (deleted) {
+      var actions = [ACTION_VIEW];
       if (ticket && ticket.restorable) {
         actions.push(ACTION_RESTORE);
       }
       return actions;
     }
-    if (ticket && ticket.editable) {
-      actions.push(ACTION_EDIT);
-    }
-    return actions;
+    return [ACTION_VIEW, ACTION_EDIT];
   }
 
   function formatTime(value) {
