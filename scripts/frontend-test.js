@@ -56,6 +56,13 @@ test('saveAction routes edit, review, no-change, and pending states', () => {
   assert.equal(logic.saveAction(true, false, true), 'ignore');
 });
 
+test('diffToggleVisible shows only for an editable ticket with changes outside review', () => {
+  assert.equal(logic.diffToggleVisible(true, true, false), true);
+  assert.equal(logic.diffToggleVisible(true, false, false), false);
+  assert.equal(logic.diffToggleVisible(false, true, false), false);
+  assert.equal(logic.diffToggleVisible(true, true, true), false);
+});
+
 test('field descriptors keep Title, Home and Description ordering', () => {
   assert.deepEqual(logic.FIELDS, [
     { key: 'title', label: 'Title', multiline: false },

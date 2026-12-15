@@ -145,7 +145,7 @@
   #confirm-dialog { width: min(24rem, 92vw); }
   #confirm-dialog .dialog-body p { margin: 0; }
   #create-dialog { width: min(46rem, 94vw); }
-  #ticket-dialog { width: min(56rem, 94vw); }
+  #ticket-dialog { --dialog-width: min(56rem, 94vw); width: var(--dialog-width); }
   .unsaved-edit-chip {
     --chip-width: 10.5rem;
     --chip-gap: 0.5rem;
@@ -167,9 +167,46 @@
     text-align: center;
     z-index: 1;
   }
+  #ticket-dialog .unsaved-edit-chip { right: max(var(--chip-gap), calc((100vw - var(--dialog-width)) / 2 - var(--chip-width) - var(--chip-gap))); }
   #create-dialog .unsaved-edit-chip { right: max(var(--chip-gap), calc((100vw - min(46rem, 94vw)) / 2 - var(--chip-width) - var(--chip-gap))); }
   @media (max-width: 79rem) {
     #ticket-dialog .unsaved-edit-chip {
+      position: static;
+      transform: none;
+      order: -1;
+      width: auto;
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 8px;
+      padding: 8px 16px;
+      border: none;
+      border-bottom: 1px solid #eceff2;
+      border-radius: 10px 10px 0 0;
+      box-shadow: none;
+      text-align: left;
+    }
+  }
+  @media (max-width: 100rem) {
+    #ticket-dialog.t-diff-on .unsaved-edit-chip {
+      position: static;
+      transform: none;
+      order: -1;
+      width: auto;
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 8px;
+      padding: 8px 16px;
+      border: none;
+      border-bottom: 1px solid #eceff2;
+      border-radius: 10px 10px 0 0;
+      box-shadow: none;
+      text-align: left;
+    }
+  }
+  @media (max-width: 86rem) {
+    #ticket-dialog.t-review .unsaved-edit-chip {
       position: static;
       transform: none;
       order: -1;
@@ -258,7 +295,7 @@
   .picker-row-time { flex: none; color: #57606a; font-size: 12px; white-space: nowrap; }
   .picker-empty { margin: 0; color: #57606a; }
   #new-picker-detail { display: flex; flex-direction: column; gap: 12px; }
-  #ticket-dialog.t-diff-on { width: min(78rem, 94vw); }
+  #ticket-dialog.t-diff-on { --dialog-width: min(78rem, 94vw); }
   #t-diff-toggle {
     margin-left: auto;
     padding: 4px 10px;
@@ -350,7 +387,7 @@
   .diff-table tr.ins td.code { background: #dafbe1; }
   .diff-table tr.ins td.num { background: #aceebb; color: #116329; }
   .diff-table tr.hunk td { background: #ddf4ff; color: #57606a; padding: 2px 8px; }
-  #ticket-dialog.t-review { width: min(64rem, 94vw); }
+  #ticket-dialog.t-review { --dialog-width: min(64rem, 94vw); }
   #ticket-dialog.t-review .dialog-body {
     display: flex;
     flex-direction: column;
@@ -905,6 +942,15 @@
     badge.hidden = !openedTicket || !openedTicket.editable || !ticketEditHasChanges();
   }
 
+  function syncTicketDiffAvailability() {
+    var editable = !!openedTicket && openedTicket.editable;
+    var hasChanges = editable && ticketEditHasChanges();
+    if (!hasChanges && ticketDiffOn) {
+      setTicketDiff(false);
+    }
+    byId('t-diff-toggle').hidden = !DtcTicketLogic.diffToggleVisible(editable, hasChanges, ticketReviewOn);
+  }
+
   function ticketDiffRow(op) {
     var tr = document.createElement('tr');
     if (op.hunk) {
@@ -995,7 +1041,7 @@
 
   function setTicketDiff(on) {
     var next = !!on;
-    if (next && (!openedTicket || !openedTicket.editable)) {
+    if (next && (!openedTicket || !openedTicket.editable || !ticketEditHasChanges())) {
       next = false;
     }
     window.clearTimeout(ticketDiffTimer);
@@ -1057,13 +1103,13 @@
     dialog.querySelector('.detail').hidden = next;
     byId('t-edit-form').hidden = next || !editable;
     byId('t-diff-pane').hidden = next || !ticketDiffOn || !editable;
-    byId('t-diff-toggle').hidden = next || !editable;
     byId('t-save').hidden = next || !editable;
     byId('t-restore').hidden = next || !openedTicket || !openedTicket.restorable;
     byId('t-delete').hidden = next || !openedTicket || !openedTicket.deletable;
     byId('t-close').hidden = next;
     byId('t-review-cancel').hidden = !next;
     byId('t-review-save').hidden = !next;
+    syncTicketDiffAvailability();
     if (!next) {
       refreshTicketDiffIfOn();
     }
@@ -1380,6 +1426,7 @@
     byId('t-edit-title').value = edit.title || '';
     byId('t-edit-home').value = edit.home || '';
     byId('t-edit-description').value = edit.description || '';
+    syncTicketDiffAvailability();
     refreshTicketDiffIfOn();
     renderTicketEditChip();
     renderUnsavedBadge();
@@ -1390,7 +1437,7 @@
     byId('t-edit-title').value = base.title;
     byId('t-edit-home').value = base.home;
     byId('t-edit-description').value = base.description;
-    refreshTicketDiffIfOn();
+    syncTicketDiffAvailability();
   }
 
   async function discardTicketEdit() {
@@ -2115,15 +2162,16 @@
     setDetailRow('t-description', !ticket.editable);
     byId('t-edit-form').hidden = !ticket.editable;
     byId('t-save').hidden = !ticket.editable;
-    byId('t-diff-toggle').hidden = !ticket.editable;
     if (!ticket.editable) {
       setTicketReview(false);
       setTicketDiff(false);
+      syncTicketDiffAvailability();
       return;
     }
     byId('t-edit-title').value = ticket.title;
     byId('t-edit-home').value = ticket.home;
     byId('t-edit-description').value = ticket.description;
+    syncTicketDiffAvailability();
   }
 
   function setDetailRow(ddId, visible) {
@@ -2413,6 +2461,7 @@
     byId('t-edit-form').addEventListener('input', function () {
       scheduleTicketEditSave();
       renderUnsavedBadge();
+      syncTicketDiffAvailability();
       if (ticketDiffOn) {
         scheduleTicketDiff();
       }

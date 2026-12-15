@@ -161,6 +161,10 @@
     return 'save';
   }
 
+  function diffToggleVisible(editable, hasChanges, reviewOn) {
+    return !!editable && !!hasChanges && !reviewOn;
+  }
+
   return {
     OP_EQ: OP_EQ,
     OP_DEL: OP_DEL,
@@ -171,6 +175,7 @@
     lineOps: lineOps,
     hunks: hunks,
     fieldRows: fieldRows,
-    saveAction: saveAction
+    saveAction: saveAction,
+    diffToggleVisible: diffToggleVisible
   };
 });
