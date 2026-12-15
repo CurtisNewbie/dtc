@@ -47,20 +47,35 @@ func TestConcurrentTransitionsOnOneTicketApplyOnce(t *testing.T) {
 	}
 }
 
-func TestLockingOneTicketDoesNotBlockAnother(t *testing.T) {
+func TestLockingOneTicketDoesNotBlockNonCollidingTicket(t *testing.T) {
 	db := newDB(t)
 	rail := miso.EmptyRail()
 	held, err := Create(rail, db, CreateParam{Title: "Held", Home: "dtc", Description: "d", Status: StatusDraft})
 	if err != nil {
 		t.Fatalf("Create held: %v", err)
 	}
-	other, err := Create(rail, db, CreateParam{Title: "Other", Home: "dtc", Description: "d", Status: StatusDraft})
-	if err != nil {
-		t.Fatalf("Create other: %v", err)
-	}
 
-	unlock := ticketLocks.lock(held.RecordId)
+	unlock := ticketLocks.Lock(held.RecordId)
 	defer unlock()
+
+	const maxAttempts = 100
+	var other Entry
+	for attempt := 0; attempt < maxAttempts; attempt++ {
+		candidate, err := Create(rail, db, CreateParam{Title: "Other", Home: "dtc", Description: "d", Status: StatusDraft})
+		if err != nil {
+			t.Fatalf("Create other: %v", err)
+		}
+		unlockProbe, ok := ticketLocks.TimedLock(candidate.RecordId, 0)
+		if !ok {
+			continue
+		}
+		unlockProbe()
+		other = candidate
+		break
+	}
+	if other.RecordId == "" {
+		t.Fatalf("no ticket in a different lock bucket after %d attempts", maxAttempts)
+	}
 
 	done := make(chan error, 1)
 	go func() {

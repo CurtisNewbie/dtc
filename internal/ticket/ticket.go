@@ -3,7 +3,6 @@ package ticket
 import (
 	"slices"
 	"strings"
-	"sync"
 	"unicode/utf8"
 
 	"github.com/curtisnewbie/miso/errs"
@@ -11,6 +10,7 @@ import (
 	"github.com/curtisnewbie/miso/miso"
 	"github.com/curtisnewbie/miso/util/atom"
 	"github.com/curtisnewbie/miso/util/idutil"
+	"github.com/curtisnewbie/miso/util/syncx"
 	"gorm.io/gorm"
 )
 
@@ -163,7 +163,7 @@ func Transition(rail miso.Rail, db *gorm.DB, recordId string, target string, rem
 	if remark != "" && !targetSpec.remark {
 		return Entry{}, validationErr("Remark is only allowed when moving to followed or done")
 	}
-	unlock := ticketLocks.lock(recordId)
+	unlock := ticketLocks.Lock(recordId)
 	defer unlock()
 
 	t, err := loadTicket(rail, db, recordId)
@@ -224,7 +224,7 @@ func Update(rail miso.Rail, db *gorm.DB, p UpdateParam) (Entry, error) {
 	if err := validateFields(title, home); err != nil {
 		return Entry{}, err
 	}
-	unlock := ticketLocks.lock(p.RecordId)
+	unlock := ticketLocks.Lock(p.RecordId)
 	defer unlock()
 
 	t, err := loadTicket(rail, db, p.RecordId)
@@ -311,7 +311,7 @@ func Restore(rail miso.Rail, db *gorm.DB, recordId string) (Entry, error) {
 }
 
 func setDeleted(rail miso.Rail, db *gorm.DB, recordId string, deleted bool) (Entry, error) {
-	unlock := ticketLocks.lock(recordId)
+	unlock := ticketLocks.Lock(recordId)
 	defer unlock()
 
 	t, err := loadTicket(rail, db, recordId)
@@ -505,42 +505,4 @@ func toEntry(t Ticket) Entry {
 	}
 }
 
-// keyedLock serialises writes per record; a lock exists only while some call holds it.
-type keyedLock struct {
-	mu    sync.Mutex
-	locks map[string]*lockRef
-}
-
-type lockRef struct {
-	mu   sync.Mutex
-	refs int
-}
-
-func newKeyedLock() *keyedLock {
-	return &keyedLock{locks: map[string]*lockRef{}}
-}
-
-// lock blocks until the key's lock is free and returns its release.
-func (k *keyedLock) lock(key string) func() {
-	k.mu.Lock()
-	ref := k.locks[key]
-	if ref == nil {
-		ref = &lockRef{}
-		k.locks[key] = ref
-	}
-	ref.refs++
-	k.mu.Unlock()
-
-	ref.mu.Lock()
-	return func() {
-		ref.mu.Unlock()
-		k.mu.Lock()
-		ref.refs--
-		if ref.refs == 0 {
-			delete(k.locks, key)
-		}
-		k.mu.Unlock()
-	}
-}
-
-var ticketLocks = newKeyedLock()
+var ticketLocks = syncx.NewKeyedLock()

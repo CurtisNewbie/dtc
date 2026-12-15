@@ -3,7 +3,7 @@ module github.com/CurtisNewbie/dtc
 go 1.26.5
 
 require (
-	github.com/curtisnewbie/miso v0.4.25-0.20261215062930-e49870891249
+	github.com/curtisnewbie/miso v0.4.25-0.20261215093715-c9b7072d5ca2
 	github.com/gin-gonic/gin v1.8.1
 	gorm.io/gorm v1.31.1
 )
