@@ -793,6 +793,21 @@
   </header>
   <div class="dialog-body">
     <div class="view-details">
+      <dl class="detail">
+        <dt>Record ID</dt>
+        <dd class="record-id-detail">
+          <span id="v-record-id" class="record-id-value"></span>
+          <button id="v-copy-record-id" class="copy-icon-button" type="button" aria-label="Copy Record ID" title="Copy Record ID">
+            <svg class="copy-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+              <rect x="5" y="5" width="8" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M3.5 11V3.5A1.5 1.5 0 0 1 5 2h5.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+            <svg class="copy-check-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" hidden>
+              <path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </dd>
+      </dl>
       <div class="edit-form">
         <label>Status
           <input id="v-status" type="text" readonly autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="off">
@@ -809,19 +824,6 @@
         <div id="v-images" class="image-thumbnails" hidden></div>
       </div>
       <dl class="detail">
-        <dt>Record ID</dt>
-        <dd class="record-id-detail">
-          <span id="v-record-id" class="record-id-value"></span>
-          <button id="v-copy-record-id" class="copy-icon-button" type="button" aria-label="Copy Record ID" title="Copy Record ID">
-            <svg class="copy-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-              <rect x="5" y="5" width="8" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/>
-              <path d="M3.5 11V3.5A1.5 1.5 0 0 1 5 2h5.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-            </svg>
-            <svg class="copy-check-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" hidden>
-              <path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </button>
-        </dd>
         <dt hidden>Followed Remark</dt><dd id="v-followed-remark" hidden></dd>
         <dt hidden>Done Remark</dt><dd id="v-done-remark" hidden></dd>
         <dt>Created At</dt><dd id="v-created"></dd>
