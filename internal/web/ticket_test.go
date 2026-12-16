@@ -59,6 +59,9 @@ func prepare(t *testing.T) *gorm.DB {
 	if err := testDB.Exec("DELETE FROM " + ticket.TableTicket).Error; err != nil {
 		t.Fatalf("clear tickets: %v", err)
 	}
+	if err := testDB.Exec("DELETE FROM " + ticket.TableTicketImage).Error; err != nil {
+		t.Fatalf("clear ticket images: %v", err)
+	}
 	if err := testDB.Exec("DELETE FROM " + editdraft.TableTicketEdit).Error; err != nil {
 		t.Fatalf("clear ticket edits: %v", err)
 	}

@@ -177,3 +177,40 @@ func TestUpdateValidatesBeforeLookup(t *testing.T) {
 		t.Fatalf("Update with blank title and unknown id err = %v (code %q), want %q", err, code, ErrCodeValidationFailed)
 	}
 }
+
+func TestUpdateReadOnlyPrecedesImageIdsValidation(t *testing.T) {
+	db := newDB(t)
+	rail := miso.EmptyRail()
+	seeded := seedTicket(t, db, StatusDone)
+
+	badLists := map[string][]string{
+		"malformed":  {""},
+		"duplicate":  {"20123456789ABCDEFGHJKMNPQR0", "20123456789ABCDEFGHJKMNPQR0"},
+		"over limit": overLimitImageIds(),
+	}
+	for name, ids := range badLists {
+		t.Run("done "+name, func(t *testing.T) {
+			_, err := Update(rail, db, UpdateParam{
+				RecordId: seeded.RecordId, Title: "t", Home: "h", Description: "d", ImageIds: ids,
+			})
+			if code := errorCode(err); code != ErrCodeTicketReadOnly {
+				t.Fatalf("Update err = %v (code %q), want %q", err, code, ErrCodeTicketReadOnly)
+			}
+		})
+	}
+
+	deleted := seedTicket(t, db, StatusDraft)
+	if err := db.Model(&Ticket{}).Where("record_id = ?", deleted.RecordId).Update("deleted", true).Error; err != nil {
+		t.Fatalf("flag deleted: %v", err)
+	}
+	for name, ids := range badLists {
+		t.Run("deleted "+name, func(t *testing.T) {
+			_, err := Update(rail, db, UpdateParam{
+				RecordId: deleted.RecordId, Title: "t", Home: "h", Description: "d", ImageIds: ids,
+			})
+			if code := errorCode(err); code != ErrCodeTicketReadOnly {
+				t.Fatalf("Update err = %v (code %q), want %q", err, code, ErrCodeTicketReadOnly)
+			}
+		})
+	}
+}

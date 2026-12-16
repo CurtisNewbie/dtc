@@ -15,6 +15,7 @@ import (
 	"github.com/curtisnewbie/miso/middleware/sqlite"
 	"github.com/curtisnewbie/miso/miso"
 	"github.com/curtisnewbie/miso/util/cli"
+	"gorm.io/gorm"
 )
 
 func init() {
@@ -62,6 +63,33 @@ func init() {
 	})
 }
 
+func registerAbandonedImageSweep(
+	getDB func() *gorm.DB,
+	now func() int64,
+	scheduleCron func(miso.Job) error,
+	postBootstrap func(...func(miso.Rail) error),
+) error {
+	sweepAbandoned := func(rail miso.Rail) error {
+		return editdraft.Sweep(rail, getDB(), now())
+	}
+	if err := scheduleCron(miso.Job{
+		Name:       "SweepUnsavedEdits",
+		Cron:       miso.CronExprEveryXHour(1),
+		LogJobExec: true,
+		Run:        sweepAbandoned,
+	}); err != nil {
+		return err
+	}
+	// the schema is migrated by an L1 bootstrap callback, so the database is ready here
+	postBootstrap(func(rail miso.Rail) error {
+		if err := sweepAbandoned(rail); err != nil {
+			rail.Warnf("Failed to sweep unsaved edits and abandoned Ticket Images on startup: %v", err)
+		}
+		return nil
+	})
+	return nil
+}
+
 // BootstrapServer starts the app. embeddedConf is the bundled conf.yml; it is loaded as the base
 // configuration, then miso reads conf.yml (if present), environment variables and cli args, which
 // all override it.
@@ -78,14 +106,12 @@ func BootstrapServer(embeddedConf string) {
 	static.PrepareWebStaticFs()
 
 	// declare http endpoints, jobs/tasks, and other components here
-	if err := miso.ScheduleCron(miso.Job{
-		Name:       "SweepUnsavedEdits",
-		Cron:       miso.CronExprEveryXHour(1),
-		LogJobExec: true,
-		Run: func(rail miso.Rail) error {
-			return editdraft.Sweep(rail, sqlite.GetDB(), time.Now().UnixMilli())
-		},
-	}); err != nil {
+	if err := registerAbandonedImageSweep(
+		sqlite.GetDB,
+		func() int64 { return time.Now().UnixMilli() },
+		miso.ScheduleCron,
+		miso.PostServerBootstrap,
+	); err != nil {
 		miso.EmptyRail().Fatalf("failed to schedule unsaved edit sweep, %v", err)
 	}
 	miso.PreServerBootstrap(web.PrepareWebServer)

@@ -7,12 +7,13 @@ import (
 )
 
 type SaveTicketEditReq struct {
-	RecordId    string `json:"recordId"`
-	TicketId    string `json:"ticketId"`
-	Title       string `json:"title"`
-	Home        string `json:"home"`
-	Description string `json:"description"`
-	EditedAt    int64  `json:"editedAt"`
+	RecordId    string   `json:"recordId"`
+	TicketId    string   `json:"ticketId"`
+	Title       string   `json:"title"`
+	Home        string   `json:"home"`
+	Description string   `json:"description"`
+	EditedAt    int64    `json:"editedAt"`
+	ImageIds    []string `json:"imageIds"`
 }
 
 type GetTicketEditReq struct {
@@ -24,12 +25,13 @@ type DiscardTicketEditReq struct {
 }
 
 type SaveNewTicketEditReq struct {
-	RecordId    string `json:"recordId"`
-	Title       string `json:"title"`
-	Home        string `json:"home"`
-	Description string `json:"description"`
-	Status      string `json:"status"`
-	EditedAt    int64  `json:"editedAt"`
+	RecordId    string   `json:"recordId"`
+	Title       string   `json:"title"`
+	Home        string   `json:"home"`
+	Description string   `json:"description"`
+	Status      string   `json:"status"`
+	EditedAt    int64    `json:"editedAt"`
+	ImageIds    []string `json:"imageIds"`
 }
 
 type ListTicketEditsReq struct{}
@@ -60,6 +62,7 @@ func SaveTicketEdit(inb *miso.Inbound, req SaveTicketEditReq) (editdraft.TicketE
 		Home:        req.Home,
 		Description: req.Description,
 		EditedAt:    req.EditedAt,
+		ImageIds:    req.ImageIds,
 	})
 }
 
@@ -98,6 +101,7 @@ func SaveNewTicketEdit(inb *miso.Inbound, req SaveNewTicketEditReq) (editdraft.N
 		Description: req.Description,
 		Status:      req.Status,
 		EditedAt:    req.EditedAt,
+		ImageIds:    req.ImageIds,
 	})
 }
 

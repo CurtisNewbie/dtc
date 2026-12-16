@@ -10,10 +10,11 @@ import (
 )
 
 type CreateTicketReq struct {
-	Title       string `json:"title"`
-	Home        string `json:"home"`
-	Description string `json:"description"`
-	Status      string `json:"status"`
+	Title       string   `json:"title"`
+	Home        string   `json:"home"`
+	Description string   `json:"description"`
+	Status      string   `json:"status"`
+	ImageIds    []string `json:"imageIds"`
 }
 
 type ListTicketReq struct {
@@ -41,10 +42,11 @@ type StatusTicketReq struct {
 }
 
 type UpdateTicketReq struct {
-	RecordId    string `json:"id"`
-	Title       string `json:"title"`
-	Home        string `json:"home"`
-	Description string `json:"description"`
+	RecordId    string   `json:"id"`
+	Title       string   `json:"title"`
+	Home        string   `json:"home"`
+	Description string   `json:"description"`
+	ImageIds    []string `json:"imageIds"`
 }
 
 type TicketIDReq struct {
@@ -109,6 +111,7 @@ func CreateTicket(inb *miso.Inbound, req CreateTicketReq) (ticket.Entry, error) 
 		Home:        req.Home,
 		Description: req.Description,
 		Status:      req.Status,
+		ImageIds:    req.ImageIds,
 	})
 }
 
@@ -119,13 +122,14 @@ func StatusTicket(inb *miso.Inbound, req StatusTicketReq) (ticket.Entry, error) 
 }
 
 // misoapi-http: POST /ticket/update
-// misoapi-desc: Edit a ticket title, home and description
+// misoapi-desc: Edit a ticket title, home and description; omitted or null imageIds keeps attached Ticket Images, [] removes all, a list replaces the ordered set
 func UpdateTicket(inb *miso.Inbound, req UpdateTicketReq) (ticket.Entry, error) {
 	return ticket.Update(inb.Rail(), sqlite.GetDB(), ticket.UpdateParam{
 		RecordId:    req.RecordId,
 		Title:       req.Title,
 		Home:        req.Home,
 		Description: req.Description,
+		ImageIds:    req.ImageIds,
 	})
 }
 

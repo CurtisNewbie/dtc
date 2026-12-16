@@ -13,6 +13,8 @@
 - [POST /home-option/create](#post-home-optioncreate)
 - [POST /home-option/update](#post-home-optionupdate)
 - [POST /home-option/delete](#post-home-optiondelete)
+- [POST /ticket/image](#post-ticketimage)
+- [GET /ticket/image](#get-ticketimage)
 - [GET /ticket/events](#get-ticketevents)
 - [POST /ticket/create](#post-ticketcreate)
 - [POST /ticket/status](#post-ticketstatus)
@@ -34,6 +36,7 @@
     - "home": (string) 
     - "description": (string) 
     - "editedAt": (int64) 
+    - "imageIds": ([]string) 
 - JSON Response:
     - "errorCode": (string) error code
     - "msg": (string) message
@@ -45,11 +48,17 @@
       - "home": (string) 
       - "description": (string) 
       - "editedAt": (int64) 
+      - "images": ([]ticket.TicketImage) 
+        - "id": (string) 
+        - "filename": (string) 
+        - "contentType": (string) 
+        - "size": (int64) 
+        - "url": (string) 
 - cURL:
   ```sh
   curl -X POST 'http://localhost:7788/edit-draft/ticket/save' \
     -H 'Content-Type: application/json' \
-    -d '{"description":"","editedAt":0,"home":"","recordId":"","ticketId":"","title":""}'
+    -d '{"description":"","editedAt":0,"home":"","imageIds":[],"recordId":"","ticketId":"","title":""}'
   ```
 
 - Miso HTTP Client (experimental, demo may not work):
@@ -61,6 +70,7 @@
   	Home string `json:"home"`
   	Description string `json:"description"`
   	EditedAt int64 `json:"editedAt"`
+  	ImageIds []string `json:"imageIds"`
   }
 
   type TicketEditEntry struct {
@@ -70,6 +80,15 @@
   	Home string `json:"home"`
   	Description string `json:"description"`
   	EditedAt int64 `json:"editedAt"`
+  	Images []TicketImage `json:"images"`
+  }
+
+  type TicketImage struct {
+  	RecordId string `json:"id"`
+  	Filename string `json:"filename"`
+  	ContentType string `json:"contentType"`
+  	Size int64 `json:"size"`
+  	Url string `json:"url"`
   }
 
   // Save an existing ticket's unsaved edit
@@ -95,6 +114,7 @@
     home?: string;
     description?: string;
     editedAt?: number;
+    imageIds?: string[];
   }
 
   export interface Resp {
@@ -111,6 +131,15 @@
     home?: string;
     description?: string;
     editedAt?: number;
+    images?: TicketImage[];
+  }
+
+  export interface TicketImage {
+    id?: string;
+    filename?: string;
+    contentType?: string;
+    size?: number;
+    url?: string;
   }
   ```
 
@@ -159,6 +188,12 @@
       - "home": (string) 
       - "description": (string) 
       - "editedAt": (int64) 
+      - "images": ([]ticket.TicketImage) 
+        - "id": (string) 
+        - "filename": (string) 
+        - "contentType": (string) 
+        - "size": (int64) 
+        - "url": (string) 
 - cURL:
   ```sh
   curl -X GET 'http://localhost:7788/edit-draft/ticket?ticketId='
@@ -173,6 +208,15 @@
   	Home string `json:"home"`
   	Description string `json:"description"`
   	EditedAt int64 `json:"editedAt"`
+  	Images []TicketImage `json:"images"`
+  }
+
+  type TicketImage struct {
+  	RecordId string `json:"id"`
+  	Filename string `json:"filename"`
+  	ContentType string `json:"contentType"`
+  	Size int64 `json:"size"`
+  	Url string `json:"url"`
   }
 
   // Get an existing ticket's unsaved edit
@@ -205,6 +249,15 @@
     home?: string;
     description?: string;
     editedAt?: number;
+    images?: TicketImage[];
+  }
+
+  export interface TicketImage {
+    id?: string;
+    filename?: string;
+    contentType?: string;
+    size?: number;
+    url?: string;
   }
   ```
 
@@ -335,6 +388,12 @@
         - "home": (string) 
         - "description": (string) 
         - "editedAt": (int64) 
+        - "images": ([]ticket.TicketImage) 
+          - "id": (string) 
+          - "filename": (string) 
+          - "contentType": (string) 
+          - "size": (int64) 
+          - "url": (string) 
 - cURL:
   ```sh
   curl -X GET 'http://localhost:7788/edit-draft/ticket/list'
@@ -353,6 +412,15 @@
   	Home string `json:"home"`
   	Description string `json:"description"`
   	EditedAt int64 `json:"editedAt"`
+  	Images []TicketImage `json:"images"`
+  }
+
+  type TicketImage struct {
+  	RecordId string `json:"id"`
+  	Filename string `json:"filename"`
+  	ContentType string `json:"contentType"`
+  	Size int64 `json:"size"`
+  	Url string `json:"url"`
   }
 
   // List existing ticket unsaved edits
@@ -389,6 +457,15 @@
     home?: string;
     description?: string;
     editedAt?: number;
+    images?: TicketImage[];
+  }
+
+  export interface TicketImage {
+    id?: string;
+    filename?: string;
+    contentType?: string;
+    size?: number;
+    url?: string;
   }
   ```
 
@@ -430,6 +507,7 @@
     - "description": (string) 
     - "status": (string) 
     - "editedAt": (int64) 
+    - "imageIds": ([]string) 
 - JSON Response:
     - "errorCode": (string) error code
     - "msg": (string) message
@@ -441,11 +519,17 @@
       - "description": (string) 
       - "status": (string) 
       - "editedAt": (int64) 
+      - "images": ([]ticket.TicketImage) 
+        - "id": (string) 
+        - "filename": (string) 
+        - "contentType": (string) 
+        - "size": (int64) 
+        - "url": (string) 
 - cURL:
   ```sh
   curl -X POST 'http://localhost:7788/edit-draft/new/save' \
     -H 'Content-Type: application/json' \
-    -d '{"description":"","editedAt":0,"home":"","recordId":"","status":"","title":""}'
+    -d '{"description":"","editedAt":0,"home":"","imageIds":[],"recordId":"","status":"","title":""}'
   ```
 
 - Miso HTTP Client (experimental, demo may not work):
@@ -457,6 +541,7 @@
   	Description string `json:"description"`
   	Status string `json:"status"`
   	EditedAt int64 `json:"editedAt"`
+  	ImageIds []string `json:"imageIds"`
   }
 
   type NewTicketEditEntry struct {
@@ -466,6 +551,15 @@
   	Description string `json:"description"`
   	Status string `json:"status"`
   	EditedAt int64 `json:"editedAt"`
+  	Images []TicketImage `json:"images"`
+  }
+
+  type TicketImage struct {
+  	RecordId string `json:"id"`
+  	Filename string `json:"filename"`
+  	ContentType string `json:"contentType"`
+  	Size int64 `json:"size"`
+  	Url string `json:"url"`
   }
 
   // Save a new ticket's unsaved edit
@@ -491,6 +585,7 @@
     description?: string;
     status?: string;
     editedAt?: number;
+    imageIds?: string[];
   }
 
   export interface Resp {
@@ -507,6 +602,15 @@
     description?: string;
     status?: string;
     editedAt?: number;
+    images?: TicketImage[];
+  }
+
+  export interface TicketImage {
+    id?: string;
+    filename?: string;
+    contentType?: string;
+    size?: number;
+    url?: string;
   }
   ```
 
@@ -554,6 +658,12 @@
         - "description": (string) 
         - "status": (string) 
         - "editedAt": (int64) 
+        - "images": ([]ticket.TicketImage) 
+          - "id": (string) 
+          - "filename": (string) 
+          - "contentType": (string) 
+          - "size": (int64) 
+          - "url": (string) 
 - cURL:
   ```sh
   curl -X GET 'http://localhost:7788/edit-draft/new/list'
@@ -572,6 +682,15 @@
   	Description string `json:"description"`
   	Status string `json:"status"`
   	EditedAt int64 `json:"editedAt"`
+  	Images []TicketImage `json:"images"`
+  }
+
+  type TicketImage struct {
+  	RecordId string `json:"id"`
+  	Filename string `json:"filename"`
+  	ContentType string `json:"contentType"`
+  	Size int64 `json:"size"`
+  	Url string `json:"url"`
   }
 
   // List new ticket unsaved edits
@@ -608,6 +727,15 @@
     description?: string;
     status?: string;
     editedAt?: number;
+    images?: TicketImage[];
+  }
+
+  export interface TicketImage {
+    id?: string;
+    filename?: string;
+    contentType?: string;
+    size?: number;
+    url?: string;
   }
   ```
 
@@ -1135,6 +1263,128 @@
   }
   ```
 
+## POST /ticket/image
+
+- Description: Upload a Ticket Image as multipart/form-data with one file part (PNG, JPEG, GIF or WebP up to 10 MiB); returns unbound Ticket Image metadata {id, filename, contentType, size, url} in the standard JSON envelope
+- JSON Response:
+    - "id": (string) 
+    - "filename": (string) 
+    - "contentType": (string) 
+    - "size": (int64) 
+    - "url": (string) 
+- cURL:
+  ```sh
+  curl -X POST 'http://localhost:7788/ticket/image'
+  ```
+
+- Miso HTTP Client (experimental, demo may not work):
+  ```go
+  type TicketImage struct {
+  	RecordId string `json:"id"`
+  	Filename string `json:"filename"`
+  	ContentType string `json:"contentType"`
+  	Size int64 `json:"size"`
+  	Url string `json:"url"`
+  }
+
+  // Upload a Ticket Image as multipart/form-data with one file part (PNG, JPEG, GIF or WebP up to 10 MiB); returns unbound Ticket Image metadata {id, filename, contentType, size, url} in the standard JSON envelope
+  func UploadTicketImage(rail miso.Rail) (TicketImage, error) {
+  	var res miso.GnResp[TicketImage]
+  	err := miso.NewDynClient(rail, "/ticket/image", "dtc").
+  		Post(nil).
+  		Json(&res)
+  	if err != nil {
+  		var dat TicketImage
+  		return dat, err
+  	}
+  	return res.Data, nil
+  }
+  ```
+
+- JSON Request / Response Object In TypeScript:
+  ```ts
+  export interface TicketImage {
+    id?: string;
+    filename?: string;
+    contentType?: string;
+    size?: number;
+    url?: string;
+  }
+  ```
+
+- Angular HttpClient Demo:
+  ```ts
+  import { MatSnackBar } from "@angular/material/snack-bar";
+  import { HttpClient } from "@angular/common/http";
+
+  constructor(
+    private snackBar: MatSnackBar,
+    private http: HttpClient
+  ) {}
+
+  uploadTicketImage() {
+    this.http.post<TicketImage>(`/dtc/ticket/image`, null)
+      .subscribe({
+        next: (resp) => {
+        },
+        error: (err) => {
+          console.log(err)
+          this.snackBar.open("Request failed, unknown error", "ok", { duration: 3000 })
+        }
+      });
+  }
+  ```
+
+## GET /ticket/image
+
+- Description: Download a Ticket Image's raw bytes with its stored Content-Type, Content-Length and inline Content-Disposition; failures use the standard JSON envelope. Every Ticket entry lists images[] ordered by position, each with relative url /ticket/image?id=<id>; an agent downloads each image by resolving its url against the box base URL and curling it into a temporary folder, e.g. curl -s 'http://127.0.0.1:7788/ticket/image?id=<id>' -o <tmp>/<filename>.
+- Query Parameter:
+  - "id": Ticket Image id
+- cURL:
+  ```sh
+  curl -X GET 'http://localhost:7788/ticket/image?id='
+  ```
+
+- Miso HTTP Client (experimental, demo may not work):
+  ```go
+  // Download a Ticket Image's raw bytes with its stored Content-Type, Content-Length and inline Content-Disposition; failures use the standard JSON envelope. Every Ticket entry lists images[] ordered by position, each with relative url /ticket/image?id=<id>; an agent downloads each image by resolving its url against the box base URL and curling it into a temporary folder, e.g. curl -s 'http://127.0.0.1:7788/ticket/image?id=<id>' -o <tmp>/<filename>.
+  func DownloadTicketImage(rail miso.Rail, id string) error {
+  	var res miso.GnResp[any]
+  	err := miso.NewDynClient(rail, "/ticket/image", "dtc").
+  		AddQuery("id", id).
+  		Get().
+  		Json(&res)
+  	if err != nil {
+  		return err
+  	}
+  	return nil
+  }
+  ```
+
+- Angular HttpClient Demo:
+  ```ts
+  import { MatSnackBar } from "@angular/material/snack-bar";
+  import { HttpClient } from "@angular/common/http";
+
+  constructor(
+    private snackBar: MatSnackBar,
+    private http: HttpClient
+  ) {}
+
+  downloadTicketImage() {
+    let id: any | null = null;
+    this.http.get<any>(`/dtc/ticket/image?id=${id}`)
+      .subscribe({
+        next: () => {
+        },
+        error: (err) => {
+          console.log(err)
+          this.snackBar.open("Request failed, unknown error", "ok", { duration: 3000 })
+        }
+      });
+  }
+  ```
+
 ## GET /ticket/events
 
 - Description: Stream Ticket change signals
@@ -1189,6 +1439,7 @@
     - "home": (string) 
     - "description": (string) 
     - "status": (string) 
+    - "imageIds": ([]string) 
 - JSON Response:
     - "errorCode": (string) error code
     - "msg": (string) message
@@ -1207,11 +1458,17 @@
       - "deletable": (bool) 
       - "restorable": (bool) 
       - "nextStatuses": ([]string) 
+      - "images": ([]ticket.TicketImage) 
+        - "id": (string) 
+        - "filename": (string) 
+        - "contentType": (string) 
+        - "size": (int64) 
+        - "url": (string) 
 - cURL:
   ```sh
   curl -X POST 'http://localhost:7788/ticket/create' \
     -H 'Content-Type: application/json' \
-    -d '{"description":"","home":"","status":"","title":""}'
+    -d '{"description":"","home":"","imageIds":[],"status":"","title":""}'
   ```
 
 - Miso HTTP Client (experimental, demo may not work):
@@ -1221,6 +1478,7 @@
   	Home string `json:"home"`
   	Description string `json:"description"`
   	Status string `json:"status"`
+  	ImageIds []string `json:"imageIds"`
   }
 
   type Entry struct {
@@ -1237,6 +1495,15 @@
   	Deletable bool `json:"deletable"`
   	Restorable bool `json:"restorable"`
   	NextStatuses []string `json:"nextStatuses"`
+  	Images []TicketImage `json:"images"`
+  }
+
+  type TicketImage struct {
+  	RecordId string `json:"id"`
+  	Filename string `json:"filename"`
+  	ContentType string `json:"contentType"`
+  	Size int64 `json:"size"`
+  	Url string `json:"url"`
   }
 
   // Create a ticket in draft or ready
@@ -1260,6 +1527,7 @@
     home?: string;
     description?: string;
     status?: string;
+    imageIds?: string[];
   }
 
   export interface Resp {
@@ -1283,6 +1551,15 @@
     deletable?: boolean;
     restorable?: boolean;
     nextStatuses?: string[];
+    images?: TicketImage[];
+  }
+
+  export interface TicketImage {
+    id?: string;
+    filename?: string;
+    contentType?: string;
+    size?: number;
+    url?: string;
   }
   ```
 
@@ -1340,6 +1617,12 @@
       - "deletable": (bool) 
       - "restorable": (bool) 
       - "nextStatuses": ([]string) 
+      - "images": ([]ticket.TicketImage) 
+        - "id": (string) 
+        - "filename": (string) 
+        - "contentType": (string) 
+        - "size": (int64) 
+        - "url": (string) 
 - cURL:
   ```sh
   curl -X POST 'http://localhost:7788/ticket/status' \
@@ -1369,6 +1652,15 @@
   	Deletable bool `json:"deletable"`
   	Restorable bool `json:"restorable"`
   	NextStatuses []string `json:"nextStatuses"`
+  	Images []TicketImage `json:"images"`
+  }
+
+  type TicketImage struct {
+  	RecordId string `json:"id"`
+  	Filename string `json:"filename"`
+  	ContentType string `json:"contentType"`
+  	Size int64 `json:"size"`
+  	Url string `json:"url"`
   }
 
   // Move a ticket to another status
@@ -1414,6 +1706,15 @@
     deletable?: boolean;
     restorable?: boolean;
     nextStatuses?: string[];
+    images?: TicketImage[];
+  }
+
+  export interface TicketImage {
+    id?: string;
+    filename?: string;
+    contentType?: string;
+    size?: number;
+    url?: string;
   }
   ```
 
@@ -1448,12 +1749,13 @@
 
 ## POST /ticket/update
 
-- Description: Edit a ticket title, home and description
+- Description: Edit a ticket title, home and description; omitted or null imageIds keeps attached Ticket Images, [] removes all, a list replaces the ordered set
 - JSON Request:
     - "id": (string) 
     - "title": (string) 
     - "home": (string) 
     - "description": (string) 
+    - "imageIds": ([]string) 
 - JSON Response:
     - "errorCode": (string) error code
     - "msg": (string) message
@@ -1472,11 +1774,17 @@
       - "deletable": (bool) 
       - "restorable": (bool) 
       - "nextStatuses": ([]string) 
+      - "images": ([]ticket.TicketImage) 
+        - "id": (string) 
+        - "filename": (string) 
+        - "contentType": (string) 
+        - "size": (int64) 
+        - "url": (string) 
 - cURL:
   ```sh
   curl -X POST 'http://localhost:7788/ticket/update' \
     -H 'Content-Type: application/json' \
-    -d '{"description":"","home":"","id":"","title":""}'
+    -d '{"description":"","home":"","id":"","imageIds":[],"title":""}'
   ```
 
 - Miso HTTP Client (experimental, demo may not work):
@@ -1486,6 +1794,7 @@
   	Title string `json:"title"`
   	Home string `json:"home"`
   	Description string `json:"description"`
+  	ImageIds []string `json:"imageIds"`
   }
 
   type Entry struct {
@@ -1502,9 +1811,18 @@
   	Deletable bool `json:"deletable"`
   	Restorable bool `json:"restorable"`
   	NextStatuses []string `json:"nextStatuses"`
+  	Images []TicketImage `json:"images"`
   }
 
-  // Edit a ticket title, home and description
+  type TicketImage struct {
+  	RecordId string `json:"id"`
+  	Filename string `json:"filename"`
+  	ContentType string `json:"contentType"`
+  	Size int64 `json:"size"`
+  	Url string `json:"url"`
+  }
+
+  // Edit a ticket title, home and description; omitted or null imageIds keeps attached Ticket Images, [] removes all, a list replaces the ordered set
   func UpdateTicket(rail miso.Rail, req UpdateTicketReq) (Entry, error) {
   	var res miso.GnResp[Entry]
   	err := miso.NewDynClient(rail, "/ticket/update", "dtc").
@@ -1525,6 +1843,7 @@
     title?: string;
     home?: string;
     description?: string;
+    imageIds?: string[];
   }
 
   export interface Resp {
@@ -1548,6 +1867,15 @@
     deletable?: boolean;
     restorable?: boolean;
     nextStatuses?: string[];
+    images?: TicketImage[];
+  }
+
+  export interface TicketImage {
+    id?: string;
+    filename?: string;
+    contentType?: string;
+    size?: number;
+    url?: string;
   }
   ```
 
@@ -1805,6 +2133,12 @@
         - "deletable": (bool) 
         - "restorable": (bool) 
         - "nextStatuses": ([]string) 
+        - "images": ([]ticket.TicketImage) 
+          - "id": (string) 
+          - "filename": (string) 
+          - "contentType": (string) 
+          - "size": (int64) 
+          - "url": (string) 
 - cURL:
   ```sh
   curl -X GET 'http://localhost:7788/ticket/list?page=&size=&q=&home=&status='
@@ -1843,6 +2177,15 @@
   	Deletable bool `json:"deletable"`
   	Restorable bool `json:"restorable"`
   	NextStatuses []string `json:"nextStatuses"`
+  	Images []TicketImage `json:"images"`
+  }
+
+  type TicketImage struct {
+  	RecordId string `json:"id"`
+  	Filename string `json:"filename"`
+  	ContentType string `json:"contentType"`
+  	Size int64 `json:"size"`
+  	Url string `json:"url"`
   }
 
   // List tickets, paged and filtered
@@ -1904,6 +2247,15 @@
     deletable?: boolean;
     restorable?: boolean;
     nextStatuses?: string[];
+    images?: TicketImage[];
+  }
+
+  export interface TicketImage {
+    id?: string;
+    filename?: string;
+    contentType?: string;
+    size?: number;
+    url?: string;
   }
   ```
 
@@ -1978,6 +2330,12 @@
         - "deletable": (bool) 
         - "restorable": (bool) 
         - "nextStatuses": ([]string) 
+        - "images": ([]ticket.TicketImage) 
+          - "id": (string) 
+          - "filename": (string) 
+          - "contentType": (string) 
+          - "size": (int64) 
+          - "url": (string) 
 - cURL:
   ```sh
   curl -X GET 'http://localhost:7788/ticket/deleted?page=&size=&q=&home=&status='
@@ -2016,6 +2374,15 @@
   	Deletable bool `json:"deletable"`
   	Restorable bool `json:"restorable"`
   	NextStatuses []string `json:"nextStatuses"`
+  	Images []TicketImage `json:"images"`
+  }
+
+  type TicketImage struct {
+  	RecordId string `json:"id"`
+  	Filename string `json:"filename"`
+  	ContentType string `json:"contentType"`
+  	Size int64 `json:"size"`
+  	Url string `json:"url"`
   }
 
   // List deleted tickets, paged and filtered
@@ -2077,6 +2444,15 @@
     deletable?: boolean;
     restorable?: boolean;
     nextStatuses?: string[];
+    images?: TicketImage[];
+  }
+
+  export interface TicketImage {
+    id?: string;
+    filename?: string;
+    contentType?: string;
+    size?: number;
+    url?: string;
   }
   ```
 
@@ -2136,6 +2512,12 @@
       - "deletable": (bool) 
       - "restorable": (bool) 
       - "nextStatuses": ([]string) 
+      - "images": ([]ticket.TicketImage) 
+        - "id": (string) 
+        - "filename": (string) 
+        - "contentType": (string) 
+        - "size": (int64) 
+        - "url": (string) 
 - cURL:
   ```sh
   curl -X POST 'http://localhost:7788/ticket/delete' \
@@ -2163,6 +2545,15 @@
   	Deletable bool `json:"deletable"`
   	Restorable bool `json:"restorable"`
   	NextStatuses []string `json:"nextStatuses"`
+  	Images []TicketImage `json:"images"`
+  }
+
+  type TicketImage struct {
+  	RecordId string `json:"id"`
+  	Filename string `json:"filename"`
+  	ContentType string `json:"contentType"`
+  	Size int64 `json:"size"`
+  	Url string `json:"url"`
   }
 
   // Delete a ticket
@@ -2206,6 +2597,15 @@
     deletable?: boolean;
     restorable?: boolean;
     nextStatuses?: string[];
+    images?: TicketImage[];
+  }
+
+  export interface TicketImage {
+    id?: string;
+    filename?: string;
+    contentType?: string;
+    size?: number;
+    url?: string;
   }
   ```
 
@@ -2261,6 +2661,12 @@
       - "deletable": (bool) 
       - "restorable": (bool) 
       - "nextStatuses": ([]string) 
+      - "images": ([]ticket.TicketImage) 
+        - "id": (string) 
+        - "filename": (string) 
+        - "contentType": (string) 
+        - "size": (int64) 
+        - "url": (string) 
 - cURL:
   ```sh
   curl -X POST 'http://localhost:7788/ticket/restore' \
@@ -2288,6 +2694,15 @@
   	Deletable bool `json:"deletable"`
   	Restorable bool `json:"restorable"`
   	NextStatuses []string `json:"nextStatuses"`
+  	Images []TicketImage `json:"images"`
+  }
+
+  type TicketImage struct {
+  	RecordId string `json:"id"`
+  	Filename string `json:"filename"`
+  	ContentType string `json:"contentType"`
+  	Size int64 `json:"size"`
+  	Url string `json:"url"`
   }
 
   // Restore a deleted ticket
@@ -2331,6 +2746,15 @@
     deletable?: boolean;
     restorable?: boolean;
     nextStatuses?: string[];
+    images?: TicketImage[];
+  }
+
+  export interface TicketImage {
+    id?: string;
+    filename?: string;
+    contentType?: string;
+    size?: number;
+    url?: string;
   }
   ```
 

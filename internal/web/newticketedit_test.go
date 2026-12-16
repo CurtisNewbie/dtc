@@ -54,7 +54,7 @@ func TestSaveNewTicketEditEndpointStoresAndReturnsRow(t *testing.T) {
 		Status:      ticket.StatusReady,
 		EditedAt:    1730000000456,
 	}
-	if resp.Data != want {
+	if !sameWebNewTicketEdit(resp.Data, want) {
 		t.Fatalf("save data = %+v, want %+v", resp.Data, want)
 	}
 
@@ -62,7 +62,7 @@ func TestSaveNewTicketEditEndpointStoresAndReturnsRow(t *testing.T) {
 	if list.Error {
 		t.Fatalf("list: %+v", list)
 	}
-	if len(list.Data.Edits) != 1 || list.Data.Edits[0] != want {
+	if len(list.Data.Edits) != 1 || !sameWebNewTicketEdit(list.Data.Edits[0], want) {
 		t.Fatalf("list data = %+v, want [%+v]", list.Data.Edits, want)
 	}
 }
@@ -118,11 +118,11 @@ func TestSaveNewTicketEditEndpointNewestWins(t *testing.T) {
 		if stale.Error {
 			t.Fatalf("stale save %d: %+v", editedAt, stale)
 		}
-		if stale.Data != first.Data {
+		if !sameWebNewTicketEdit(stale.Data, first.Data) {
 			t.Fatalf("stale save %d data = %+v, want unchanged %+v", editedAt, stale.Data, first.Data)
 		}
 		list := getNewTicketEditList(t, engine)
-		if list.Error || len(list.Data.Edits) != 1 || list.Data.Edits[0] != first.Data {
+		if list.Error || len(list.Data.Edits) != 1 || !sameWebNewTicketEdit(list.Data.Edits[0], first.Data) {
 			t.Fatalf("list after stale save %d = %+v, %+v; want [%+v]", editedAt, list.Data, list.Error, first.Data)
 		}
 	}

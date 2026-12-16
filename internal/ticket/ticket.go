@@ -124,19 +124,20 @@ func (Ticket) TableName() string {
 }
 
 type Entry struct {
-	RecordId       string    `json:"id"`
-	Title          string    `json:"title"`
-	Home           string    `json:"home"`
-	Description    string    `json:"description"`
-	Status         string    `json:"status"`
-	FollowedRemark string    `json:"followedRemark"`
-	DoneRemark     string    `json:"doneRemark"`
-	CreatedAt      atom.Time `json:"createdAt"`
-	UpdatedAt      atom.Time `json:"updatedAt"`
-	Editable       bool      `json:"editable"`
-	Deletable      bool      `json:"deletable"`
-	Restorable     bool      `json:"restorable"`
-	NextStatuses   []string  `json:"nextStatuses"`
+	RecordId       string        `json:"id"`
+	Title          string        `json:"title"`
+	Home           string        `json:"home"`
+	Description    string        `json:"description"`
+	Status         string        `json:"status"`
+	FollowedRemark string        `json:"followedRemark"`
+	DoneRemark     string        `json:"doneRemark"`
+	CreatedAt      atom.Time     `json:"createdAt"`
+	UpdatedAt      atom.Time     `json:"updatedAt"`
+	Editable       bool          `json:"editable"`
+	Deletable      bool          `json:"deletable"`
+	Restorable     bool          `json:"restorable"`
+	NextStatuses   []string      `json:"nextStatuses"`
+	Images         []TicketImage `json:"images"`
 }
 
 type Comment struct {
@@ -148,6 +149,9 @@ func AutoMigrate(db *gorm.DB) error {
 	if err := db.AutoMigrate(&Ticket{}); err != nil {
 		return errs.Wrapf(err, "failed to migrate ticket table")
 	}
+	if err := db.AutoMigrate(&ticketImageRow{}); err != nil {
+		return errs.Wrapf(err, "failed to migrate ticket_image table")
+	}
 	return nil
 }
 
@@ -156,6 +160,7 @@ type CreateParam struct {
 	Home        string
 	Description string
 	Status      string
+	ImageIds    []string
 }
 
 func Create(rail miso.Rail, db *gorm.DB, p CreateParam) (Entry, error) {
@@ -172,11 +177,37 @@ func Create(rail miso.Rail, db *gorm.DB, p CreateParam) (Entry, error) {
 	if err := validateNewTicket(t); err != nil {
 		return Entry{}, err
 	}
-	if _, err := dbquery.NewQuery(rail, db).Table(TableTicket).Create(&t); err != nil {
-		return Entry{}, errs.Wrapf(err, "failed to create ticket")
+	if len(p.ImageIds) > 0 {
+		unlockImages := LockImageLifecycle()
+		defer unlockImages()
+	}
+	unlock := ticketLocks.Lock(t.RecordId)
+	defer unlock()
+
+	images := make([]TicketImage, 0, len(p.ImageIds))
+	err := db.Transaction(func(tx *gorm.DB) error {
+		if err := validateImageIds(p.ImageIds); err != nil {
+			return err
+		}
+		loaded, err := validateAndLoadImages(rail, tx, p.ImageIds, "")
+		if err != nil {
+			return err
+		}
+		if _, err := dbquery.NewQuery(rail, tx).Table(TableTicket).Create(&t); err != nil {
+			return errs.Wrapf(err, "failed to create ticket")
+		}
+		attached, err := attachImages(rail, tx, t.RecordId, p.ImageIds, loaded, now)
+		if err != nil {
+			return err
+		}
+		images = attached
+		return nil
+	})
+	if err != nil {
+		return Entry{}, err
 	}
 	notifyTicketChanged()
-	return toEntry(t), nil
+	return toEntry(t, images), nil
 }
 
 func Transition(rail miso.Rail, db *gorm.DB, recordId string, target string, remark string) (Entry, error) {
@@ -219,7 +250,11 @@ func Transition(rail miso.Rail, db *gorm.DB, recordId string, target string, rem
 	notifyTicketChanged()
 	t.Status = target
 	t.UpdatedAt = now
-	return toEntry(t), nil
+	images, err := loadTicketImages(rail, db, recordId)
+	if err != nil {
+		return Entry{}, err
+	}
+	return toEntry(t, images), nil
 }
 
 // applyRemark writes the note to the column its target owns and to the entry being returned; a
@@ -241,6 +276,7 @@ type UpdateParam struct {
 	Title       string
 	Home        string
 	Description string
+	ImageIds    []string
 }
 
 func Update(rail miso.Rail, db *gorm.DB, p UpdateParam) (Entry, error) {
@@ -249,6 +285,10 @@ func Update(rail miso.Rail, db *gorm.DB, p UpdateParam) (Entry, error) {
 	description := strings.TrimSpace(p.Description)
 	if err := validateFields(title, home); err != nil {
 		return Entry{}, err
+	}
+	if p.ImageIds != nil {
+		unlockImages := LockImageLifecycle()
+		defer unlockImages()
 	}
 	unlock := ticketLocks.Lock(p.RecordId)
 	defer unlock()
@@ -260,21 +300,48 @@ func Update(rail miso.Rail, db *gorm.DB, p UpdateParam) (Entry, error) {
 	if err := EnsureEditable(t); err != nil {
 		return Entry{}, err
 	}
+	if p.ImageIds != nil {
+		if err := validateImageIds(p.ImageIds); err != nil {
+			return Entry{}, err
+		}
+	}
 	now := atom.Now()
-	if err := dbquery.NewQuery(rail, db).
-		Table(TableTicket).
-		Eq("record_id", p.RecordId).
-		Set("title", title).
-		Set("home", home).
-		Set("description", description).
-		Set("updated_at", now).
-		UpdateAny(); err != nil {
-		return Entry{}, errs.Wrapf(err, "failed to update ticket %s", p.RecordId)
+	var images []TicketImage
+	err = db.Transaction(func(tx *gorm.DB) error {
+		var ids []string
+		var loaded map[string]ticketImageMetaRow
+		if p.ImageIds != nil {
+			ids = p.ImageIds
+			loaded, err = validateAndLoadImages(rail, tx, ids, p.RecordId)
+			if err != nil {
+				return err
+			}
+		}
+		if err := dbquery.NewQuery(rail, tx).
+			Table(TableTicket).
+			Eq("record_id", p.RecordId).
+			Set("title", title).
+			Set("home", home).
+			Set("description", description).
+			Set("updated_at", now).
+			UpdateAny(); err != nil {
+			return errs.Wrapf(err, "failed to update ticket %s", p.RecordId)
+		}
+		if p.ImageIds != nil {
+			if err := applyTicketImages(rail, tx, p.RecordId, ids, loaded, now); err != nil {
+				return err
+			}
+		}
+		images, err = loadTicketImages(rail, tx, p.RecordId)
+		return err
+	})
+	if err != nil {
+		return Entry{}, err
 	}
 	notifyTicketChanged()
 	t.Title, t.Home, t.Description = title, home, description
 	t.UpdatedAt = now
-	return toEntry(t), nil
+	return toEntry(t, images), nil
 }
 
 // EnsureEditable reports TICKET_READ_ONLY unless the ticket accepts field edits: draft or
@@ -346,7 +413,11 @@ func setDeleted(rail miso.Rail, db *gorm.DB, recordId string, deleted bool) (Ent
 		return Entry{}, err
 	}
 	if t.Deleted == deleted {
-		return toEntry(t), nil
+		images, err := loadTicketImages(rail, db, recordId)
+		if err != nil {
+			return Entry{}, err
+		}
+		return toEntry(t, images), nil
 	}
 	now := atom.Now()
 	if err := dbquery.NewQuery(rail, db).
@@ -360,7 +431,11 @@ func setDeleted(rail miso.Rail, db *gorm.DB, recordId string, deleted bool) (Ent
 	notifyTicketChanged()
 	t.Deleted = deleted
 	t.UpdatedAt = now
-	return toEntry(t), nil
+	images, err := loadTicketImages(rail, db, recordId)
+	if err != nil {
+		return Entry{}, err
+	}
+	return toEntry(t, images), nil
 }
 
 type ListParam struct {
@@ -453,8 +528,16 @@ func list(rail miso.Rail, db *gorm.DB, p ListParam, deleted bool) (ListResult, e
 	}
 
 	entries := make([]Entry, 0, len(tickets))
+	ticketIds := make([]string, 0, len(tickets))
 	for _, t := range tickets {
-		entries = append(entries, toEntry(t))
+		ticketIds = append(ticketIds, t.RecordId)
+	}
+	imagesByTicket, err := loadImagesForTickets(rail, db, ticketIds)
+	if err != nil {
+		return ListResult{}, err
+	}
+	for _, t := range tickets {
+		entries = append(entries, toEntry(t, imagesByTicket[t.RecordId]))
 	}
 	return ListResult{Page: p.Page, Size: p.Size, Total: total, Tickets: entries}, nil
 }
@@ -574,11 +657,14 @@ func decodeComments(raw string) ([]Comment, error) {
 	return comments, nil
 }
 
-func toEntry(t Ticket) Entry {
+func toEntry(t Ticket, images []TicketImage) Entry {
 	spec, _ := statusSpecOf(t.Status)
 	next := make([]string, 0, len(spec.next))
 	if !t.Deleted {
 		next = append(next, spec.next...)
+	}
+	if images == nil {
+		images = make([]TicketImage, 0)
 	}
 	return Entry{
 		RecordId:       t.RecordId,
@@ -594,6 +680,7 @@ func toEntry(t Ticket) Entry {
 		Deletable:      !t.Deleted,
 		Restorable:     t.Deleted,
 		NextStatuses:   next,
+		Images:         images,
 	}
 }
 

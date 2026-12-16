@@ -47,6 +47,62 @@ func TestConcurrentTransitionsOnOneTicketApplyOnce(t *testing.T) {
 	}
 }
 
+func TestImageMutationsWaitForImageLifecycleLock(t *testing.T) {
+	db := newDB(t)
+	rail := miso.EmptyRail()
+	seeded := seedTicket(t, db, StatusDraft)
+	updateImg := uploadDomainImage(t, rail, db, "update.png", imageTestPNG())
+	createImg := uploadDomainImage(t, rail, db, "create.png", imageTestPNG())
+
+	unlock := LockImageLifecycle()
+	unlocked := false
+	defer func() {
+		if !unlocked {
+			unlock()
+		}
+	}()
+	updateDone := make(chan error, 1)
+	go func() {
+		_, err := Update(rail, db, UpdateParam{
+			RecordId: seeded.RecordId, Title: "edited", Home: "h", Description: "d",
+			ImageIds: []string{updateImg.RecordId},
+		})
+		updateDone <- err
+	}()
+	createDone := make(chan error, 1)
+	go func() {
+		_, err := Create(rail, db, CreateParam{
+			Title: "created", Home: "h", Description: "d", Status: StatusDraft,
+			ImageIds: []string{createImg.RecordId},
+		})
+		createDone <- err
+	}()
+
+	select {
+	case err := <-updateDone:
+		t.Fatalf("Update with images completed while image lifecycle lock held: %v", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+	select {
+	case err := <-createDone:
+		t.Fatalf("Create with images completed while image lifecycle lock held: %v", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+
+	unlock()
+	unlocked = true
+	for name, done := range map[string]chan error{"Update": updateDone, "Create": createDone} {
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatalf("%s after unlock: %v", name, err)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("%s did not finish after image lifecycle unlock", name)
+		}
+	}
+}
+
 func TestLockingOneTicketDoesNotBlockNonCollidingTicket(t *testing.T) {
 	db := newDB(t)
 	rail := miso.EmptyRail()

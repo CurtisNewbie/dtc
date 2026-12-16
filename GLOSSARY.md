@@ -65,3 +65,8 @@ _Avoid_: Recover, undelete, unarchive
 Unsaved changes to a **Ticket**, either a new ticket being composed or edits to an existing ticket,
 kept in the browser and mirrored to the server.
 _Avoid_: Draft, autosave, backup
+
+**Ticket Image**:
+An image attached to a **Ticket**'s description, stored in the ticket box and returned with the
+ticket's metadata. Images can be added or removed while the ticket's fields are editable.
+_Avoid_: Attachment, Photo, Screenshot, Picture

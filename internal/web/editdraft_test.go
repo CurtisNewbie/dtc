@@ -5,6 +5,7 @@ package web
 import (
 	"fmt"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -18,6 +19,26 @@ const (
 	ticketEditRecord1 = "20123456789ABCDEFGHJKMNPQR0"
 	ticketEditRecord2 = "20123456789ABCDEFGHJKMNPQR1"
 )
+
+func sameWebTicketEdit(a, b editdraft.TicketEditEntry) bool {
+	if len(a.Images) == 0 {
+		a.Images = []ticket.TicketImage{}
+	}
+	if len(b.Images) == 0 {
+		b.Images = []ticket.TicketImage{}
+	}
+	return reflect.DeepEqual(a, b)
+}
+
+func sameWebNewTicketEdit(a, b editdraft.NewTicketEditEntry) bool {
+	if len(a.Images) == 0 {
+		a.Images = []ticket.TicketImage{}
+	}
+	if len(b.Images) == 0 {
+		b.Images = []ticket.TicketImage{}
+	}
+	return reflect.DeepEqual(a, b)
+}
 
 func postTicketEditSave(t *testing.T, engine *gin.Engine, ticketId, recordId, title, home, description string, editedAt int64) miso.GnResp[editdraft.TicketEditEntry] {
 	t.Helper()
@@ -50,7 +71,7 @@ func TestSaveTicketEditEndpointStoresAndReturnsRow(t *testing.T) {
 		Description: "Edited description",
 		EditedAt:    1730000000123,
 	}
-	if resp.Data != want {
+	if !sameWebTicketEdit(resp.Data, want) {
 		t.Fatalf("save data = %+v, want %+v", resp.Data, want)
 	}
 
@@ -58,7 +79,7 @@ func TestSaveTicketEditEndpointStoresAndReturnsRow(t *testing.T) {
 	if got.Error {
 		t.Fatalf("get: %+v", got)
 	}
-	if got.Data == nil || *got.Data != want {
+	if got.Data == nil || !sameWebTicketEdit(*got.Data, want) {
 		t.Fatalf("get data = %+v, want %+v", got.Data, want)
 	}
 }
@@ -94,11 +115,11 @@ func TestSaveTicketEditEndpointNewestWins(t *testing.T) {
 	if stale.Error {
 		t.Fatalf("stale save: %+v", stale)
 	}
-	if stale.Data != first.Data {
+	if !sameWebTicketEdit(stale.Data, first.Data) {
 		t.Fatalf("stale save data = %+v, want unchanged %+v", stale.Data, first.Data)
 	}
 	got := getTicketEdit(t, engine, created.RecordId)
-	if got.Error || got.Data == nil || *got.Data != first.Data {
+	if got.Error || got.Data == nil || !sameWebTicketEdit(*got.Data, first.Data) {
 		t.Fatalf("get after stale = %+v, %v; want %+v", got.Data, got.Error, first.Data)
 	}
 

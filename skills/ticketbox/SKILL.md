@@ -141,10 +141,44 @@ ticket's `createdAt`/`updatedAt`). A ticket with no comments returns an empty `c
 | `POST /ticket/status` `{id, status, remark}` | move one ticket along |
 | `POST /ticket/comment` `{id, content}` | append a comment to a ticket |
 | `GET /ticket/comments?id=<recordId>` | read a ticket's comments, newest first |
+| `GET /ticket/image?id=<imageId>` | download a Ticket Image's raw bytes |
+
+## Ticket Images
+
+Every ticket entry carries an `images` array ordered by the ticket's intended image sequence. A ticket
+with no images returns `"images": []`. Each item has the shape:
+
+```json
+{
+  "id": "201M...",
+  "filename": "diagram.png",
+  "contentType": "image/png",
+  "size": 12345,
+  "url": "/ticket/image?id=201M..."
+}
+```
+
+`url` is relative to the box's base URL. To read a ticket's images, download each one into your own
+temporary folder in array order; the server does not materialize files for you. For example, with the
+ticket entry in hand:
+
+```sh
+tmp=$(mktemp -d)
+curl -s 'http://127.0.0.1:7788/ticket/list?page=1&size=50' \
+  | jq -r '.data.tickets[] | select(.id=="201M9SR9ZX1ACCWSRVHM6RW6PY0") | .images[] | "\(.url)\t\(.filename)"' \
+  | while IFS=$'\t' read -r url name; do
+      curl -s "http://127.0.0.1:7788${url}" -o "${tmp}/${name}"
+    done
+ls "${tmp}"
+```
+
+The download returns the exact uploaded bytes with the stored `Content-Type`. Images also remain
+downloadable for deleted tickets returned by `/ticket/deleted`, and survive status changes, delete and
+restore. Ticket Image bytes and metadata are immutable after upload; comments stay text-only.
 
 `/ticket/create`, `/ticket/update`, `/ticket/delete` and `/ticket/restore` exist but belong to the
 user's side of the box; reach for them only when the user asks for that specific change.
-`doc/api.md` in the dtc repo documents them.
+`doc/api.md` in the dtc repo documents them and the Ticket Image endpoints.
 
 ## Failures
 
@@ -159,6 +193,8 @@ Print `errorCode` and `msg` as they come back rather than guessing at a cause.
   `/ticket/comment` on a deleted ticket.
 - `TICKET_NOT_FOUND` — the record id is wrong (or missing on `/ticket/comments`); list again rather
   than retrying.
+- `TICKET_IMAGE_NOT_FOUND` — `/ticket/image` was asked for an image id that does not exist.
+  `/ticket/image` also returns `VALIDATION_FAILED` for a missing id.
 
 ## Rules
 

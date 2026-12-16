@@ -34,6 +34,12 @@
   var CELL_KIND_STATUS = 'status';
   var CELL_KIND_TIME = 'time';
   var CELL_KIND_ACTIONS = 'actions';
+  var TERMINAL_EDIT_ERRORS = [
+    'VALIDATION_FAILED',
+    'TICKET_NOT_FOUND',
+    'TICKET_READ_ONLY',
+    'TICKET_IMAGE_NOT_FOUND'
+  ];
   var FIELDS = [
     { key: 'title', label: 'Title', multiline: false },
     { key: 'home', label: 'Home', multiline: false },
@@ -192,6 +198,18 @@
       return hasChanges ? 'review' : 'noop';
     }
     return 'save';
+  }
+
+  function terminalEditError(code) {
+    return TERMINAL_EDIT_ERRORS.indexOf(code) !== -1;
+  }
+
+  function editResponseApplies(sentEditedAt, currentEditedAt) {
+    return typeof currentEditedAt === 'number' && currentEditedAt === sentEditedAt;
+  }
+
+  function editRequestResolvesPending(result) {
+    return !!(result && (result.ok || result.terminal));
   }
 
   function diffToggleVisible(editable, hasChanges, reviewOn) {
@@ -446,6 +464,174 @@
     return typeof suggestions[activeIndex] === 'string' ? suggestions[activeIndex] : '';
   }
 
+  function imageUrl(id) {
+    return '/ticket/image?id=' + id;
+  }
+
+  function normalizeTicketImage(image) {
+    if (!image || typeof image !== 'object') {
+      return null;
+    }
+    if (typeof image.id !== 'string' || image.id === '') {
+      return null;
+    }
+    return {
+      id: image.id,
+      filename: typeof image.filename === 'string' ? image.filename : '',
+      contentType: typeof image.contentType === 'string' ? image.contentType : '',
+      size: typeof image.size === 'number' && isFinite(image.size) ? image.size : 0,
+      url: typeof image.url === 'string' && image.url !== '' ? image.url : imageUrl(image.id)
+    };
+  }
+
+  function ticketImages(images) {
+    if (!Array.isArray(images)) {
+      return [];
+    }
+    var result = [];
+    images.forEach(function (image) {
+      var normalized = normalizeTicketImage(image);
+      if (normalized) {
+        result.push(normalized);
+      }
+    });
+    return result;
+  }
+
+  function addStagedImage(images, image) {
+    var result = ticketImages(images);
+    var normalized = normalizeTicketImage(image);
+    if (normalized) {
+      result.push(normalized);
+    }
+    return result;
+  }
+
+  function removeStagedImage(images, id) {
+    return ticketImages(images).filter(function (image) {
+      return image.id !== id;
+    });
+  }
+
+  function unsavedEditImages(images, imageIds) {
+    var list = ticketImages(images);
+    var byId = {};
+    list.forEach(function (image) {
+      if (!Object.prototype.hasOwnProperty.call(byId, image.id)) {
+        byId[image.id] = image;
+      }
+    });
+    var orderedIds = [];
+    var seenIds = {};
+    if (Array.isArray(imageIds)) {
+      imageIds.forEach(function (id) {
+        if (typeof id !== 'string' || id === '' || seenIds[id]) {
+          return;
+        }
+        seenIds[id] = true;
+        orderedIds.push(id);
+      });
+    }
+    if (orderedIds.length > 0) {
+      return orderedIds.map(function (id) {
+        if (Object.prototype.hasOwnProperty.call(byId, id)) {
+          return byId[id];
+        }
+        return { id: id, filename: '', contentType: '', size: 0, url: imageUrl(id) };
+      });
+    }
+    var result = [];
+    var seen = {};
+    list.forEach(function (image) {
+      if (seen[image.id]) {
+        return;
+      }
+      seen[image.id] = true;
+      result.push(image);
+    });
+    return result;
+  }
+
+  function unsavedEditImageData(images) {
+    var list = unsavedEditImages(images, null);
+    return {
+      imageIds: list.map(function (image) { return image.id; }),
+      images: list
+    };
+  }
+
+  function stagedImageIds(images) {
+    return ticketImages(images).map(function (image) {
+      return image.id;
+    });
+  }
+
+  function imageUploadInFlight(pending) {
+    return typeof pending === 'number' && isFinite(pending) && pending > 0;
+  }
+
+  function saveEligible(uploadPending, savePending) {
+    return !imageUploadInFlight(uploadPending) && !savePending;
+  }
+
+  function newTicketUnsavedEditEligible(title, description, images) {
+    return (!!title && !!description) || ticketImages(images).length > 0;
+  }
+
+  function clipboardFiles(dt) {
+    if (!dt) {
+      return [];
+    }
+    var files = [];
+    if (dt.items && dt.items.length) {
+      for (var i = 0; i < dt.items.length; i++) {
+        var item = dt.items[i];
+        if (!item || item.kind !== 'file') {
+          continue;
+        }
+        var file = item.getAsFile ? item.getAsFile() : null;
+        if (file) {
+          files.push(file);
+        }
+      }
+    }
+    if (files.length === 0 && dt.files && dt.files.length) {
+      for (var j = 0; j < dt.files.length; j++) {
+        if (dt.files[j]) {
+          files.push(dt.files[j]);
+        }
+      }
+    }
+    return files;
+  }
+
+  function ticketImagesEqual(a, b) {
+    var left = stagedImageIds(a);
+    var right = stagedImageIds(b);
+    if (left.length !== right.length) {
+      return false;
+    }
+    for (var i = 0; i < left.length; i++) {
+      if (left[i] !== right[i]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function imageChanges(base, current) {
+    var baseList = ticketImages(base);
+    var currentList = ticketImages(current);
+    var baseIds = {};
+    var currentIds = {};
+    baseList.forEach(function (image) { baseIds[image.id] = true; });
+    currentList.forEach(function (image) { currentIds[image.id] = true; });
+    return {
+      added: currentList.filter(function (image) { return !baseIds[image.id]; }),
+      removed: baseList.filter(function (image) { return !currentIds[image.id]; })
+    };
+  }
+
   return {
     OP_EQ: OP_EQ,
     OP_DEL: OP_DEL,
@@ -472,6 +658,9 @@
     hunks: hunks,
     fieldRows: fieldRows,
     saveAction: saveAction,
+    terminalEditError: terminalEditError,
+    editResponseApplies: editResponseApplies,
+    editRequestResolvesPending: editRequestResolvesPending,
     diffToggleVisible: diffToggleVisible,
     saveButtonVisible: saveButtonVisible,
     readyButtonVisible: readyButtonVisible,
@@ -501,6 +690,19 @@
     homeAutocompleteKeyAction: homeAutocompleteKeyAction,
     homeAutocompleteIndex: homeAutocompleteIndex,
     homeAutocompleteSelected: homeAutocompleteSelected,
+    imageUrl: imageUrl,
+    ticketImages: ticketImages,
+    unsavedEditImages: unsavedEditImages,
+    unsavedEditImageData: unsavedEditImageData,
+    addStagedImage: addStagedImage,
+    removeStagedImage: removeStagedImage,
+    stagedImageIds: stagedImageIds,
+    imageUploadInFlight: imageUploadInFlight,
+    saveEligible: saveEligible,
+    newTicketUnsavedEditEligible: newTicketUnsavedEditEligible,
+    clipboardFiles: clipboardFiles,
+    ticketImagesEqual: ticketImagesEqual,
+    imageChanges: imageChanges,
     resolveTheme: resolveTheme,
     toggleTheme: toggleTheme,
     themeLabel: themeLabel,

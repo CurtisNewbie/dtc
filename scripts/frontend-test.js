@@ -461,3 +461,220 @@ test('backdropCloseEligible accepts only a press and release that both target th
   assert.equal(logic.backdropCloseEligible(null, null, dialog), false);
   assert.equal(logic.backdropCloseEligible(dialog, dialog, null), false);
 });
+
+test('ticketImages normalizes metadata, preserves order and skips invalid entries', () => {
+  const raw = [
+    { id: 'img-1', filename: 'one.png', contentType: 'image/png', size: 12, url: '/ticket/image?id=img-1' },
+    null,
+    { id: '' },
+    { id: 'img-2', filename: 'two.jpg' },
+    { id: 'img-3', filename: 'three.gif', contentType: 'image/gif', size: 9, url: '/custom' }
+  ];
+  assert.deepEqual(logic.ticketImages(raw), [
+    { id: 'img-1', filename: 'one.png', contentType: 'image/png', size: 12, url: '/ticket/image?id=img-1' },
+    { id: 'img-2', filename: 'two.jpg', contentType: '', size: 0, url: '/ticket/image?id=img-2' },
+    { id: 'img-3', filename: 'three.gif', contentType: 'image/gif', size: 9, url: '/custom' }
+  ]);
+  assert.deepEqual(logic.ticketImages(null), []);
+  assert.deepEqual(logic.ticketImages(undefined), []);
+  assert.deepEqual(logic.ticketImages({}), []);
+});
+
+test('addStagedImage appends in addition order without mutating the input', () => {
+  const first = { id: 'a', filename: 'a.png', contentType: 'image/png', size: 1, url: '/ticket/image?id=a' };
+  const second = { id: 'b', filename: 'b.png', contentType: 'image/png', size: 2, url: '/ticket/image?id=b' };
+  const input = [first];
+  const added = logic.addStagedImage(input, second);
+  assert.deepEqual(added, [first, second]);
+  assert.deepEqual(input, [first]);
+  assert.deepEqual(logic.addStagedImage(null, second), [second]);
+  assert.deepEqual(logic.addStagedImage(input, { id: '' }), [first]);
+});
+
+test('removeStagedImage removes one id and preserves remaining order', () => {
+  const a = { id: 'a', filename: 'a.png', contentType: 'image/png', size: 1, url: '/ticket/image?id=a' };
+  const b = { id: 'b', filename: 'b.png', contentType: 'image/png', size: 2, url: '/ticket/image?id=b' };
+  const c = { id: 'c', filename: 'c.png', contentType: 'image/png', size: 3, url: '/ticket/image?id=c' };
+  assert.deepEqual(logic.removeStagedImage([a, b, c], 'b'), [a, c]);
+  assert.deepEqual(logic.removeStagedImage([a, b, c], 'missing'), [a, b, c]);
+  assert.deepEqual(logic.removeStagedImage(null, 'a'), []);
+});
+
+test('stagedImageIds returns normalized ids in staged order', () => {
+  const images = [
+    { id: 'b', filename: 'b.png', contentType: 'image/png', size: 2, url: '/ticket/image?id=b' },
+    null,
+    { id: 'a', filename: 'a.png', contentType: 'image/png', size: 1, url: '/ticket/image?id=a' }
+  ];
+  assert.deepEqual(logic.stagedImageIds(images), ['b', 'a']);
+  assert.deepEqual(logic.stagedImageIds(null), []);
+});
+
+test('imageUploadInFlight blocks create save while uploads are pending', () => {
+  assert.equal(logic.imageUploadInFlight(0), false);
+  assert.equal(logic.imageUploadInFlight(2), true);
+  assert.equal(logic.imageUploadInFlight(null), false);
+  assert.equal(logic.imageUploadInFlight(undefined), false);
+  assert.equal(logic.saveEligible(0, false), true);
+  assert.equal(logic.saveEligible(2, false), false);
+  assert.equal(logic.saveEligible(null, false), true);
+});
+
+test('ticketImagesEqual compares ordered image ids and ignores other metadata', () => {
+  const a = { id: 'a', filename: 'a.png', contentType: 'image/png', size: 1, url: '/ticket/image?id=a' };
+  const aOther = { id: 'a', filename: 'renamed.png', contentType: 'image/jpeg', size: 9, url: '/other' };
+  const b = { id: 'b', filename: 'b.png', contentType: 'image/png', size: 2, url: '/ticket/image?id=b' };
+  assert.equal(logic.ticketImagesEqual([a, b], [aOther, b]), true);
+  assert.equal(logic.ticketImagesEqual([a, b], [b, a]), false);
+  assert.equal(logic.ticketImagesEqual([a], [a, b]), false);
+  assert.equal(logic.ticketImagesEqual([], []), true);
+  assert.equal(logic.ticketImagesEqual(null, []), true);
+  assert.equal(logic.ticketImagesEqual([a], null), false);
+});
+
+test('imageChanges reports removed and added images in their own order', () => {
+  const a = { id: 'a', filename: 'a.png', contentType: 'image/png', size: 1, url: '/ticket/image?id=a' };
+  const b = { id: 'b', filename: 'b.png', contentType: 'image/png', size: 2, url: '/ticket/image?id=b' };
+  const c = { id: 'c', filename: 'c.png', contentType: 'image/png', size: 3, url: '/ticket/image?id=c' };
+  const d = { id: 'd', filename: 'd.png', contentType: 'image/png', size: 4, url: '/ticket/image?id=d' };
+  assert.deepEqual(logic.imageChanges([a, b], [b, c, d]), {
+    added: [c, d],
+    removed: [a]
+  });
+  assert.deepEqual(logic.imageChanges([a, b], [a, b]), { added: [], removed: [] });
+  assert.deepEqual(logic.imageChanges(null, [a]), { added: [a], removed: [] });
+  assert.deepEqual(logic.imageChanges([a], null), { added: [], removed: [a] });
+});
+
+test('saveEligible blocks save while image uploads are pending or a save is in flight', () => {
+  assert.equal(logic.saveEligible(0, false), true);
+  assert.equal(logic.saveEligible(null, false), true);
+  assert.equal(logic.saveEligible(undefined, false), true);
+  assert.equal(logic.saveEligible(1, false), false);
+  assert.equal(logic.saveEligible(3, false), false);
+  assert.equal(logic.saveEligible(0, true), false);
+});
+
+test('edit image list merges existing and uploaded images in addition order and removes either', () => {
+  const existingA = { id: 'a', filename: 'a.png', contentType: 'image/png', size: 1, url: '/ticket/image?id=a' };
+  const existingB = { id: 'b', filename: 'b.png', contentType: 'image/png', size: 2, url: '/ticket/image?id=b' };
+  const uploadedC = { id: 'c', filename: 'c.png', contentType: 'image/png', size: 3, url: '/ticket/image?id=c' };
+  const uploadedD = { id: 'd', filename: 'd.png', contentType: 'image/png', size: 4, url: '/ticket/image?id=d' };
+
+  const initial = logic.ticketImages([existingA, existingB]);
+  const merged = logic.addStagedImage(logic.addStagedImage(initial, uploadedC), uploadedD);
+  assert.deepEqual(logic.stagedImageIds(merged), ['a', 'b', 'c', 'd']);
+
+  const afterRemoveExisting = logic.removeStagedImage(merged, 'a');
+  assert.deepEqual(logic.stagedImageIds(afterRemoveExisting), ['b', 'c', 'd']);
+
+  const afterRemoveStaged = logic.removeStagedImage(afterRemoveExisting, 'd');
+  assert.deepEqual(logic.stagedImageIds(afterRemoveStaged), ['b', 'c']);
+});
+
+test('unsavedEditImages restores ordered metadata from stored images and imageIds', () => {
+  const a = { id: 'a', filename: 'a.png', contentType: 'image/png', size: 1, url: '/ticket/image?id=a' };
+  const b = { id: 'b', filename: 'b.png', contentType: 'image/png', size: 2, url: '/ticket/image?id=b' };
+  assert.deepEqual(logic.unsavedEditImages([a, b], ['b', 'a']), [b, a]);
+  assert.deepEqual(logic.unsavedEditImages([a, b], null), [a, b]);
+  assert.deepEqual(logic.unsavedEditImages(null, ['a']), [
+    { id: 'a', filename: '', contentType: '', size: 0, url: '/ticket/image?id=a' }
+  ]);
+});
+
+test('unsavedEditImages keeps imageIds order, skips invalid ids and fills missing metadata with a fallback url', () => {
+  const a = { id: 'a', filename: 'a.png', contentType: 'image/png', size: 1, url: '/ticket/image?id=a' };
+  const b = { id: 'b', filename: 'b.png', contentType: 'image/png', size: 2, url: '/ticket/image?id=b' };
+  assert.deepEqual(logic.unsavedEditImages([a], ['b', 'missing', 'a', 'b', '', null]), [
+    { id: 'b', filename: '', contentType: '', size: 0, url: '/ticket/image?id=b' },
+    { id: 'missing', filename: '', contentType: '', size: 0, url: '/ticket/image?id=missing' },
+    a
+  ]);
+  assert.deepEqual(logic.unsavedEditImages([a, b], []), [a, b]);
+});
+
+test('unsavedEditImageData stores ordered imageIds alongside metadata for local unsaved edit restore', () => {
+  const a = { id: 'a', filename: 'a.png', contentType: 'image/png', size: 1, url: '/ticket/image?id=a' };
+  const b = { id: 'b', filename: 'b.png', contentType: 'image/png', size: 2, url: '/ticket/image?id=b' };
+  assert.deepEqual(logic.unsavedEditImageData([b, null, a]), {
+    imageIds: ['b', 'a'],
+    images: [b, a]
+  });
+  assert.deepEqual(logic.unsavedEditImageData(null), { imageIds: [], images: [] });
+});
+
+test('staged unsaved edit images restore, remove and keep remaining metadata', () => {
+  const a = { id: 'a', filename: 'a.png', contentType: 'image/png', size: 1, url: '/ticket/image?id=a' };
+  const b = { id: 'b', filename: 'b.png', contentType: 'image/png', size: 2, url: '/ticket/image?id=b' };
+  const c = { id: 'c', filename: 'c.png', contentType: 'image/png', size: 3, url: '/ticket/image?id=c' };
+  const restored = logic.unsavedEditImages([a, b, c], ['c', 'a', 'b']);
+  assert.deepEqual(logic.stagedImageIds(restored), ['c', 'a', 'b']);
+  const afterRemove = logic.removeStagedImage(restored, 'a');
+  assert.deepEqual(logic.unsavedEditImageData(afterRemove), {
+    imageIds: ['c', 'b'],
+    images: [c, b]
+  });
+});
+
+test('saveEligible blocks while either uploads or a save request are pending', () => {
+  assert.equal(logic.saveEligible(0, false), true);
+  assert.equal(logic.saveEligible(null, false), true);
+  assert.equal(logic.saveEligible(undefined, false), true);
+  assert.equal(logic.saveEligible(1, false), false);
+  assert.equal(logic.saveEligible(0, true), false);
+  assert.equal(logic.saveEligible(2, true), false);
+});
+
+test('newTicketUnsavedEditEligible persists complete fields or an image-only unsaved edit', () => {
+  const image = { id: 'a', filename: 'a.png', contentType: 'image/png', size: 1, url: '/ticket/image?id=a' };
+  assert.equal(logic.newTicketUnsavedEditEligible('Title', 'Description', []), true);
+  assert.equal(logic.newTicketUnsavedEditEligible('', '', []), false);
+  assert.equal(logic.newTicketUnsavedEditEligible('Title', '', []), false);
+  assert.equal(logic.newTicketUnsavedEditEligible('', 'Description', []), false);
+  assert.equal(logic.newTicketUnsavedEditEligible('', '', [image]), true);
+  assert.equal(logic.newTicketUnsavedEditEligible('Title', '', [image]), true);
+  assert.equal(logic.newTicketUnsavedEditEligible('', 'Description', [image]), true);
+});
+
+test('clipboardFiles forwards any file item and ignores text items', () => {
+  const textFile = { name: 'note.txt', type: 'text/plain' };
+  const pngFile = { name: 'shot.png', type: 'image/png' };
+  assert.deepEqual(logic.clipboardFiles({
+    items: [
+      { kind: 'string', getAsFile: () => null },
+      { kind: 'file', getAsFile: () => textFile },
+      { kind: 'file', getAsFile: () => pngFile }
+    ],
+    files: [textFile, pngFile]
+  }), [textFile, pngFile]);
+  assert.deepEqual(logic.clipboardFiles({ items: [{ kind: 'string' }], files: [textFile] }), [textFile]);
+  assert.deepEqual(logic.clipboardFiles({ items: [{ kind: 'string' }], files: [] }), []);
+  assert.deepEqual(logic.clipboardFiles(null), []);
+});
+
+test('imageUrl centralizes the Ticket Image download URL fallback', () => {
+  assert.equal(logic.imageUrl('img-1'), '/ticket/image?id=img-1');
+});
+
+test('terminalEditError includes TICKET_IMAGE_NOT_FOUND and the other terminal edit error codes', () => {
+  for (const code of ['VALIDATION_FAILED', 'TICKET_NOT_FOUND', 'TICKET_READ_ONLY', 'TICKET_IMAGE_NOT_FOUND']) {
+    assert.equal(logic.terminalEditError(code), true, code);
+  }
+  for (const code of ['', 'SOMETHING_ELSE', null, undefined]) {
+    assert.equal(logic.terminalEditError(code), false, String(code));
+  }
+});
+
+test('editResponseApplies matches only the sent editedAt so newer local edits are kept', () => {
+  assert.equal(logic.editResponseApplies(100, 100), true);
+  assert.equal(logic.editResponseApplies(100, 101), false);
+  assert.equal(logic.editResponseApplies(100, null), false);
+  assert.equal(logic.editResponseApplies(100, undefined), false);
+});
+
+test('editRequestResolvesPending clears pending deletions for ok and terminal responses', () => {
+  assert.equal(logic.editRequestResolvesPending({ ok: true, terminal: false }), true);
+  assert.equal(logic.editRequestResolvesPending({ ok: false, terminal: true }), true);
+  assert.equal(logic.editRequestResolvesPending({ ok: false, terminal: false }), false);
+  assert.equal(logic.editRequestResolvesPending(null), false);
+});

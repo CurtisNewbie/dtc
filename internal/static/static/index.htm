@@ -311,6 +311,37 @@
   .home-suggestion:hover, .home-suggestion[aria-selected="true"] { background: var(--surface-alt); }
   .home-suggestion-note { padding: 6px 8px; color: var(--text-muted); }
   #f-description, #t-edit-description, #v-description { min-height: 16rem; }
+  textarea.image-drop-active { border-color: var(--accent); outline: 2px dashed var(--accent); outline-offset: -2px; }
+  .image-attach { display: flex; flex-direction: column; gap: 8px; }
+  .image-thumbnails { display: flex; flex-wrap: wrap; gap: 10px; }
+  .image-thumb { position: relative; display: inline-flex; }
+  .image-thumb-open {
+    display: block;
+    width: 96px;
+    height: 96px;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface-alt);
+    cursor: zoom-in;
+  }
+  .image-thumb-open img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .image-thumb-remove {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border-radius: 999px;
+    background: var(--surface);
+    line-height: 1;
+    font-size: 14px;
+  }
+  #image-preview-dialog { width: min(70rem, 94vw); }
+  .image-preview-body { align-items: center; }
+  .image-preview-image { display: block; max-width: 100%; height: auto; border-radius: 6px; }
   .detail { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; }
   .detail dt { color: var(--text-muted); font-weight: 500; }
   .detail dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
@@ -717,11 +748,18 @@
       <label>Description
         <textarea id="f-description" name="description" rows="22" required></textarea>
       </label>
+      <div class="image-attach">
+        <div class="image-attach-actions">
+          <button id="f-image-pick" type="button">Add Images</button>
+          <input id="f-image-file" type="file" accept="image/*" multiple hidden>
+        </div>
+        <div id="f-images" class="image-thumbnails" hidden></div>
+      </div>
       <p id="form-error" class="error" hidden></p>
     </div>
     <footer class="dialog-footer">
       <button id="cancel" type="button">Cancel</button>
-      <button class="primary" type="submit">Create</button>
+      <button id="create-submit" class="primary" type="submit">Create</button>
     </footer>
   </form>
   <div id="create-unsaved-edit" class="unsaved-edit-chip" hidden>
@@ -754,6 +792,7 @@
         <label>Description
           <textarea id="v-description" rows="22" disabled></textarea>
         </label>
+        <div id="v-images" class="image-thumbnails" hidden></div>
       </div>
       <dl class="detail">
         <dt hidden>Followed Remark</dt><dd id="v-followed-remark" hidden></dd>
@@ -795,6 +834,13 @@
       <label>Description
         <textarea id="t-edit-description" name="description" rows="22"></textarea>
       </label>
+      <div class="image-attach">
+        <div id="t-image-actions" class="image-attach-actions">
+          <button id="t-image-pick" type="button">Add Images</button>
+          <input id="t-image-file" type="file" accept="image/*" multiple hidden>
+        </div>
+        <div id="t-images" class="image-thumbnails" hidden></div>
+      </div>
     </form>
     <aside id="t-diff-pane" class="diff-pane" aria-label="Changes Preview" hidden></aside>
     <div id="t-review-pane" class="review-pane" aria-label="Review Changes" hidden></div>
@@ -815,6 +861,16 @@
     <button id="ticket-unsaved-edit-resume" type="button">Resume</button>
     <button id="ticket-unsaved-edit-discard" class="unsaved-edit-chip-discard" type="button">Discard</button>
   </div>
+</dialog>
+
+<dialog id="image-preview-dialog">
+  <header class="dialog-header"><h2 id="image-preview-title">Image Preview</h2></header>
+  <div class="dialog-body image-preview-body">
+    <img id="image-preview-image" class="image-preview-image" alt="">
+  </div>
+  <footer class="dialog-footer">
+    <button id="image-preview-close" type="button">Close</button>
+  </footer>
 </dialog>
 
 <dialog id="confirm-dialog">
@@ -911,12 +967,80 @@
   var ticketDiffOn = false;
   var ticketReviewOn = false;
   var ticketSavePending = false;
+  var createSubmitPending = false;
   var viewActionPending = false;
   var ticketSyncRunning = false;
   var newTicketEditTimer = null;
   var newTicketSyncRunning = false;
   var createNewEditId = null;
   var selectedNewEditId = null;
+  var createImages = [];
+  var editImages = [];
+
+  function newImageUploadState() {
+    return { generation: 0, pending: 0, queue: [], running: false };
+  }
+
+  var createImageState = newImageUploadState();
+  var editImageState = newImageUploadState();
+
+  function makeImageFlow(config) {
+    return {
+      state: config.state,
+      syncSaveState: config.syncSaveState,
+      reset: function (images) {
+        var state = config.state;
+        state.generation++;
+        state.pending = 0;
+        state.queue = [];
+        state.running = false;
+        var fileInput = byId(config.fileInputId);
+        if (fileInput) {
+          fileInput.value = '';
+        }
+        config.setImages(DtcTicketLogic.ticketImages(images));
+        config.render();
+        config.syncSaveState();
+      },
+      onUploaded: function (image) {
+        config.setImages(DtcTicketLogic.addStagedImage(config.getImages(), image));
+        config.render();
+        showError(config.errorId, '');
+        config.onChanged();
+      },
+      onError: function (err) {
+        showError(config.errorId, err && err.message ? err.message : 'Upload failed');
+      }
+    };
+  }
+
+  var createImageFlow = makeImageFlow({
+    state: createImageState,
+    fileInputId: 'f-image-file',
+    syncSaveState: syncCreateSaveState,
+    getImages: function () { return createImages; },
+    setImages: function (images) { createImages = images; },
+    render: renderCreateImages,
+    errorId: 'form-error',
+    onChanged: function () {
+      saveNewTicketEditLocal();
+      syncNewTicketEdits();
+    }
+  });
+  var editImageFlow = makeImageFlow({
+    state: editImageState,
+    fileInputId: 't-image-file',
+    syncSaveState: syncEditSaveState,
+    getImages: function () { return editImages; },
+    setImages: function (images) { editImages = images; },
+    render: renderEditImages,
+    errorId: 't-error',
+    onChanged: function () {
+      saveTicketEditLocal();
+      syncTicketEdits();
+      syncTicketEditChangeUi();
+    }
+  });
   var TICKET_EDIT_PREFIX = 'dtc.ticket-edit.';
   var TICKET_EDIT_DELETIONS_KEY = 'dtc.ticket-edit-del';
   var NEW_EDIT_PREFIX = 'dtc.new-ticket-edit.';
@@ -931,7 +1055,6 @@
   var ACTION_VIEW = DtcTicketLogic.ACTION_VIEW;
   var ACTION_EDIT = DtcTicketLogic.ACTION_EDIT;
   var ACTION_RESTORE = DtcTicketLogic.ACTION_RESTORE;
-  var TERMINAL_EDIT_ERRORS = ['VALIDATION_FAILED', 'TICKET_NOT_FOUND', 'TICKET_READ_ONLY'];
 
   function byId(id) {
     return document.getElementById(id);
@@ -1760,6 +1883,7 @@
     byId('create-form').reset();
     byId('form-error').hidden = true;
     renderStatusOptions();
+    createImageFlow.reset([]);
     renderNewTicketChip();
     byId('page-error').hidden = true;
     byId('create-dialog').showModal();
@@ -1810,11 +1934,27 @@
     };
   }
 
-  // The status is part of an unsaved edit but never makes one: the text fields carry the work.
+  function ticketEditImageBaseline() {
+    return openedTicket ? DtcTicketLogic.ticketImages(openedTicket.images) : [];
+  }
+
+  // The status is part of an unsaved edit but never makes one: the text fields and images carry the work.
   function ticketEditHasChanges() {
     var fields = ticketEditFields();
     var base = ticketEditBaseline();
-    return !DtcTicketLogic.fieldsMatch(fields, base);
+    if (!DtcTicketLogic.fieldsMatch(fields, base)) {
+      return true;
+    }
+    return !DtcTicketLogic.ticketImagesEqual(editImages, ticketEditImageBaseline());
+  }
+
+  function syncTicketEditChangeUi() {
+    renderUnsavedBadge();
+    syncTicketDiffAvailability();
+    syncSaveVisibility();
+    if (ticketDiffOn) {
+      scheduleTicketDiff();
+    }
   }
 
   function renderUnsavedBadge() {
@@ -1913,6 +2053,24 @@
     return section;
   }
 
+  function ticketImageDiffNode(changes) {
+    var section = document.createElement('section');
+    section.className = 'diff-section';
+    var label = document.createElement('h3');
+    label.className = 'diff-label';
+    label.textContent = 'Images';
+    section.appendChild(label);
+    var rows = [];
+    changes.removed.forEach(function (image) {
+      rows.push({ type: TICKET_DIFF_OP_DEL, text: image.filename || image.id });
+    });
+    changes.added.forEach(function (image) {
+      rows.push({ type: TICKET_DIFF_OP_INS, text: image.filename || image.id });
+    });
+    section.appendChild(ticketDiffTable(rows));
+    return section;
+  }
+
   function renderTicketDiffSections(pane) {
     var fields = ticketEditFields();
     var base = ticketEditBaseline();
@@ -1920,6 +2078,10 @@
     TICKET_DIFF_FIELDS.forEach(function (field) {
       pane.appendChild(ticketFieldDiffNode(field, base[field.key], fields[field.key]));
     });
+    var imageChanges = DtcTicketLogic.imageChanges(ticketEditImageBaseline(), editImages);
+    if (imageChanges.added.length > 0 || imageChanges.removed.length > 0) {
+      pane.appendChild(ticketImageDiffNode(imageChanges));
+    }
   }
 
   function renderTicketDiffPane() {
@@ -2104,11 +2266,14 @@
       storageRemove(key);
       return null;
     }
+    edit.images = DtcTicketLogic.unsavedEditImages(edit.images, edit.imageIds);
+    edit.imageIds = DtcTicketLogic.stagedImageIds(edit.images);
     edit.dirty = !!edit.dirty;
     return edit;
   }
 
   function writeStoredTicketEdit(edit) {
+    var imageData = DtcTicketLogic.unsavedEditImageData(edit.images);
     storageSet(ticketEditKey(edit.recordId), JSON.stringify({
       recordId: edit.recordId,
       ticketId: edit.ticketId,
@@ -2116,6 +2281,8 @@
       home: edit.home,
       description: edit.description,
       editedAt: edit.editedAt,
+      imageIds: imageData.imageIds,
+      images: imageData.images,
       dirty: !!edit.dirty
     }));
   }
@@ -2270,7 +2437,9 @@
     }
     var fields = ticketEditFields();
     var baseline = ticketEditBaseline();
-    var changed = !DtcTicketLogic.fieldsMatch(fields, baseline);
+    var images = DtcTicketLogic.ticketImages(editImages);
+    var changed = !DtcTicketLogic.fieldsMatch(fields, baseline) ||
+      !DtcTicketLogic.ticketImagesEqual(images, ticketEditImageBaseline());
     var existing = findStoredTicketEditByTicket(openedTicket.id);
     if (!changed) {
       if (existing) {
@@ -2282,11 +2451,14 @@
       renderUnsavedBadge();
       return;
     }
+    var imageData = DtcTicketLogic.unsavedEditImageData(images);
     if (existing) {
       existing.title = fields.title;
       existing.home = fields.home;
       existing.description = fields.description;
       existing.editedAt = nextEditedAt(existing);
+      existing.imageIds = imageData.imageIds;
+      existing.images = imageData.images;
       existing.dirty = true;
       writeStoredTicketEdit(existing);
     } else {
@@ -2297,6 +2469,8 @@
         home: fields.home,
         description: fields.description,
         editedAt: Date.now(),
+        imageIds: imageData.imageIds,
+        images: imageData.images,
         dirty: true
       });
     }
@@ -2340,6 +2514,8 @@
     byId('t-edit-title').value = edit.title || '';
     byId('t-edit-home').value = edit.home || '';
     byId('t-edit-description').value = edit.description || '';
+    editImages = DtcTicketLogic.unsavedEditImages(edit.images, edit.imageIds);
+    renderEditImages();
     closeHomeAutocomplete(homeAutocompletes.edit);
     syncTicketDiffAvailability();
     syncSaveVisibility();
@@ -2353,6 +2529,8 @@
     byId('t-edit-title').value = base.title;
     byId('t-edit-home').value = base.home;
     byId('t-edit-description').value = base.description;
+    editImages = ticketEditImageBaseline();
+    renderEditImages();
     closeHomeAutocomplete(homeAutocompletes.edit);
     syncTicketDiffAvailability();
     syncSaveVisibility();
@@ -2382,10 +2560,6 @@
     renderUnsavedBadge();
   }
 
-  function isTerminalEditError(code) {
-    return TERMINAL_EDIT_ERRORS.indexOf(code) !== -1;
-  }
-
   async function callEditApi(url, options) {
     var res;
     try {
@@ -2403,7 +2577,7 @@
     }
     if (body && body.error) {
       var code = body.errorCode || '';
-      return { ok: false, errorCode: code, terminal: isTerminalEditError(code) };
+      return { ok: false, errorCode: code, terminal: DtcTicketLogic.terminalEditError(code) };
     }
     if (!res.ok) {
       return { ok: false, terminal: false };
@@ -2420,6 +2594,8 @@
         dropStoredTicketEdit(edit.recordId);
       }
     });
+    var images = DtcTicketLogic.unsavedEditImages(server.images, null);
+    var imageData = DtcTicketLogic.unsavedEditImageData(images);
     writeStoredTicketEdit({
       recordId: server.recordId,
       ticketId: server.ticketId,
@@ -2427,6 +2603,8 @@
       home: server.home || '',
       description: server.description || '',
       editedAt: server.editedAt,
+      imageIds: imageData.imageIds,
+      images: imageData.images,
       dirty: false
     });
   }
@@ -2441,12 +2619,13 @@
         title: sent.title,
         home: sent.home,
         description: sent.description,
-        editedAt: sent.editedAt
+        editedAt: sent.editedAt,
+        imageIds: DtcTicketLogic.stagedImageIds(sent.images)
       })
     });
     if (result.ok) {
       var current = readStoredTicketEdit(sent.recordId);
-      if (!current || current.editedAt !== sent.editedAt) {
+      if (!DtcTicketLogic.editResponseApplies(sent.editedAt, current ? current.editedAt : null)) {
         return;
       }
       var stored = result.data;
@@ -2457,7 +2636,7 @@
     }
     if (result.terminal) {
       var currentTerminal = readStoredTicketEdit(sent.recordId);
-      if (currentTerminal && currentTerminal.editedAt === sent.editedAt) {
+      if (DtcTicketLogic.editResponseApplies(sent.editedAt, currentTerminal ? currentTerminal.editedAt : null)) {
         dropStoredTicketEdit(sent.recordId);
       }
     }
@@ -2469,7 +2648,7 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ recordId: recordId })
     });
-    if (result.ok || result.terminal) {
+    if (DtcTicketLogic.editRequestResolvesPending(result)) {
       removePendingDeletion(recordId);
     }
   }
@@ -2641,11 +2820,14 @@
       storageRemove(key);
       return null;
     }
+    edit.images = DtcTicketLogic.unsavedEditImages(edit.images, edit.imageIds);
+    edit.imageIds = DtcTicketLogic.stagedImageIds(edit.images);
     edit.dirty = !!edit.dirty;
     return edit;
   }
 
   function writeStoredNewTicketEdit(edit) {
+    var imageData = DtcTicketLogic.unsavedEditImageData(edit.images);
     storageSet(newEditKey(edit.recordId), JSON.stringify({
       recordId: edit.recordId,
       title: edit.title,
@@ -2653,6 +2835,8 @@
       description: edit.description,
       status: edit.status,
       editedAt: edit.editedAt,
+      imageIds: imageData.imageIds,
+      images: imageData.images,
       dirty: !!edit.dirty
     }));
   }
@@ -2720,8 +2904,9 @@
 
   function saveNewTicketEditLocal() {
     var fields = newTicketEditFields();
+    var images = DtcTicketLogic.ticketImages(createImages);
     var existing = createNewEditId ? readStoredNewTicketEdit(createNewEditId) : null;
-    if (!fields.title || !fields.description) {
+    if (!DtcTicketLogic.newTicketUnsavedEditEligible(fields.title, fields.description, images)) {
       if (existing) {
         discardNewTicketEdit(existing.recordId);
       } else {
@@ -2731,16 +2916,20 @@
       return;
     }
     if (existing && existing.title === fields.title && existing.home === fields.home &&
-        existing.description === fields.description && existing.status === fields.status) {
+        existing.description === fields.description && existing.status === fields.status &&
+        DtcTicketLogic.ticketImagesEqual(existing.images, images)) {
       renderNewTicketChip();
       return;
     }
+    var imageData = DtcTicketLogic.unsavedEditImageData(images);
     if (existing) {
       existing.title = fields.title;
       existing.home = fields.home;
       existing.description = fields.description;
       existing.status = fields.status;
       existing.editedAt = nextEditedAt(existing);
+      existing.imageIds = imageData.imageIds;
+      existing.images = imageData.images;
       existing.dirty = true;
       writeStoredNewTicketEdit(existing);
     } else {
@@ -2753,6 +2942,8 @@
         description: fields.description,
         status: fields.status,
         editedAt: Date.now(),
+        imageIds: imageData.imageIds,
+        images: imageData.images,
         dirty: true
       });
     }
@@ -2866,6 +3057,8 @@
     byId('f-home').value = edit.home || '';
     byId('f-description').value = edit.description || '';
     byId('f-status').value = edit.status;
+    createImages = DtcTicketLogic.unsavedEditImages(edit.images, edit.imageIds);
+    renderCreateImages();
     closeHomeAutocomplete(homeAutocompletes.create);
     createNewEditId = edit.recordId;
     byId('form-error').hidden = true;
@@ -2878,6 +3071,7 @@
     createNewEditId = null;
     closeHomeAutocomplete(homeAutocompletes.create);
     byId('create-form').reset();
+    createImageFlow.reset([]);
     showError('form-error', '');
     renderStatusOptions();
   }
@@ -2902,6 +3096,8 @@
     if (!server || !server.recordId) {
       return;
     }
+    var images = DtcTicketLogic.unsavedEditImages(server.images, null);
+    var imageData = DtcTicketLogic.unsavedEditImageData(images);
     writeStoredNewTicketEdit({
       recordId: server.recordId,
       title: server.title || '',
@@ -2909,6 +3105,8 @@
       description: server.description || '',
       status: server.status || '',
       editedAt: server.editedAt,
+      imageIds: imageData.imageIds,
+      images: imageData.images,
       dirty: false
     });
   }
@@ -2923,12 +3121,13 @@
         home: sent.home,
         description: sent.description,
         status: sent.status,
-        editedAt: sent.editedAt
+        editedAt: sent.editedAt,
+        imageIds: DtcTicketLogic.stagedImageIds(sent.images)
       })
     });
     if (result.ok) {
       var current = readStoredNewTicketEdit(sent.recordId);
-      if (!current || current.editedAt !== sent.editedAt) {
+      if (!DtcTicketLogic.editResponseApplies(sent.editedAt, current ? current.editedAt : null)) {
         return;
       }
       var stored = result.data;
@@ -2939,7 +3138,7 @@
     }
     if (result.terminal) {
       var currentTerminal = readStoredNewTicketEdit(sent.recordId);
-      if (currentTerminal && currentTerminal.editedAt === sent.editedAt) {
+      if (DtcTicketLogic.editResponseApplies(sent.editedAt, currentTerminal ? currentTerminal.editedAt : null)) {
         dropStoredNewTicketEdit(sent.recordId);
         if (createNewEditId === sent.recordId) {
           createNewEditId = null;
@@ -2954,7 +3153,7 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ recordId: recordId })
     });
-    if (result.ok || result.terminal) {
+    if (DtcTicketLogic.editRequestResolvesPending(result)) {
       removeNewPendingDeletion(recordId);
     }
   }
@@ -3115,6 +3314,7 @@
     setDetailRow('v-followed-remark', !!ticket.followedRemark);
     byId('v-done-remark').textContent = ticket.doneRemark || '';
     setDetailRow('v-done-remark', !!ticket.doneRemark);
+    renderViewImages(ticket.images);
   }
 
   function openEdit(ticket) {
@@ -3145,8 +3345,12 @@
       byId('t-edit-title').value = ticket.title;
       byId('t-edit-home').value = ticket.home;
       byId('t-edit-description').value = ticket.description;
+      editImageFlow.reset(ticket.images);
+    } else {
+      renderEditImages();
     }
     byId('t-delete').hidden = !ticket.deletable;
+    syncEditSaveState();
     syncSaveVisibility();
     renderEditStatus(ticket);
     syncReadyVisibility();
@@ -3328,6 +3532,10 @@
     if (!ticket || !ticket.editable) {
       return;
     }
+    if (!DtcTicketLogic.saveEligible(editImageState.pending, false)) {
+      showError('t-error', 'Wait for image uploads to finish.');
+      return;
+    }
     var action = DtcTicketLogic.saveAction(ticketReviewOn, ticketEditHasChanges(), ticketSavePending);
     if (action === 'noop' || action === 'ignore') {
       return;
@@ -3339,14 +3547,15 @@
     ticketSavePending = true;
     var saveButton = byId('t-review-save');
     var cancelButton = byId('t-review-cancel');
-    saveButton.disabled = true;
+    syncEditSaveState();
     cancelButton.disabled = true;
     try {
       var payload = {
         id: ticket.id,
         title: byId('t-edit-title').value,
         home: byId('t-edit-home').value,
-        description: byId('t-edit-description').value
+        description: byId('t-edit-description').value,
+        imageIds: DtcTicketLogic.stagedImageIds(editImages)
       };
       var updated;
       try {
@@ -3372,6 +3581,7 @@
       ticketSavePending = false;
       saveButton.disabled = false;
       cancelButton.disabled = false;
+      syncEditSaveState();
     }
   }
 
@@ -3381,37 +3591,309 @@
     node.hidden = !message;
   }
 
-  async function submitCreate(event) {
-    event.preventDefault();
-    var payload = {
-      title: byId('f-title').value,
-      home: byId('f-home').value,
-      description: byId('f-description').value,
-      status: byId('f-status').value
-    };
-    try {
-      await requestData('/ticket/create', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+  function imageThumbNode(image, onRemove) {
+    var wrap = document.createElement('div');
+    wrap.className = 'image-thumb';
+    var open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'image-thumb-open';
+    open.title = image.filename || 'Ticket Image';
+    open.setAttribute('aria-label', 'Preview ' + (image.filename || 'Ticket Image'));
+    var img = document.createElement('img');
+    img.src = image.url;
+    img.alt = image.filename || 'Ticket Image';
+    open.appendChild(img);
+    open.addEventListener('click', function () {
+      openImagePreview(image);
+    });
+    wrap.appendChild(open);
+    if (onRemove) {
+      var remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'image-thumb-remove';
+      remove.textContent = '\u00d7';
+      remove.title = 'Remove';
+      remove.setAttribute('aria-label', 'Remove ' + (image.filename || 'Ticket Image'));
+      remove.addEventListener('click', function () {
+        onRemove(image);
       });
-    } catch (err) {
-      showError('form-error', err.message);
+      wrap.appendChild(remove);
+    }
+    return wrap;
+  }
+
+  function openImagePreview(image) {
+    if (!image || !image.url) {
       return;
     }
-    var currentEditId = createNewEditId;
-    createNewEditId = null;
-    if (currentEditId) {
-      removeNewTicketEditLocally(currentEditId);
-      if (selectedNewEditId === currentEditId) {
-        selectedNewEditId = null;
-      }
-      refreshNewTicketEditsUi();
-      syncNewTicketEdits();
+    byId('image-preview-title').textContent = image.filename || 'Image Preview';
+    var img = byId('image-preview-image');
+    img.src = image.url;
+    img.alt = image.filename || 'Ticket Image';
+    var dialog = byId('image-preview-dialog');
+    if (!dialog.open) {
+      dialog.showModal();
     }
-    byId('create-form').reset();
-    closeDialog();
-    await refresh(1);
+  }
+
+  function closeImagePreview() {
+    var dialog = byId('image-preview-dialog');
+    if (dialog.open) {
+      dialog.close();
+    }
+  }
+
+  function renderViewImages(images) {
+    var container = byId('v-images');
+    if (!container) {
+      return;
+    }
+    var list = DtcTicketLogic.ticketImages(images);
+    container.textContent = '';
+    list.forEach(function (image) {
+      container.appendChild(imageThumbNode(image, null));
+    });
+    container.hidden = list.length === 0;
+  }
+
+  function renderStagedImages(config) {
+    var container = byId(config.containerId);
+    if (!container) {
+      return;
+    }
+    var images = DtcTicketLogic.ticketImages(config.getImages());
+    config.setImages(images);
+    var canRemove = config.canRemove ? config.canRemove() : true;
+    container.textContent = '';
+    images.forEach(function (image) {
+      container.appendChild(imageThumbNode(image, canRemove ? function () {
+        config.setImages(DtcTicketLogic.removeStagedImage(config.getImages(), image.id));
+        config.render();
+        config.onRemoved();
+      } : null));
+    });
+    container.hidden = images.length === 0;
+  }
+
+  function setEditImageControlsVisible(visible) {
+    var actions = byId('t-image-actions');
+    if (actions) {
+      actions.hidden = !visible;
+    }
+    var pick = byId('t-image-pick');
+    if (pick) {
+      pick.hidden = !visible;
+      pick.disabled = !visible;
+    }
+  }
+
+  function renderEditImages() {
+    renderStagedImages({
+      containerId: 't-images',
+      canRemove: canAddEditImages,
+      getImages: function () { return editImages; },
+      setImages: function (images) { editImages = images; },
+      render: renderEditImages,
+      onRemoved: function () {
+        saveTicketEditLocal();
+        syncTicketEdits();
+        syncTicketEditChangeUi();
+      }
+    });
+    setEditImageControlsVisible(canAddEditImages());
+  }
+
+  function syncEditSaveState() {
+    var allowed = DtcTicketLogic.saveEligible(editImageState.pending, ticketSavePending);
+    var save = byId('t-save');
+    if (save) {
+      save.disabled = !allowed;
+    }
+    var reviewSave = byId('t-review-save');
+    if (reviewSave) {
+      reviewSave.disabled = !allowed;
+    }
+  }
+
+  function renderCreateImages() {
+    renderStagedImages({
+      containerId: 'f-images',
+      getImages: function () { return createImages; },
+      setImages: function (images) { createImages = images; },
+      render: renderCreateImages,
+      onRemoved: function () {
+        saveNewTicketEditLocal();
+        syncNewTicketEdits();
+      }
+    });
+  }
+
+  function syncCreateSaveState() {
+    var button = byId('create-submit');
+    if (button) {
+      button.disabled = !DtcTicketLogic.saveEligible(createImageState.pending, createSubmitPending);
+    }
+  }
+
+  function enqueueImageFiles(flow, files) {
+    if (!files || !files.length) {
+      return;
+    }
+    var gen = flow.state.generation;
+    for (var i = 0; i < files.length; i++) {
+      flow.state.queue.push({ file: files[i] });
+      flow.state.pending++;
+    }
+    flow.syncSaveState();
+    if (!flow.state.running) {
+      flow.state.running = true;
+      pumpImageUploads(flow, gen);
+    }
+  }
+
+  async function pumpImageUploads(flow, gen) {
+    try {
+      while (gen === flow.state.generation && flow.state.queue.length > 0) {
+        var task = flow.state.queue.shift();
+        await uploadImageFile(flow, task.file, gen);
+      }
+    } finally {
+      if (gen === flow.state.generation) {
+        flow.state.running = false;
+        flow.syncSaveState();
+      }
+    }
+  }
+
+  async function uploadImageFile(flow, file, gen) {
+    var form = new FormData();
+    form.append('file', file);
+    try {
+      var image = await requestData('/ticket/image', {
+        method: 'POST',
+        body: form
+      });
+      if (gen !== flow.state.generation) {
+        return;
+      }
+      flow.onUploaded(image);
+    } catch (err) {
+      if (gen !== flow.state.generation) {
+        return;
+      }
+      flow.onError(err);
+    } finally {
+      if (gen === flow.state.generation) {
+        flow.state.pending = Math.max(0, flow.state.pending - 1);
+        flow.syncSaveState();
+      }
+    }
+  }
+
+  function clipboardImageFiles(event) {
+    return DtcTicketLogic.clipboardFiles(event && event.clipboardData);
+  }
+
+  function onImagePaste(event, flow) {
+    var files = clipboardImageFiles(event);
+    if (files.length === 0) {
+      return;
+    }
+    event.preventDefault();
+    enqueueImageFiles(flow, files);
+  }
+
+  function hasDraggedFiles(event) {
+    var dt = event && event.dataTransfer;
+    if (!dt || !dt.types) {
+      return false;
+    }
+    return Array.prototype.indexOf.call(dt.types, 'Files') !== -1;
+  }
+
+  function onImageDragOver(event, textarea) {
+    if (!hasDraggedFiles(event)) {
+      return;
+    }
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'copy';
+    }
+    textarea.classList.add('image-drop-active');
+  }
+
+  function onImageDragLeave(textarea) {
+    textarea.classList.remove('image-drop-active');
+  }
+
+  function onImageDrop(event, flow, textarea) {
+    var dt = event && event.dataTransfer;
+    if (!dt || !dt.files || dt.files.length === 0) {
+      return;
+    }
+    event.preventDefault();
+    textarea.classList.remove('image-drop-active');
+    enqueueImageFiles(flow, dt.files);
+  }
+
+  function canAddEditImages() {
+    return !!openedTicket && openedTicket.editable;
+  }
+
+  async function submitCreate(event) {
+    event.preventDefault();
+    if (createSubmitPending) {
+      return;
+    }
+    if (!DtcTicketLogic.saveEligible(createImageState.pending, false)) {
+      showError('form-error', 'Wait for image uploads to finish.');
+      return;
+    }
+    createSubmitPending = true;
+    syncCreateSaveState();
+    var cancel = byId('cancel');
+    if (cancel) {
+      cancel.disabled = true;
+    }
+    try {
+      var payload = {
+        title: byId('f-title').value,
+        home: byId('f-home').value,
+        description: byId('f-description').value,
+        status: byId('f-status').value,
+        imageIds: DtcTicketLogic.stagedImageIds(createImages)
+      };
+      try {
+        await requestData('/ticket/create', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+      } catch (err) {
+        showError('form-error', err.message);
+        return;
+      }
+      var currentEditId = createNewEditId;
+      createNewEditId = null;
+      if (currentEditId) {
+        removeNewTicketEditLocally(currentEditId);
+        if (selectedNewEditId === currentEditId) {
+          selectedNewEditId = null;
+        }
+        refreshNewTicketEditsUi();
+        syncNewTicketEdits();
+      }
+      byId('create-form').reset();
+      createImageFlow.reset([]);
+      closeDialog();
+      await refresh(1);
+    } finally {
+      createSubmitPending = false;
+      if (cancel) {
+        cancel.disabled = false;
+      }
+      syncCreateSaveState();
+    }
   }
 
   function init() {
@@ -3516,27 +3998,83 @@
       }
     });
     byId('create-form').addEventListener('input', scheduleNewTicketEditSave);
+    byId('f-image-pick').addEventListener('click', function () {
+      byId('f-image-file').click();
+    });
+    byId('f-image-file').addEventListener('change', function () {
+      var input = byId('f-image-file');
+      enqueueImageFiles(createImageFlow, input.files);
+      input.value = '';
+    });
+    var createDescription = byId('f-description');
+    createDescription.addEventListener('paste', function (event) {
+      onImagePaste(event, createImageFlow);
+    });
+    createDescription.addEventListener('dragover', function (event) {
+      onImageDragOver(event, createDescription);
+    });
+    createDescription.addEventListener('dragleave', function () {
+      onImageDragLeave(createDescription);
+    });
+    createDescription.addEventListener('drop', function (event) {
+      onImageDrop(event, createImageFlow, createDescription);
+    });
+    byId('t-image-pick').addEventListener('click', function () {
+      if (!canAddEditImages()) {
+        return;
+      }
+      byId('t-image-file').click();
+    });
+    byId('t-image-file').addEventListener('change', function () {
+      var input = byId('t-image-file');
+      if (canAddEditImages()) {
+        enqueueImageFiles(editImageFlow, input.files);
+      }
+      input.value = '';
+    });
+    var editDescription = byId('t-edit-description');
+    editDescription.addEventListener('paste', function (event) {
+      if (canAddEditImages()) {
+        onImagePaste(event, editImageFlow);
+      }
+    });
+    editDescription.addEventListener('dragover', function (event) {
+      if (canAddEditImages()) {
+        onImageDragOver(event, editDescription);
+      }
+    });
+    editDescription.addEventListener('dragleave', function () {
+      onImageDragLeave(editDescription);
+    });
+    editDescription.addEventListener('drop', function (event) {
+      if (canAddEditImages()) {
+        onImageDrop(event, editImageFlow, editDescription);
+      }
+    });
+    byId('image-preview-close').addEventListener('click', closeImagePreview);
+    byId('image-preview-dialog').addEventListener('close', function () {
+      var img = byId('image-preview-image');
+      img.removeAttribute('src');
+      img.alt = '';
+    });
     byId('t-edit-form').addEventListener('input', function (event) {
       if (event.target && event.target.id === 't-status-select') {
         return;
       }
       scheduleTicketEditSave();
-      renderUnsavedBadge();
-      syncTicketDiffAvailability();
-      syncSaveVisibility();
-      if (ticketDiffOn) {
-        scheduleTicketDiff();
-      }
+      syncTicketEditChangeUi();
     });
     byId('create-dialog').addEventListener('close', function () {
       closeHomeAutocomplete(homeAutocompletes.create);
       flushNewTicketEditSave();
+      createImageFlow.reset([]);
     });
     byId('edit-dialog').addEventListener('close', function () {
       setTicketReview(false);
       setTicketDiff(false);
       closeHomeAutocomplete(homeAutocompletes.edit);
       flushTicketEditSave();
+      editImageFlow.reset([]);
     });
     byId('view-dialog').addEventListener('close', function () {
       openedViewTicket = null;

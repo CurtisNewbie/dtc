@@ -5,6 +5,7 @@ package editdraft
 import (
 	"errors"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -15,6 +16,26 @@ import (
 	"github.com/curtisnewbie/miso/util/idutil"
 	"gorm.io/gorm"
 )
+
+func sameTicketEdit(a, b TicketEditEntry) bool {
+	if len(a.Images) == 0 {
+		a.Images = []ticket.TicketImage{}
+	}
+	if len(b.Images) == 0 {
+		b.Images = []ticket.TicketImage{}
+	}
+	return reflect.DeepEqual(a, b)
+}
+
+func sameNewTicketEdit(a, b NewTicketEditEntry) bool {
+	if len(a.Images) == 0 {
+		a.Images = []ticket.TicketImage{}
+	}
+	if len(b.Images) == 0 {
+		b.Images = []ticket.TicketImage{}
+	}
+	return reflect.DeepEqual(a, b)
+}
 
 func errorCode(err error) string {
 	var me *errs.MisoErr
@@ -71,14 +92,14 @@ func TestSaveNewTicketEditStoresRow(t *testing.T) {
 		Status:      ticket.StatusReady,
 		EditedAt:    1730000000456,
 	}
-	if entry != want {
+	if !sameNewTicketEdit(entry, want) {
 		t.Fatalf("entry = %+v, want %+v", entry, want)
 	}
 	edits, err := ListNewTicketEdits(rail, db)
 	if err != nil {
 		t.Fatalf("ListNewTicketEdits: %v", err)
 	}
-	if len(edits) != 1 || edits[0] != want {
+	if len(edits) != 1 || !sameNewTicketEdit(edits[0], want) {
 		t.Fatalf("list = %+v, want [%+v]", edits, want)
 	}
 }
@@ -190,14 +211,14 @@ func TestSaveNewTicketEditNewestWins(t *testing.T) {
 		if err != nil {
 			t.Fatalf("stale save %d: %v", editedAt, err)
 		}
-		if stored != first {
+		if !sameNewTicketEdit(stored, first) {
 			t.Fatalf("stale save %d returned %+v, want unchanged %+v", editedAt, stored, first)
 		}
 		edits, err := ListNewTicketEdits(rail, db)
 		if err != nil {
 			t.Fatalf("list after stale save %d: %v", editedAt, err)
 		}
-		if len(edits) != 1 || edits[0] != first {
+		if len(edits) != 1 || !sameNewTicketEdit(edits[0], first) {
 			t.Fatalf("list after stale save %d = %+v, want [%+v]", editedAt, edits, first)
 		}
 	}
@@ -216,7 +237,7 @@ func TestSaveNewTicketEditNewestWins(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list after newer save: %v", err)
 	}
-	if len(edits) != 1 || edits[0] != newer {
+	if len(edits) != 1 || !sameNewTicketEdit(edits[0], newer) {
 		t.Fatalf("list after newer save = %+v, want [%+v]", edits, newer)
 	}
 }
@@ -384,7 +405,7 @@ func TestSaveTicketEditStoresRow(t *testing.T) {
 	if stored == nil {
 		t.Fatal("GetTicketEdit returned nil after save")
 	}
-	if *stored != entry {
+	if !sameTicketEdit(*stored, entry) {
 		t.Fatalf("stored = %+v, want %+v", *stored, entry)
 	}
 }
@@ -432,7 +453,7 @@ func TestSaveTicketEditAllowsBlankTitleAndHome(t *testing.T) {
 		t.Fatalf("entry = %+v, want blank title and home preserved as empty", entry)
 	}
 	stored, err := GetTicketEdit(rail, db, tk.RecordId)
-	if err != nil || stored == nil || *stored != entry {
+	if err != nil || stored == nil || !sameTicketEdit(*stored, entry) {
 		t.Fatalf("stored = %+v, %v; want %+v", stored, err, entry)
 	}
 }
@@ -510,14 +531,14 @@ func TestSaveTicketEditNewestWins(t *testing.T) {
 		if err != nil {
 			t.Fatalf("stale save %d: %v", editedAt, err)
 		}
-		if stored != first {
+		if !sameTicketEdit(stored, first) {
 			t.Fatalf("stale save %d returned %+v, want unchanged %+v", editedAt, stored, first)
 		}
 		got, err := GetTicketEdit(rail, db, tk.RecordId)
 		if err != nil || got == nil {
 			t.Fatalf("get after stale save %d: %+v, %v", editedAt, got, err)
 		}
-		if *got != first {
+		if !sameTicketEdit(*got, first) {
 			t.Fatalf("stored after stale save %d = %+v, want %+v", editedAt, *got, first)
 		}
 	}
@@ -569,7 +590,7 @@ func TestTicketEditKeepsAtMostOneRowPerTicket(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stale save: %v", err)
 	}
-	if stale != second {
+	if !sameTicketEdit(stale, second) {
 		t.Fatalf("stale save returned %+v, want %+v", stale, second)
 	}
 
