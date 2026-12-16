@@ -60,6 +60,7 @@ func readUploadedImage(r *http.Request) (string, []byte, error) {
 // misoapi-desc: Upload a Ticket Image as multipart/form-data with one file part (PNG, JPEG, GIF or WebP up to 10 MiB); returns unbound Ticket Image metadata {id, filename, contentType, size, url} in the standard JSON envelope
 // misoapi-raw
 // misoapi-json-resp-type: ticket.TicketImage
+// misoapi-multipart: file: Ticket Image file
 func UploadTicketImage(inb *miso.Inbound) {
 	filename, data, err := readUploadedImage(inb.Request())
 	if err != nil {

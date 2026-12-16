@@ -1266,6 +1266,8 @@
 ## POST /ticket/image
 
 - Description: Upload a Ticket Image as multipart/form-data with one file part (PNG, JPEG, GIF or WebP up to 10 MiB); returns unbound Ticket Image metadata {id, filename, contentType, size, url} in the standard JSON envelope
+- Multipart Form:
+  - "file": Ticket Image file
 - JSON Response:
     - "id": (string) 
     - "filename": (string) 
@@ -1274,7 +1276,8 @@
     - "url": (string) 
 - cURL:
   ```sh
-  curl -X POST 'http://localhost:7788/ticket/image'
+  curl -X POST 'http://localhost:7788/ticket/image' \
+    -F 'file=@<path>'
   ```
 
 - Miso HTTP Client (experimental, demo may not work):
