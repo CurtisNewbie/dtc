@@ -8,7 +8,7 @@ finished.
 Stack:
 
 - Go 1.26.5 + [miso](https://github.com/curtisnewbie/miso) `v0.4.25-0.20261215062930-e49870891249` — web server, config, SQLite.
-- JavaScript frontend, embedded in the binary and hosted by miso at `/static` (`internal/static`).
+- JavaScript frontend, embedded in the binary and served by miso at `/static` (`internal/static`), shown by the macOS desktop app.
 - SQLite, file `~/.dtc/dtc.db`, created on startup.
 
 The app's tickets live in its SQLite database. They are not this repo's workflow tickets: specs and
@@ -18,7 +18,7 @@ implementation tickets for changing dtc itself stay in `.scratch/` (see the agen
 
 ```
 main.go                 // miso.BootstrapServer, nothing else
-cmd/dtc-app/            // native macOS desktop shell built with webview_go
+cmd/dtc-app/            // native macOS desktop app; owns the bundled dtc backend lifecycle
 scripts/build-app.sh    // builds bin/dtc, bin/dtc-app, ad-hoc-signed bin/Dtc.app with bundled dtc
 conf.yml                // miso config, embedded into the binary; a conf.yml in cwd still overrides it
 internal/server/        // bootstrap wiring, callbacks, version
@@ -26,7 +26,7 @@ internal/config/        // props and defaults; sqlite path
 internal/ticket/        // ticket model, queries, transitions
 internal/homeoption/    // Home Option model, queries and CRUD
 internal/web/           // handlers and misoapi-generated registration
-internal/static/        // embedded frontend, served at /static
+internal/static/        // embedded frontend shown by the desktop app
 doc/agents/             // workflow docs
 ```
 
@@ -36,18 +36,18 @@ doc/agents/             // workflow docs
 go build ./...
 go test ./...
 ./scripts/check.sh      # build, test, build-app check, misoapi drift, embedded JS syntax, status tone contrast and logic tests; also the pre-commit hook
-go install .            # installs ~/go/bin/dtc; restart running dtc to load embedded UI
-go run .                # http://127.0.0.1:7788, UI at /static
+go install .            # installs backend ~/go/bin/dtc; restart running dtc to load embedded frontend
+go run .                # backend only: http://127.0.0.1:7788, frontend at /static
 ./scripts/build-app.sh  # builds bin/dtc, bin/dtc-app, ad-hoc-signed bin/Dtc.app with bundled dtc
-open bin/Dtc.app        # desktop window; app starts bundled dtc and stops it on close
+open bin/Dtc.app        # desktop app; starts bundled dtc and stops it on close
 ```
 
-`Dtc.app` owns the dtc backend. On launch it starts the bundled dtc, which writes output to
+`Dtc.app` is the desktop app. On launch it starts its bundled dtc backend, which writes output to
 `~/.dtc/dtc.log` with rotation (10 MiB per file, at most 3 backups, backups older than 30 days
 deleted), and closing the app stops that backend. If `http://127.0.0.1:7788` already responds, the
 app shows a local error page naming the URL instead of starting a second backend.
 
-To check the embedded UI against isolated data, build first (`go build -o <tmp>/dtc .`; `go run .`
+To check the embedded frontend in a browser against isolated data, build first (`go build -o <tmp>/dtc .`; `go run .`
 with an overridden `HOME` tries to download the Go toolchain there), then run
 `HOME=<tmp> MISO_SERVER_PORT=17788 MISO_DTC_OPEN_URL=false <tmp>/dtc`; its SQLite file is
 `<tmp>/.dtc/dtc.db`. Seed tickets, comments and Home Options over the HTTP API.

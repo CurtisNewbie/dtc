@@ -6,14 +6,15 @@ A ticket records an idea together with the approach already decided for working 
 is not lost. Tickets are stored in a local SQLite database (`~/.dtc/dtc.db`); the service listens on
 `127.0.0.1:7788` only. An agent can read tickets, update them and append comments on request.
 
-The web UI manages saved Home Options that autocomplete the free-text Home field on Tickets, alongside
+The app manages saved Home Options that autocomplete the free-text Home field on Tickets, alongside
 the Tickets and Deleted tabs.
 
 Built with Go, [miso](https://github.com/curtisnewbie/miso) and an embedded JavaScript frontend.
 
 ## Desktop app
 
-Build the backend, the desktop app, and the app bundle into gitignored `bin/`.
+Build the desktop app into gitignored `bin/`. The script builds the desktop shell and the dtc
+backend, then bundles both.
 
 ```
 ./scripts/build-app.sh
@@ -25,10 +26,11 @@ Launch the desktop app.
 open bin/Dtc.app
 ```
 
-`Dtc.app` contains both the desktop app and the dtc backend. On launch the app checks
-`http://127.0.0.1:7788`. If dtc already responds there, the app shows a local error page naming the
-URL and leaves the running backend alone. If nothing responds, the app starts its bundled dtc, waits
-for the URL to respond, and loads the UI. Closing the app stops the backend it started.
+`Dtc.app` is the desktop app and contains both the desktop shell and the dtc backend. You do not
+start the backend separately. On launch the app checks `http://127.0.0.1:7788`. If dtc already
+responds there, the app shows a local error page naming the URL and leaves the running backend
+alone. If nothing responds, the app starts its bundled dtc, waits for the URL to respond, and loads
+the UI. Closing the app stops the backend it started.
 
 The backend writes its output to `~/.dtc/dtc.log`. The log rotates at 10 MiB per file, keeps at most
 3 backups, and deletes backups older than 30 days. If the backend fails to start, the local error
