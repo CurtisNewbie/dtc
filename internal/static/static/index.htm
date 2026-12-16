@@ -1769,6 +1769,27 @@
     byId('create-dialog').close();
   }
 
+  function bindBackdropClose(id, close, guard) {
+    var dialog = byId(id);
+    var pressTarget = null;
+    document.addEventListener('pointerdown', function (event) {
+      pressTarget = event.target;
+    }, true);
+    dialog.addEventListener('pointerup', function (event) {
+      var eligible = DtcTicketLogic.backdropCloseEligible(pressTarget, event.target, dialog);
+      pressTarget = null;
+      if (eligible && (!guard || guard())) {
+        close();
+      }
+    });
+    document.addEventListener('pointerup', function () {
+      pressTarget = null;
+    });
+    document.addEventListener('pointercancel', function () {
+      pressTarget = null;
+    });
+  }
+
   // Edits in the ticket dialog are unsaved until Save; the header badge says so.
   function ticketEditFields() {
     return {
@@ -3473,6 +3494,11 @@
     byId('new-picker-close').addEventListener('click', function () { byId('new-picker-dialog').close(); });
     byId('new-picker-resume').addEventListener('click', resumeNewTicketEdit);
     byId('new-picker-discard').addEventListener('click', discardSelectedNewTicketEdit);
+    bindBackdropClose('create-dialog', closeDialog);
+    bindBackdropClose('view-dialog', closeView);
+    bindBackdropClose('edit-dialog', closeEdit);
+    bindBackdropClose('home-option-dialog', closeHomeOptionDialog, function () { return !homeOptionPending; });
+    bindBackdropClose('new-picker-dialog', function () { byId('new-picker-dialog').close(); });
     byId('ticket-unsaved-edit-resume').addEventListener('click', resumeTicketEdit);
     byId('ticket-unsaved-edit-discard').addEventListener('click', discardTicketEdit);
     byId('t-diff-toggle').addEventListener('click', function () {

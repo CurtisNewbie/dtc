@@ -446,3 +446,18 @@ test('reconcileHomeFilter clears a selection that disappeared from the options',
   assert.equal(logic.reconcileHomeFilter(null, options), '');
   assert.equal(logic.reconcileHomeFilter('dtc', null), '');
 });
+
+test('backdropCloseEligible accepts only a press and release that both target the dialog element', () => {
+  const dialog = { tagName: 'DIALOG' };
+  const card = { tagName: 'FORM' };
+  const child = { tagName: 'INPUT' };
+  assert.equal(logic.backdropCloseEligible(dialog, dialog, dialog), true);
+  assert.equal(logic.backdropCloseEligible(child, dialog, dialog), false);
+  assert.equal(logic.backdropCloseEligible(dialog, child, dialog), false);
+  assert.equal(logic.backdropCloseEligible(card, dialog, dialog), false);
+  assert.equal(logic.backdropCloseEligible(dialog, card, dialog), false);
+  assert.equal(logic.backdropCloseEligible(null, dialog, dialog), false);
+  assert.equal(logic.backdropCloseEligible(dialog, null, dialog), false);
+  assert.equal(logic.backdropCloseEligible(null, null, dialog), false);
+  assert.equal(logic.backdropCloseEligible(dialog, dialog, null), false);
+});

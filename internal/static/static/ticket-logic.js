@@ -302,6 +302,10 @@
     return !quiet;
   }
 
+  function backdropCloseEligible(pressTarget, releaseTarget, dialog) {
+    return !!dialog && pressTarget === dialog && releaseTarget === dialog;
+  }
+
   function statusTone(value) {
     return Object.prototype.hasOwnProperty.call(STATUS_TONES, value) ? STATUS_TONES[value] : 'gray';
   }
@@ -481,6 +485,7 @@
     ticketSearchPlaceholder: ticketSearchPlaceholder,
     autoRefreshEligible: autoRefreshEligible,
     refreshErrorVisible: refreshErrorVisible,
+    backdropCloseEligible: backdropCloseEligible,
     formatTime: formatTime,
     commentPanel: commentPanel,
     homeOptionSearchKeyword: homeOptionSearchKeyword,
