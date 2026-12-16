@@ -536,6 +536,16 @@ test('imageUploadInFlight blocks create save while uploads are pending', () => {
   assert.equal(logic.saveEligible(null, false), true);
 });
 
+test('imageEditingEligible blocks description edits and image actions while uploads are pending or the ticket is read-only', () => {
+  assert.equal(logic.imageEditingEligible(true, 0), true);
+  assert.equal(logic.imageEditingEligible(true, 2), false);
+  assert.equal(logic.imageEditingEligible(false, 0), false);
+  assert.equal(logic.imageEditingEligible(false, 2), false);
+  assert.equal(logic.imageEditingEligible(true, null), true);
+  assert.equal(logic.imageEditingEligible(true, undefined), true);
+  assert.equal(logic.imageEditingEligible(undefined, 0), false);
+});
+
 test('ticketImagesEqual compares ordered image ids and ignores other metadata', () => {
   const a = { id: 'a', filename: 'a.png', contentType: 'image/png', size: 1, url: '/ticket/image?id=a' };
   const aOther = { id: 'a', filename: 'renamed.png', contentType: 'image/jpeg', size: 9, url: '/other' };
@@ -693,4 +703,88 @@ test('editRequestResolvesPending clears pending deletions for ok and terminal re
   assert.equal(logic.editRequestResolvesPending({ ok: false, terminal: true }), true);
   assert.equal(logic.editRequestResolvesPending({ ok: false, terminal: false }), false);
   assert.equal(logic.editRequestResolvesPending(null), false);
+});
+
+test('insertImagePlaceholders inserts at the caret or replaces the selection without extra spaces', () => {
+  const caret = logic.insertImagePlaceholders('ab', { start: 1, end: 1 }, [1]);
+  assert.equal(caret.description, 'a[image1]b');
+  const selection = logic.insertImagePlaceholders('abcd', { start: 1, end: 3 }, [1]);
+  assert.equal(selection.description, 'a[image1]d');
+});
+
+test('insertImagePlaceholders appends at the end when there is no caret state', () => {
+  assert.equal(logic.insertImagePlaceholders('hello', null, [1]).description, 'hello[image1]');
+  assert.equal(logic.insertImagePlaceholders('', undefined, [2]).description, '[image2]');
+});
+
+test('imageSelectionInsertion captures the caret or selection for a queued image batch', () => {
+  assert.deepEqual(logic.imageSelectionInsertion(2, 4), { start: 2, end: 4, inserted: 0 });
+  assert.deepEqual(logic.imageSelectionInsertion(3, 3), { start: 3, end: 3, inserted: 0 });
+  assert.equal(logic.imageSelectionInsertion(null, 1), null);
+  assert.equal(logic.imageSelectionInsertion(1, undefined), null);
+});
+
+test('insertImagePlaceholders inserts multiple placeholders space-separated in image order', () => {
+  const together = logic.insertImagePlaceholders('', { start: 0, end: 0 }, [1, 2]);
+  assert.equal(together.description, '[image1] [image2]');
+  const first = logic.insertImagePlaceholders('ab', { start: 1, end: 1 }, [3]);
+  const second = logic.insertImagePlaceholders(first.description, first, [4]);
+  assert.equal(second.description, 'a[image3] [image4]b');
+});
+
+test('imagePlaceholderLabels numbers thumbnails from the current image order', () => {
+  const a = { id: 'a', filename: 'a.png', contentType: 'image/png', size: 1, url: '/ticket/image?id=a' };
+  const b = { id: 'b', filename: 'b.png', contentType: 'image/png', size: 2, url: '/ticket/image?id=b' };
+  assert.deepEqual(logic.imagePlaceholderLabels([b, null, a]), ['[image1]', '[image2]']);
+  assert.deepEqual(logic.imagePlaceholderLabels(null), []);
+});
+
+test('imagePlaceholder formats only positive integer image numbers', () => {
+  assert.equal(logic.imagePlaceholder(1), '[image1]');
+  assert.equal(logic.imagePlaceholder(12), '[image12]');
+  for (const value of [0, -1, 1.5, NaN, Infinity, '1', null, undefined]) {
+    assert.equal(logic.imagePlaceholder(value), '', String(value));
+  }
+});
+
+test('removeImagePlaceholder removes every occurrence of the removed image placeholder and leaves other text and spacing unchanged', () => {
+  assert.equal(logic.removeImagePlaceholder('a [image1] b [image1] c', 1), 'a  b  c');
+  assert.equal(
+    logic.removeImagePlaceholder('x [IMAGE1] [image01] [image0] [image1x] [image 1] [image1] y', 1),
+    'x [IMAGE1] [image01] [image0] [image1x] [image 1]  y'
+  );
+  assert.equal(logic.removeImagePlaceholder('[image1]', 0), '[image1]');
+});
+
+test('removeImagePlaceholder renumbers every later placeholder exactly once across repeated occurrences', () => {
+  assert.equal(
+    logic.removeImagePlaceholder('[image1] x [image2] [image2] [image3] [image1]', 1),
+    ' x [image1] [image1] [image2] '
+  );
+  assert.equal(
+    logic.removeImagePlaceholder('[image1] [image2] [image3] [image4]', 2),
+    '[image1]  [image2] [image3]'
+  );
+  assert.equal(logic.removeImagePlaceholder('[image1] [image3]', 2), '[image1] [image2]');
+});
+
+test('removing a staged image renumbers remaining labels and restored draft keeps matching image order and labels', () => {
+  const a = { id: 'a', filename: 'a.png', contentType: 'image/png', size: 1, url: '/ticket/image?id=a' };
+  const b = { id: 'b', filename: 'b.png', contentType: 'image/png', size: 2, url: '/ticket/image?id=b' };
+  const c = { id: 'c', filename: 'c.png', contentType: 'image/png', size: 3, url: '/ticket/image?id=c' };
+  const removed = logic.removeStagedImageWithPlaceholder('x [image1] [image2] [image3] end', [a, b, c], 'b');
+  assert.equal(removed.description, 'x [image1]  [image2] end');
+  assert.deepEqual(logic.stagedImageIds(removed.images), ['a', 'c']);
+  assert.deepEqual(logic.imagePlaceholderLabels(removed.images), ['[image1]', '[image2]']);
+  const imageData = logic.unsavedEditImageData(removed.images);
+  const restored = logic.unsavedEditImages(imageData.images, imageData.imageIds);
+  assert.deepEqual(logic.stagedImageIds(restored), ['a', 'c']);
+  const restoredLabels = logic.imagePlaceholderLabels(restored);
+  assert.deepEqual(restoredLabels, ['[image1]', '[image2]']);
+  restoredLabels.forEach((label) => {
+    assert.ok(removed.description.includes(label), label);
+  });
+  const missing = logic.removeStagedImageWithPlaceholder('x [image1] [image2]', [a, b], 'missing');
+  assert.equal(missing.description, 'x [image1] [image2]');
+  assert.deepEqual(logic.stagedImageIds(missing.images), ['a', 'b']);
 });

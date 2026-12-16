@@ -15,3 +15,7 @@ empty until one finds a mistake here.
 - **SQLite ASCII-only case folding**: SQLite `lower()` and `LIKE` fold ASCII only, so a
   case-insensitive uniqueness check or search over user-entered text accepts duplicates or misses
   non-ASCII variants; store a Go-folded key at write time and compare/search that column.
+- **Async action captures insertion point at start**: an action that inserts into a text field after
+  async work reads the caret/selection when it completes, or allows edits that rewrite the text and
+  invalidate pending offsets while it is in flight, so the insert lands in the wrong place; capture
+  the selection when the action starts and block invalidating mutations until pending work settles.

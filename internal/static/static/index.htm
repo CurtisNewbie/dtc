@@ -314,7 +314,8 @@
   textarea.image-drop-active { border-color: var(--accent); outline: 2px dashed var(--accent); outline-offset: -2px; }
   .image-attach { display: flex; flex-direction: column; gap: 8px; }
   .image-thumbnails { display: flex; flex-wrap: wrap; gap: 10px; }
-  .image-thumb { position: relative; display: inline-flex; }
+  .image-thumb { position: relative; display: inline-flex; flex-direction: column; align-items: center; gap: 4px; }
+  .image-thumb-label { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
   .image-thumb-open {
     display: block;
     width: 96px;
@@ -984,10 +985,41 @@
   var createImageState = newImageUploadState();
   var editImageState = newImageUploadState();
 
+  function insertUploadedImagePlaceholder(config, number, task) {
+    var textarea = byId(config.textareaId);
+    if (!textarea) {
+      return;
+    }
+    var batch = task && task.batch;
+    var result = DtcTicketLogic.insertImagePlaceholders(
+      textarea.value,
+      batch ? batch.insertion : null,
+      [number]
+    );
+    textarea.value = result.description;
+    if (batch) {
+      batch.insertion = result;
+    }
+    if (typeof textarea.setSelectionRange === 'function') {
+      textarea.setSelectionRange(result.start, result.end);
+    }
+  }
+
   function makeImageFlow(config) {
     return {
       state: config.state,
       syncSaveState: config.syncSaveState,
+      canEnqueue: function () {
+        var editable = config.editable ? config.editable() : true;
+        return DtcTicketLogic.imageEditingEligible(editable, config.state.pending);
+      },
+      captureInsertion: function () {
+        var textarea = byId(config.textareaId);
+        if (!textarea) {
+          return null;
+        }
+        return DtcTicketLogic.imageSelectionInsertion(textarea.selectionStart, textarea.selectionEnd);
+      },
       reset: function (images) {
         var state = config.state;
         state.generation++;
@@ -1002,8 +1034,10 @@
         config.render();
         config.syncSaveState();
       },
-      onUploaded: function (image) {
-        config.setImages(DtcTicketLogic.addStagedImage(config.getImages(), image));
+      onUploaded: function (image, task) {
+        var images = DtcTicketLogic.addStagedImage(config.getImages(), image);
+        config.setImages(images);
+        insertUploadedImagePlaceholder(config, images.length, task);
         config.render();
         showError(config.errorId, '');
         config.onChanged();
@@ -1017,6 +1051,7 @@
   var createImageFlow = makeImageFlow({
     state: createImageState,
     fileInputId: 'f-image-file',
+    textareaId: 'f-description',
     syncSaveState: syncCreateSaveState,
     getImages: function () { return createImages; },
     setImages: function (images) { createImages = images; },
@@ -1030,6 +1065,8 @@
   var editImageFlow = makeImageFlow({
     state: editImageState,
     fileInputId: 't-image-file',
+    textareaId: 't-edit-description',
+    editable: canAddEditImages,
     syncSaveState: syncEditSaveState,
     getImages: function () { return editImages; },
     setImages: function (images) { editImages = images; },
@@ -2514,8 +2551,7 @@
     byId('t-edit-title').value = edit.title || '';
     byId('t-edit-home').value = edit.home || '';
     byId('t-edit-description').value = edit.description || '';
-    editImages = DtcTicketLogic.unsavedEditImages(edit.images, edit.imageIds);
-    renderEditImages();
+    editImageFlow.reset(DtcTicketLogic.unsavedEditImages(edit.images, edit.imageIds));
     closeHomeAutocomplete(homeAutocompletes.edit);
     syncTicketDiffAvailability();
     syncSaveVisibility();
@@ -2529,8 +2565,7 @@
     byId('t-edit-title').value = base.title;
     byId('t-edit-home').value = base.home;
     byId('t-edit-description').value = base.description;
-    editImages = ticketEditImageBaseline();
-    renderEditImages();
+    editImageFlow.reset(ticketEditImageBaseline());
     closeHomeAutocomplete(homeAutocompletes.edit);
     syncTicketDiffAvailability();
     syncSaveVisibility();
@@ -3057,8 +3092,7 @@
     byId('f-home').value = edit.home || '';
     byId('f-description').value = edit.description || '';
     byId('f-status').value = edit.status;
-    createImages = DtcTicketLogic.unsavedEditImages(edit.images, edit.imageIds);
-    renderCreateImages();
+    createImageFlow.reset(DtcTicketLogic.unsavedEditImages(edit.images, edit.imageIds));
     closeHomeAutocomplete(homeAutocompletes.create);
     createNewEditId = edit.recordId;
     byId('form-error').hidden = true;
@@ -3340,7 +3374,7 @@
     var editable = !!ticket.editable;
     byId('t-edit-title').disabled = !editable;
     byId('t-edit-home').disabled = !editable;
-    byId('t-edit-description').disabled = !editable;
+    byId('t-edit-description').disabled = !DtcTicketLogic.imageEditingEligible(editable, editImageState.pending);
     if (!preserveFields) {
       byId('t-edit-title').value = ticket.title;
       byId('t-edit-home').value = ticket.home;
@@ -3591,7 +3625,7 @@
     node.hidden = !message;
   }
 
-  function imageThumbNode(image, onRemove) {
+  function imageThumbNode(image, label, onRemove) {
     var wrap = document.createElement('div');
     wrap.className = 'image-thumb';
     var open = document.createElement('button');
@@ -3607,6 +3641,10 @@
       openImagePreview(image);
     });
     wrap.appendChild(open);
+    var labelNode = document.createElement('span');
+    labelNode.className = 'image-thumb-label';
+    labelNode.textContent = label;
+    wrap.appendChild(labelNode);
     if (onRemove) {
       var remove = document.createElement('button');
       remove.type = 'button';
@@ -3649,9 +3687,10 @@
       return;
     }
     var list = DtcTicketLogic.ticketImages(images);
+    var labels = DtcTicketLogic.imagePlaceholderLabels(list);
     container.textContent = '';
-    list.forEach(function (image) {
-      container.appendChild(imageThumbNode(image, null));
+    list.forEach(function (image, index) {
+      container.appendChild(imageThumbNode(image, labels[index], null));
     });
     container.hidden = list.length === 0;
   }
@@ -3663,11 +3702,21 @@
     }
     var images = DtcTicketLogic.ticketImages(config.getImages());
     config.setImages(images);
+    var labels = DtcTicketLogic.imagePlaceholderLabels(images);
     var canRemove = config.canRemove ? config.canRemove() : true;
     container.textContent = '';
-    images.forEach(function (image) {
-      container.appendChild(imageThumbNode(image, canRemove ? function () {
-        config.setImages(DtcTicketLogic.removeStagedImage(config.getImages(), image.id));
+    images.forEach(function (image, index) {
+      container.appendChild(imageThumbNode(image, labels[index], canRemove ? function () {
+        var textarea = config.textareaId ? byId(config.textareaId) : null;
+        var updated = DtcTicketLogic.removeStagedImageWithPlaceholder(
+          textarea ? textarea.value : '',
+          config.getImages(),
+          image.id
+        );
+        if (textarea) {
+          textarea.value = updated.description;
+        }
+        config.setImages(updated.images);
         config.render();
         config.onRemoved();
       } : null));
@@ -3675,22 +3724,42 @@
     container.hidden = images.length === 0;
   }
 
-  function setEditImageControlsVisible(visible) {
+  function setImageInputsDisabled(textareaId, pickId, fileId, disabled) {
+    var description = byId(textareaId);
+    if (description) {
+      description.disabled = disabled;
+    }
+    var pick = byId(pickId);
+    if (pick) {
+      pick.disabled = disabled;
+    }
+    var file = byId(fileId);
+    if (file) {
+      file.disabled = disabled;
+    }
+  }
+
+  function syncEditImageControls() {
+    var editable = canAddEditImages();
+    var eligible = DtcTicketLogic.imageEditingEligible(editable, editImageState.pending);
     var actions = byId('t-image-actions');
     if (actions) {
-      actions.hidden = !visible;
+      actions.hidden = !editable;
     }
     var pick = byId('t-image-pick');
     if (pick) {
-      pick.hidden = !visible;
-      pick.disabled = !visible;
+      pick.hidden = !editable;
     }
+    setImageInputsDisabled('t-edit-description', 't-image-pick', 't-image-file', !eligible);
   }
 
   function renderEditImages() {
     renderStagedImages({
       containerId: 't-images',
-      canRemove: canAddEditImages,
+      textareaId: 't-edit-description',
+      canRemove: function () {
+        return DtcTicketLogic.imageEditingEligible(canAddEditImages(), editImageState.pending);
+      },
       getImages: function () { return editImages; },
       setImages: function (images) { editImages = images; },
       render: renderEditImages,
@@ -3700,10 +3769,11 @@
         syncTicketEditChangeUi();
       }
     });
-    setEditImageControlsVisible(canAddEditImages());
+    syncEditImageControls();
   }
 
   function syncEditSaveState() {
+    syncEditImageControls();
     var allowed = DtcTicketLogic.saveEligible(editImageState.pending, ticketSavePending);
     var save = byId('t-save');
     if (save) {
@@ -3715,9 +3785,18 @@
     }
   }
 
+  function syncCreateImageControls() {
+    var eligible = DtcTicketLogic.imageEditingEligible(true, createImageState.pending);
+    setImageInputsDisabled('f-description', 'f-image-pick', 'f-image-file', !eligible);
+  }
+
   function renderCreateImages() {
     renderStagedImages({
       containerId: 'f-images',
+      textareaId: 'f-description',
+      canRemove: function () {
+        return DtcTicketLogic.imageEditingEligible(true, createImageState.pending);
+      },
       getImages: function () { return createImages; },
       setImages: function (images) { createImages = images; },
       render: renderCreateImages,
@@ -3726,9 +3805,11 @@
         syncNewTicketEdits();
       }
     });
+    syncCreateImageControls();
   }
 
   function syncCreateSaveState() {
+    syncCreateImageControls();
     var button = byId('create-submit');
     if (button) {
       button.disabled = !DtcTicketLogic.saveEligible(createImageState.pending, createSubmitPending);
@@ -3736,15 +3817,17 @@
   }
 
   function enqueueImageFiles(flow, files) {
-    if (!files || !files.length) {
+    if (!files || !files.length || !flow.canEnqueue()) {
       return;
     }
     var gen = flow.state.generation;
+    var batch = { insertion: flow.captureInsertion() };
     for (var i = 0; i < files.length; i++) {
-      flow.state.queue.push({ file: files[i] });
+      flow.state.queue.push({ file: files[i], batch: batch });
       flow.state.pending++;
     }
     flow.syncSaveState();
+    flow.render();
     if (!flow.state.running) {
       flow.state.running = true;
       pumpImageUploads(flow, gen);
@@ -3755,7 +3838,7 @@
     try {
       while (gen === flow.state.generation && flow.state.queue.length > 0) {
         var task = flow.state.queue.shift();
-        await uploadImageFile(flow, task.file, gen);
+        await uploadImageFile(flow, task, gen);
       }
     } finally {
       if (gen === flow.state.generation) {
@@ -3765,9 +3848,9 @@
     }
   }
 
-  async function uploadImageFile(flow, file, gen) {
+  async function uploadImageFile(flow, task, gen) {
     var form = new FormData();
-    form.append('file', file);
+    form.append('file', task.file);
     try {
       var image = await requestData('/ticket/image', {
         method: 'POST',
@@ -3776,7 +3859,7 @@
       if (gen !== flow.state.generation) {
         return;
       }
-      flow.onUploaded(image);
+      flow.onUploaded(image, task);
     } catch (err) {
       if (gen !== flow.state.generation) {
         return;
@@ -3786,6 +3869,7 @@
       if (gen === flow.state.generation) {
         flow.state.pending = Math.max(0, flow.state.pending - 1);
         flow.syncSaveState();
+        flow.render();
       }
     }
   }
@@ -3795,6 +3879,9 @@
   }
 
   function onImagePaste(event, flow) {
+    if (!flow.canEnqueue()) {
+      return;
+    }
     var files = clipboardImageFiles(event);
     if (files.length === 0) {
       return;
@@ -3812,7 +3899,7 @@
   }
 
   function onImageDragOver(event, textarea) {
-    if (!hasDraggedFiles(event)) {
+    if (textarea.disabled || !hasDraggedFiles(event)) {
       return;
     }
     event.preventDefault();
@@ -3827,6 +3914,9 @@
   }
 
   function onImageDrop(event, flow, textarea) {
+    if (!flow.canEnqueue()) {
+      return;
+    }
     var dt = event && event.dataTransfer;
     if (!dt || !dt.files || dt.files.length === 0) {
       return;
@@ -3999,7 +4089,9 @@
     });
     byId('create-form').addEventListener('input', scheduleNewTicketEditSave);
     byId('f-image-pick').addEventListener('click', function () {
-      byId('f-image-file').click();
+      if (createImageFlow.canEnqueue()) {
+        byId('f-image-file').click();
+      }
     });
     byId('f-image-file').addEventListener('change', function () {
       var input = byId('f-image-file');
@@ -4020,14 +4112,13 @@
       onImageDrop(event, createImageFlow, createDescription);
     });
     byId('t-image-pick').addEventListener('click', function () {
-      if (!canAddEditImages()) {
-        return;
+      if (editImageFlow.canEnqueue()) {
+        byId('t-image-file').click();
       }
-      byId('t-image-file').click();
     });
     byId('t-image-file').addEventListener('change', function () {
       var input = byId('t-image-file');
-      if (canAddEditImages()) {
+      if (editImageFlow.canEnqueue()) {
         enqueueImageFiles(editImageFlow, input.files);
       }
       input.value = '';

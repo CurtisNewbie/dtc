@@ -30,6 +30,9 @@
   var CONTEXT_LINES = 3;
   var DEFAULT_LIST_PAGE_SIZE = 15;
   var HOME_AUTOCOMPLETE_PAGE_SIZE = 10;
+  var IMAGE_PLACEHOLDER_PREFIX = '[image';
+  var IMAGE_PLACEHOLDER_SUFFIX = ']';
+  var IMAGE_PLACEHOLDER_DIGITS = '[1-9]\\d*';
   var CELL_KIND_ID = 'id';
   var CELL_KIND_TEXT = 'text';
   var CELL_KIND_STATUS = 'status';
@@ -469,6 +472,90 @@
     return '/ticket/image?id=' + id;
   }
 
+  function isPositiveInteger(value) {
+    return typeof value === 'number' && isFinite(value) && value >= 1 && Math.floor(value) === value;
+  }
+
+  function escapeRegExp(value) {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  var IMAGE_PLACEHOLDER_PATTERN = new RegExp(
+    escapeRegExp(IMAGE_PLACEHOLDER_PREFIX) + '(' + IMAGE_PLACEHOLDER_DIGITS + ')' +
+      escapeRegExp(IMAGE_PLACEHOLDER_SUFFIX),
+    'g'
+  );
+
+  function imagePlaceholder(number) {
+    if (!isPositiveInteger(number)) {
+      return '';
+    }
+    return IMAGE_PLACEHOLDER_PREFIX + number + IMAGE_PLACEHOLDER_SUFFIX;
+  }
+
+  function imagePlaceholderLabels(images) {
+    return ticketImages(images).map(function (image, index) {
+      return imagePlaceholder(index + 1);
+    });
+  }
+
+  function imageSelectionInsertion(start, end) {
+    if (typeof start !== 'number' || !isFinite(start) || typeof end !== 'number' || !isFinite(end)) {
+      return null;
+    }
+    return { start: start, end: end, inserted: 0 };
+  }
+
+  function insertImagePlaceholders(description, insertion, numbers) {
+    var text = typeof description === 'string' ? description : '';
+    var from = insertion && typeof insertion.start === 'number' && isFinite(insertion.start)
+      ? insertion.start
+      : text.length;
+    var to = insertion && typeof insertion.end === 'number' && isFinite(insertion.end)
+      ? insertion.end
+      : from;
+    from = Math.max(0, Math.min(text.length, from));
+    to = Math.max(from, Math.min(text.length, to));
+    var previous = insertion && typeof insertion.inserted === 'number' && insertion.inserted > 0
+      ? insertion.inserted
+      : 0;
+    var tokens = [];
+    (Array.isArray(numbers) ? numbers : [numbers]).forEach(function (number) {
+      var token = imagePlaceholder(number);
+      if (token !== '') {
+        tokens.push(token);
+      }
+    });
+    if (tokens.length === 0) {
+      return { description: text, start: from, end: to, inserted: previous };
+    }
+    var inserted = (previous > 0 ? ' ' : '') + tokens.join(' ');
+    var caret = from + inserted.length;
+    return {
+      description: text.slice(0, from) + inserted + text.slice(to),
+      start: caret,
+      end: caret,
+      inserted: previous + tokens.length
+    };
+  }
+
+  function removeImagePlaceholder(description, number) {
+    var text = typeof description === 'string' ? description : '';
+    if (!isPositiveInteger(number)) {
+      return text;
+    }
+    return text.replace(IMAGE_PLACEHOLDER_PATTERN, function (token, digits) {
+      var tokenNumber = parseInt(digits, 10);
+      if (tokenNumber === number) {
+        return '';
+      }
+      if (tokenNumber > number) {
+        return imagePlaceholder(tokenNumber - 1);
+      }
+      return token;
+    });
+  }
+
   function normalizeTicketImage(image) {
     if (!image || typeof image !== 'object') {
       return null;
@@ -512,6 +599,25 @@
     return ticketImages(images).filter(function (image) {
       return image.id !== id;
     });
+  }
+
+  function removeStagedImageWithPlaceholder(description, images, id) {
+    var list = ticketImages(images);
+    var index = -1;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id === id) {
+        index = i;
+        break;
+      }
+    }
+    var text = typeof description === 'string' ? description : '';
+    if (index < 0) {
+      return { description: text, images: list };
+    }
+    return {
+      description: removeImagePlaceholder(text, index + 1),
+      images: removeStagedImage(list, id)
+    };
   }
 
   function unsavedEditImages(images, imageIds) {
@@ -573,6 +679,10 @@
 
   function saveEligible(uploadPending, savePending) {
     return !imageUploadInFlight(uploadPending) && !savePending;
+  }
+
+  function imageEditingEligible(editable, pending) {
+    return !!editable && !imageUploadInFlight(pending);
   }
 
   function newTicketUnsavedEditEligible(title, description, images) {
@@ -693,13 +803,20 @@
     homeAutocompleteIndex: homeAutocompleteIndex,
     homeAutocompleteSelected: homeAutocompleteSelected,
     imageUrl: imageUrl,
+    imagePlaceholder: imagePlaceholder,
+    imagePlaceholderLabels: imagePlaceholderLabels,
+    imageSelectionInsertion: imageSelectionInsertion,
+    insertImagePlaceholders: insertImagePlaceholders,
+    removeImagePlaceholder: removeImagePlaceholder,
     ticketImages: ticketImages,
     unsavedEditImages: unsavedEditImages,
     unsavedEditImageData: unsavedEditImageData,
     addStagedImage: addStagedImage,
     removeStagedImage: removeStagedImage,
+    removeStagedImageWithPlaceholder: removeStagedImageWithPlaceholder,
     stagedImageIds: stagedImageIds,
     imageUploadInFlight: imageUploadInFlight,
+    imageEditingEligible: imageEditingEligible,
     saveEligible: saveEligible,
     newTicketUnsavedEditEligible: newTicketUnsavedEditEligible,
     clipboardFiles: clipboardFiles,

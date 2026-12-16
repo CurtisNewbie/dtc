@@ -70,3 +70,8 @@ _Avoid_: Draft, autosave, backup
 An image attached to a **Ticket**'s description, stored in the ticket box and returned with the
 ticket's metadata. Images can be added or removed while the ticket's fields are editable.
 _Avoid_: Attachment, Photo, Screenshot, Picture
+
+**Image Placeholder**:
+A token in a **Ticket**'s description naming a **Ticket Image** by its 1-based order, written
+`[image1]`, `[image2]`, and so on.
+_Avoid_: Image marker, image reference, image slot
