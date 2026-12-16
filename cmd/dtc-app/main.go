@@ -14,27 +14,28 @@ const (
 )
 
 func main() {
-	w := webview.New(enableDevTools)
-	defer w.Destroy()
-	w.SetTitle(windowTitle)
-	w.SetSize(1200, 800, webview.HintNone)
-
 	opts, err := defaultSupervisorOptions()
 	if err != nil {
-		w.SetHtml(errorPageHTML("dtc failed to start: " + err.Error() + "."))
-		w.Run()
+		runWindow(launchResult{errorPage: errorPageHTML("dtc failed to start: " + err.Error() + ".")}, "")
 		return
 	}
 
 	sup := newSupervisor(opts)
 	defer sup.stop()
 	setQuitHook(sup.stop)
-	registerTerminationHook()
 	handleSignals(sup)
 
-	result := sup.launch()
+	runWindow(sup.launch(), sup.backendURL())
+}
+
+func runWindow(result launchResult, url string) {
+	w := webview.New(enableDevTools)
+	defer w.Destroy()
+	registerTerminationHook()
+	w.SetTitle(windowTitle)
+	w.SetSize(1200, 800, webview.HintNone)
 	if result.ready {
-		w.Navigate(sup.backendURL())
+		w.Navigate(url)
 	} else {
 		w.SetHtml(result.errorPage)
 	}
