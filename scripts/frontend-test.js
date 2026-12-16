@@ -788,3 +788,118 @@ test('removing a staged image renumbers remaining labels and restored draft keep
   assert.equal(missing.description, 'x [image1] [image2]');
   assert.deepEqual(logic.stagedImageIds(missing.images), ['a', 'b']);
 });
+
+function makeImageFlowHarness(overrides) {
+  const calls = [];
+  const state = { generation: 0, pending: 0, queue: [], running: false };
+  let images = [];
+  const config = Object.assign({
+    state,
+    syncSaveState: () => calls.push(['syncSaveState']),
+    getImages: () => images,
+    setImages: (value) => {
+      images = value;
+      calls.push(['setImages', value]);
+    },
+    render: () => calls.push(['render']),
+    editable: () => true,
+    onChanged: () => calls.push(['onChanged'])
+  }, overrides || {});
+  const hooks = {
+    captureInsertion: () => {
+      calls.push(['captureInsertion']);
+      return { start: 1, end: 2, inserted: 0 };
+    },
+    resetFileInput: () => calls.push(['resetFileInput']),
+    insertPlaceholder: (number, task) => calls.push(['insertPlaceholder', number, task]),
+    clearError: () => calls.push(['clearError']),
+    showError: (message) => calls.push(['showError', message])
+  };
+  return {
+    flow: logic.imageFlow(config, hooks),
+    state,
+    calls,
+    getImages: () => images
+  };
+}
+
+test('imageFlow exposes render and refreshes the configured image UI', () => {
+  const harness = makeImageFlowHarness();
+  assert.equal(typeof harness.flow.render, 'function');
+  harness.flow.render();
+  assert.deepEqual(harness.calls, [['render']]);
+});
+
+test('imageFlow exposes state and syncSaveState', () => {
+  const harness = makeImageFlowHarness();
+  assert.equal(harness.flow.state, harness.state);
+  harness.flow.syncSaveState();
+  assert.deepEqual(harness.calls, [['syncSaveState']]);
+});
+
+test('imageFlow canEnqueue requires an editable target and no pending uploads', () => {
+  const harness = makeImageFlowHarness();
+  assert.equal(harness.flow.canEnqueue(), true);
+  harness.state.pending = 1;
+  assert.equal(harness.flow.canEnqueue(), false);
+  harness.state.pending = 0;
+  const readonly = makeImageFlowHarness({ editable: () => false });
+  assert.equal(readonly.flow.canEnqueue(), false);
+});
+
+test('imageFlow captureInsertion delegates to the textarea selection hook', () => {
+  const harness = makeImageFlowHarness();
+  assert.deepEqual(harness.flow.captureInsertion(), { start: 1, end: 2, inserted: 0 });
+  assert.deepEqual(harness.calls, [['captureInsertion']]);
+});
+
+test('imageFlow reset cancels generation, clears pending queue, resets the file input, normalizes images and rerenders', () => {
+  const harness = makeImageFlowHarness();
+  harness.state.generation = 2;
+  harness.state.pending = 3;
+  harness.state.queue = [{ file: {}, batch: {} }];
+  harness.state.running = true;
+  const image = { id: 'a', filename: 'a.png', contentType: 'image/png', size: 4, url: '/ticket/image?id=a' };
+  harness.flow.reset([image, null, { id: '' }]);
+  assert.equal(harness.state.generation, 3);
+  assert.equal(harness.state.pending, 0);
+  assert.deepEqual(harness.state.queue, []);
+  assert.equal(harness.state.running, false);
+  assert.deepEqual(harness.getImages(), [image]);
+  assert.deepEqual(harness.calls, [
+    ['resetFileInput'],
+    ['setImages', [image]],
+    ['render'],
+    ['syncSaveState']
+  ]);
+});
+
+test('imageFlow onUploaded appends the staged image, inserts its placeholder, rerenders, clears the error and notifies change', () => {
+  const harness = makeImageFlowHarness();
+  const existing = { id: 'a', filename: 'a.png', contentType: 'image/png', size: 1, url: '/ticket/image?id=a' };
+  const added = { id: 'b', filename: 'b.png', contentType: 'image/png', size: 2, url: '/ticket/image?id=b' };
+  const task = { file: {}, batch: { insertion: { start: 0, end: 0, inserted: 0 } } };
+  harness.flow.reset([existing]);
+  harness.calls.length = 0;
+  harness.flow.onUploaded(added, task);
+  assert.deepEqual(harness.getImages(), [existing, added]);
+  assert.deepEqual(harness.calls, [
+    ['setImages', [existing, added]],
+    ['insertPlaceholder', 2, task],
+    ['render'],
+    ['clearError'],
+    ['onChanged']
+  ]);
+});
+
+test('imageFlow onError shows the upload error message with a fallback', () => {
+  const harness = makeImageFlowHarness();
+  harness.flow.onError(new Error('Upload failed: too large'));
+  harness.flow.onError({});
+  harness.flow.onError(null);
+  assert.deepEqual(harness.calls, [
+    ['showError', 'Upload failed: too large'],
+    ['showError', 'Upload failed'],
+    ['showError', 'Upload failed']
+  ]);
+});

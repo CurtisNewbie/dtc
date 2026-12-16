@@ -743,6 +743,45 @@
     };
   }
 
+  function imageFlow(config, hooks) {
+    return {
+      state: config.state,
+      syncSaveState: config.syncSaveState,
+      render: function () {
+        config.render();
+      },
+      canEnqueue: function () {
+        var editable = config.editable ? config.editable() : true;
+        return imageEditingEligible(editable, config.state.pending);
+      },
+      captureInsertion: function () {
+        return hooks.captureInsertion();
+      },
+      reset: function (images) {
+        var state = config.state;
+        state.generation++;
+        state.pending = 0;
+        state.queue = [];
+        state.running = false;
+        hooks.resetFileInput();
+        config.setImages(ticketImages(images));
+        config.render();
+        config.syncSaveState();
+      },
+      onUploaded: function (image, task) {
+        var images = addStagedImage(config.getImages(), image);
+        config.setImages(images);
+        hooks.insertPlaceholder(images.length, task);
+        config.render();
+        hooks.clearError();
+        config.onChanged();
+      },
+      onError: function (err) {
+        hooks.showError(err && err.message ? err.message : 'Upload failed');
+      }
+    };
+  }
+
   return {
     OP_EQ: OP_EQ,
     OP_DEL: OP_DEL,
@@ -822,6 +861,7 @@
     clipboardFiles: clipboardFiles,
     ticketImagesEqual: ticketImagesEqual,
     imageChanges: imageChanges,
+    imageFlow: imageFlow,
     resolveTheme: resolveTheme,
     toggleTheme: toggleTheme,
     themeLabel: themeLabel,

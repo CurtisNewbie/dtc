@@ -1006,13 +1006,7 @@
   }
 
   function makeImageFlow(config) {
-    return {
-      state: config.state,
-      syncSaveState: config.syncSaveState,
-      canEnqueue: function () {
-        var editable = config.editable ? config.editable() : true;
-        return DtcTicketLogic.imageEditingEligible(editable, config.state.pending);
-      },
+    return DtcTicketLogic.imageFlow(config, {
       captureInsertion: function () {
         var textarea = byId(config.textareaId);
         if (!textarea) {
@@ -1020,32 +1014,22 @@
         }
         return DtcTicketLogic.imageSelectionInsertion(textarea.selectionStart, textarea.selectionEnd);
       },
-      reset: function (images) {
-        var state = config.state;
-        state.generation++;
-        state.pending = 0;
-        state.queue = [];
-        state.running = false;
+      resetFileInput: function () {
         var fileInput = byId(config.fileInputId);
         if (fileInput) {
           fileInput.value = '';
         }
-        config.setImages(DtcTicketLogic.ticketImages(images));
-        config.render();
-        config.syncSaveState();
       },
-      onUploaded: function (image, task) {
-        var images = DtcTicketLogic.addStagedImage(config.getImages(), image);
-        config.setImages(images);
-        insertUploadedImagePlaceholder(config, images.length, task);
-        config.render();
+      insertPlaceholder: function (number, task) {
+        insertUploadedImagePlaceholder(config, number, task);
+      },
+      clearError: function () {
         showError(config.errorId, '');
-        config.onChanged();
       },
-      onError: function (err) {
-        showError(config.errorId, err && err.message ? err.message : 'Upload failed');
+      showError: function (message) {
+        showError(config.errorId, message);
       }
-    };
+    });
   }
 
   var createImageFlow = makeImageFlow({
