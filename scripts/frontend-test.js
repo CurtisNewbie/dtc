@@ -115,14 +115,17 @@ test('statusChangeOutcome closes only when Title, Home and Description match the
   assert.equal(logic.statusChangeOutcome({ title: 'Title', home: 'Home', description: 'Changed' }, saved), 'stay');
 });
 
-test('rowActions shows View and Edit on every live row', () => {
-  assert.deepEqual(logic.rowActions({ editable: true }, false), ['view', 'edit']);
-  assert.deepEqual(logic.rowActions({ editable: false }, false), ['view', 'edit']);
+test('rowActions shows Edit only on every live row', () => {
+  assert.deepEqual(logic.rowActions({ editable: true }, false), ['edit']);
+  assert.deepEqual(logic.rowActions({ editable: false }, false), ['edit']);
 });
 
-test('rowActions offers View and Restore on deleted rows', () => {
-  assert.deepEqual(logic.rowActions({ editable: true, restorable: true }, true), ['view', 'restore']);
-  assert.deepEqual(logic.rowActions({ editable: false, restorable: true }, true), ['view', 'restore']);
+test('rowActions offers Restore only on restorable deleted rows and no action otherwise', () => {
+  assert.deepEqual(logic.rowActions({ editable: true, restorable: true }, true), ['restore']);
+  assert.deepEqual(logic.rowActions({ editable: false, restorable: true }, true), ['restore']);
+  assert.deepEqual(logic.rowActions({ editable: true, restorable: false }, true), []);
+  assert.deepEqual(logic.rowActions({ editable: false }, true), []);
+  assert.deepEqual(logic.rowActions(null, true), []);
 });
 
 test('field descriptors keep Title, Home and Description ordering', () => {
@@ -347,14 +350,12 @@ test('refreshErrorVisible keeps background failures silent and manual failures v
   assert.equal(logic.refreshErrorVisible(true), false);
 });
 
-test('ticket table columns place Created At between Home and Updated At with labels, fields and cell kinds', () => {
-  assert.equal(logic.CELL_KIND_ID, 'id');
+test('ticket table columns omit Record ID and keep the remaining order with labels, fields and cell kinds', () => {
   assert.equal(logic.CELL_KIND_TEXT, 'text');
   assert.equal(logic.CELL_KIND_STATUS, 'status');
   assert.equal(logic.CELL_KIND_TIME, 'time');
   assert.equal(logic.CELL_KIND_ACTIONS, 'actions');
   assert.deepEqual(logic.TICKET_TABLE_COLUMNS, [
-    { key: 'id', label: 'Record ID', field: 'id', kind: logic.CELL_KIND_ID },
     { key: 'title', label: 'Title', field: 'title', kind: logic.CELL_KIND_TEXT },
     { key: 'status', label: 'Status', field: 'status', kind: logic.CELL_KIND_STATUS },
     { key: 'home', label: 'Home', field: 'home', kind: logic.CELL_KIND_TEXT },
@@ -374,7 +375,6 @@ test('ticket table rows map createdAt to the Created At cell for live and delete
     updatedAt: 1700000060000
   };
   const expected = [
-    { key: 'id', kind: logic.CELL_KIND_ID, value: 't-1' },
     { key: 'title', kind: logic.CELL_KIND_TEXT, value: 'Title' },
     { key: 'status', kind: logic.CELL_KIND_STATUS, value: 'draft' },
     { key: 'home', kind: logic.CELL_KIND_TEXT, value: 'dtc' },

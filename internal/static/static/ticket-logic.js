@@ -9,7 +9,6 @@
   var OP_EQ = 'eq';
   var OP_DEL = 'del';
   var OP_INS = 'ins';
-  var ACTION_VIEW = 'view';
   var ACTION_EDIT = 'edit';
   var ACTION_RESTORE = 'restore';
   var TAB_TICKETS = 'tickets';
@@ -33,7 +32,6 @@
   var IMAGE_PLACEHOLDER_PREFIX = '[image';
   var IMAGE_PLACEHOLDER_SUFFIX = ']';
   var IMAGE_PLACEHOLDER_DIGITS = '[1-9]\\d*';
-  var CELL_KIND_ID = 'id';
   var CELL_KIND_TEXT = 'text';
   var CELL_KIND_STATUS = 'status';
   var CELL_KIND_TIME = 'time';
@@ -50,7 +48,6 @@
     { key: 'description', label: 'Description', multiline: true }
   ];
   var TICKET_TABLE_COLUMNS = [
-    { key: 'id', label: 'Record ID', field: 'id', kind: CELL_KIND_ID },
     { key: 'title', label: 'Title', field: 'title', kind: CELL_KIND_TEXT },
     { key: 'status', label: 'Status', field: 'status', kind: CELL_KIND_STATUS },
     { key: 'home', label: 'Home', field: 'home', kind: CELL_KIND_TEXT },
@@ -241,13 +238,9 @@
 
   function rowActions(ticket, deleted) {
     if (deleted) {
-      var actions = [ACTION_VIEW];
-      if (ticket && ticket.restorable) {
-        actions.push(ACTION_RESTORE);
-      }
-      return actions;
+      return ticket && ticket.restorable ? [ACTION_RESTORE] : [];
     }
-    return [ACTION_VIEW, ACTION_EDIT];
+    return [ACTION_EDIT];
   }
 
   function formatTime(value) {
@@ -786,7 +779,6 @@
     OP_EQ: OP_EQ,
     OP_DEL: OP_DEL,
     OP_INS: OP_INS,
-    ACTION_VIEW: ACTION_VIEW,
     ACTION_EDIT: ACTION_EDIT,
     ACTION_RESTORE: ACTION_RESTORE,
     TAB_TICKETS: TAB_TICKETS,
@@ -797,7 +789,6 @@
     THEME_KEY: THEME_KEY,
     CONTEXT_LINES: CONTEXT_LINES,
     DEFAULT_LIST_PAGE_SIZE: DEFAULT_LIST_PAGE_SIZE,
-    CELL_KIND_ID: CELL_KIND_ID,
     CELL_KIND_TEXT: CELL_KIND_TEXT,
     CELL_KIND_STATUS: CELL_KIND_STATUS,
     CELL_KIND_TIME: CELL_KIND_TIME,
