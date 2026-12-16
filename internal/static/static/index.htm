@@ -635,6 +635,7 @@
   <section id="tickets-view">
   <div class="filters">
     <input id="filter-q" type="search" placeholder="Search title, home, description" aria-label="Search tickets">
+    <select id="filter-home" aria-label="Home"></select>
     <div id="status-filter" class="status-filter">
       <button id="status-toggle" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="status-menu">
         <span id="status-summary">All statuses</span>
@@ -894,6 +895,7 @@
   var keywordTimer = null;
   var homeKeywordTimer = null;
   var homeListSeq = 0;
+  var homeFilterSeq = 0;
   var homeOptionPending = false;
   var editingHomeOption = null;
   var homeAutocompletes = {};
@@ -1010,18 +1012,14 @@
   }
 
   function listUrl(page) {
-    var params = new URLSearchParams();
-    params.set('page', page);
-    params.set('size', state.size);
-    var keyword = byId('filter-q').value.trim();
-    if (keyword !== '') {
-      params.set('q', keyword);
-    }
-    selectedStatuses().forEach(function (status) {
-      params.append('status', status);
-    });
-    var endpoint = state.tab === 'deleted' ? '/ticket/deleted' : '/ticket/list';
-    return endpoint + '?' + params.toString();
+    return DtcTicketLogic.ticketListUrl(
+      state.tab,
+      page,
+      state.size,
+      byId('filter-q').value,
+      selectedStatuses(),
+      byId('filter-home').value
+    );
   }
 
   async function loadList(page) {
@@ -1254,17 +1252,69 @@
   }
 
   function filtersActive() {
-    return byId('filter-q').value.trim() !== '' || selectedStatuses().length > 0;
+    return DtcTicketLogic.ticketFiltersActive(
+      byId('filter-q').value,
+      selectedStatuses(),
+      byId('filter-home').value
+    );
   }
 
   function renderReset() {
     byId('reset').hidden = !filtersActive();
   }
 
+  function renderHomeFilterPlaceholder() {
+    byId('filter-q').placeholder = DtcTicketLogic.ticketSearchPlaceholder(byId('filter-home').value);
+  }
+
+  function renderHomeFilterOptions(raw) {
+    var options = DtcTicketLogic.homeFilterOptions(raw);
+    var select = byId('filter-home');
+    var current = select.value;
+    select.textContent = '';
+    options.forEach(function (option) {
+      var element = document.createElement('option');
+      element.value = option.value;
+      element.textContent = option.label;
+      select.appendChild(element);
+    });
+    select.value = current;
+    return options;
+  }
+
+  async function loadHomeFilterOptions() {
+    var seq = ++homeFilterSeq;
+    var data;
+    try {
+      data = await requestData(DtcTicketLogic.homeOptionListUrl(1, 200, ''));
+    } catch (err) {
+      console.warn('Failed to load Home filter options', err);
+      return;
+    }
+    if (seq !== homeFilterSeq) {
+      return;
+    }
+    var select = byId('filter-home');
+    var previous = select.value;
+    var options = renderHomeFilterOptions(data);
+    var next = DtcTicketLogic.reconcileHomeFilter(previous, options);
+    select.value = next;
+    renderHomeFilterPlaceholder();
+    if (next !== previous) {
+      renderReset();
+      await refresh(state.page);
+    }
+  }
+
   function resetFilters() {
-    byId('filter-q').value = '';
+    var cleared = DtcTicketLogic.resetTicketFilters();
+    byId('filter-q').value = cleared.keyword;
+    byId('filter-home').value = cleared.home;
+    renderHomeFilterPlaceholder();
     var boxes = document.querySelectorAll('#status-menu input');
-    Array.prototype.forEach.call(boxes, function (box) { box.checked = false; });
+    Array.prototype.forEach.call(boxes, function (box) {
+      box.checked = cleared.statuses.indexOf(box.value) !== -1;
+    });
     renderStatusSummary();
     renderReset();
     refresh(1);
@@ -1444,6 +1494,7 @@
       }
       closeHomeOptionDialog();
       await refreshHomeOptions(editing ? homeState.page : 1);
+      await loadHomeFilterOptions();
     } finally {
       setHomeOptionPending(false);
     }
@@ -1467,6 +1518,7 @@
       }
       showError('home-option-error', '');
       await refreshHomeOptions(homeState.page);
+      await loadHomeFilterOptions();
     } finally {
       setHomeOptionPending(false);
     }
@@ -3407,6 +3459,11 @@
       clearTimeout(keywordTimer);
       keywordTimer = window.setTimeout(function () { refresh(1); }, 300);
     });
+    byId('filter-home').addEventListener('change', function () {
+      renderHomeFilterPlaceholder();
+      renderReset();
+      refresh(1);
+    });
     byId('prev').addEventListener('click', function () {
       if (state.page > 1) refresh(state.page - 1);
     });
@@ -3496,6 +3553,9 @@
       syncNewTicketEdits();
     }, EDIT_SYNC_TICK_MS);
     renderReset();
+    renderHomeFilterOptions(null);
+    renderHomeFilterPlaceholder();
+    loadHomeFilterOptions();
     ticketEvents = new EventSource('/ticket/events');
     ticketEvents.addEventListener('tickets-changed', function () {
       if (DtcTicketLogic.autoRefreshEligible(state.tab, DtcTicketLogic.TRIGGER_EVENT)) {

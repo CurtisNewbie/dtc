@@ -243,6 +243,42 @@
     });
   }
 
+  function ticketListUrl(tab, page, size, keyword, statuses, home) {
+    var params = new URLSearchParams();
+    params.set('page', page);
+    params.set('size', size);
+    var q = typeof keyword === 'string' ? keyword.trim() : '';
+    if (q !== '') {
+      params.set('q', q);
+    }
+    var selectedHome = typeof home === 'string' ? home.trim() : '';
+    if (selectedHome !== '') {
+      params.set('home', selectedHome);
+    }
+    (Array.isArray(statuses) ? statuses : []).forEach(function (status) {
+      params.append('status', status);
+    });
+    var endpoint = tab === TAB_DELETED ? '/ticket/deleted' : '/ticket/list';
+    return endpoint + '?' + params.toString();
+  }
+
+  function ticketFiltersActive(keyword, statuses, home) {
+    var q = typeof keyword === 'string' ? keyword.trim() : '';
+    var picked = Array.isArray(statuses) ? statuses : [];
+    var selectedHome = typeof home === 'string' ? home.trim() : '';
+    return q !== '' || picked.length > 0 || selectedHome !== '';
+  }
+
+  function resetTicketFilters() {
+    return { keyword: '', statuses: [], home: '' };
+  }
+
+  function ticketSearchPlaceholder(home) {
+    return typeof home === 'string' && home.trim() !== ''
+      ? 'Search title, description'
+      : 'Search title, home, description';
+  }
+
   function resolveTheme(stored) {
     return stored === THEME_DARK ? THEME_DARK : THEME_LIGHT;
   }
@@ -348,6 +384,27 @@
     return names;
   }
 
+  function homeFilterOptions(data) {
+    var options = [{ value: '', label: 'All homes' }];
+    homeAutocompleteSuggestions(data).forEach(function (name) {
+      options.push({ value: name, label: name });
+    });
+    return options;
+  }
+
+  function reconcileHomeFilter(selected, options) {
+    var current = typeof selected === 'string' ? selected : '';
+    if (current === '' || !Array.isArray(options)) {
+      return '';
+    }
+    for (var i = 0; i < options.length; i++) {
+      if (options[i] && options[i].value === current) {
+        return current;
+      }
+    }
+    return '';
+  }
+
   function homeAutocompleteKeyAction(key, activeIndex, count) {
     if (key === 'Escape') {
       return 'close';
@@ -418,6 +475,10 @@
     statusChangeOutcome: statusChangeOutcome,
     rowActions: rowActions,
     ticketTableRow: ticketTableRow,
+    ticketListUrl: ticketListUrl,
+    ticketFiltersActive: ticketFiltersActive,
+    resetTicketFilters: resetTicketFilters,
+    ticketSearchPlaceholder: ticketSearchPlaceholder,
     autoRefreshEligible: autoRefreshEligible,
     refreshErrorVisible: refreshErrorVisible,
     formatTime: formatTime,
@@ -430,6 +491,8 @@
     homeOptionDeleteConfirm: homeOptionDeleteConfirm,
     homeAutocompleteUrl: homeAutocompleteUrl,
     homeAutocompleteSuggestions: homeAutocompleteSuggestions,
+    homeFilterOptions: homeFilterOptions,
+    reconcileHomeFilter: reconcileHomeFilter,
     homeAutocompleteKeyAction: homeAutocompleteKeyAction,
     homeAutocompleteIndex: homeAutocompleteIndex,
     homeAutocompleteSelected: homeAutocompleteSelected,

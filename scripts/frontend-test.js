@@ -369,3 +369,80 @@ test('ticket table rows map createdAt to the Created At cell for live and delete
   assert.deepEqual(logic.ticketTableRow(ticket), expected);
   assert.deepEqual(logic.ticketTableRow(Object.assign({}, ticket, { restorable: true })), expected);
 });
+
+test('ticketListUrl sends home only when selected for live and deleted lists', () => {
+  assert.equal(
+    logic.ticketListUrl('tickets', 2, 20, '  dtc  ', ['ready', 'draft'], ''),
+    '/ticket/list?page=2&size=20&q=dtc&status=ready&status=draft'
+  );
+  assert.equal(
+    logic.ticketListUrl('tickets', 3, 20, 'bug', ['ready'], 'dtc'),
+    '/ticket/list?page=3&size=20&q=bug&home=dtc&status=ready'
+  );
+  assert.equal(
+    logic.ticketListUrl('deleted', 1, 20, '', [], ''),
+    '/ticket/deleted?page=1&size=20'
+  );
+  assert.equal(
+    logic.ticketListUrl('deleted', 2, 20, '', [], 'portal'),
+    '/ticket/deleted?page=2&size=20&home=portal'
+  );
+});
+
+test('ticket filters count a home selection as active and reset clears every filter', () => {
+  assert.equal(logic.ticketFiltersActive('', [], ''), false);
+  assert.equal(logic.ticketFiltersActive('   ', [], ''), false);
+  assert.equal(logic.ticketFiltersActive('dtc', [], ''), true);
+  assert.equal(logic.ticketFiltersActive('', ['ready'], ''), true);
+  assert.equal(logic.ticketFiltersActive('', [], 'dtc'), true);
+  const reset = logic.resetTicketFilters();
+  assert.deepEqual(reset, { keyword: '', statuses: [], home: '' });
+  assert.equal(logic.ticketFiltersActive(reset.keyword, reset.statuses, reset.home), false);
+});
+
+test('ticketSearchPlaceholder switches to title and description when a home is selected', () => {
+  assert.equal(logic.ticketSearchPlaceholder(''), 'Search title, home, description');
+  assert.equal(logic.ticketSearchPlaceholder(null), 'Search title, home, description');
+  assert.equal(logic.ticketSearchPlaceholder('   '), 'Search title, home, description');
+  assert.equal(logic.ticketSearchPlaceholder('dtc'), 'Search title, description');
+});
+
+test('homeFilterOptions puts All homes first and keeps active Home Option names in response order', () => {
+  assert.deepEqual(logic.homeFilterOptions({
+    homeOptions: [
+      { id: 'b', name: 'portal' },
+      { id: 'a', name: 'dtc' }
+    ]
+  }), [
+    { value: '', label: 'All homes' },
+    { value: 'portal', label: 'portal' },
+    { value: 'dtc', label: 'dtc' }
+  ]);
+  assert.deepEqual(logic.homeFilterOptions({
+    homeOptions: [
+      { id: 'a', name: '' },
+      null,
+      { id: 'b', name: 'dtc' }
+    ]
+  }), [
+    { value: '', label: 'All homes' },
+    { value: 'dtc', label: 'dtc' }
+  ]);
+  assert.deepEqual(logic.homeFilterOptions(null), [
+    { value: '', label: 'All homes' }
+  ]);
+});
+
+test('reconcileHomeFilter clears a selection that disappeared from the options', () => {
+  const options = [
+    { value: '', label: 'All homes' },
+    { value: 'portal', label: 'portal' },
+    { value: 'dtc', label: 'dtc' }
+  ];
+  assert.equal(logic.reconcileHomeFilter('dtc', options), 'dtc');
+  assert.equal(logic.reconcileHomeFilter('old', options), '');
+  assert.equal(logic.reconcileHomeFilter('', options), '');
+  assert.equal(logic.reconcileHomeFilter('dtc', [{ value: '', label: 'All homes' }]), '');
+  assert.equal(logic.reconcileHomeFilter(null, options), '');
+  assert.equal(logic.reconcileHomeFilter('dtc', null), '');
+});
