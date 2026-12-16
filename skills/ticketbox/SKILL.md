@@ -78,10 +78,11 @@ move is legal.
 ```sh
 curl -s -X POST 'http://127.0.0.1:7788/ticket/status' \
   -H 'Content-Type: application/json' \
-  -d '{"id":"201M9SR9ZX1ACCWSRVHM6RW6PY0","status":"done","remark":"session=ses_2fQ9xRk1"}'
+  -d '{"id":"201M9SR9ZX1ACCWSRVHM6RW6PY0","status":"done","remark":"Dialog closes after save and list refreshes"}'
 ```
 
-The remark takes the same session id as in step 3. A remark is written only by the move that enters
+The remark is a short summary of what was done and verified. Do not include the repo or session
+id. A remark is written only by the move that enters
 followed or done, and there is no way to edit it afterwards — `done` is terminal — so say the true
 thing the first time.
 
