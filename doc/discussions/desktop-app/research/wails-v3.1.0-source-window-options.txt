@@ -1,0 +1,37 @@
+--- v3/pkg/application/webview_window_options.go:80-115
+type WebviewWindowOptions struct {
+	// Name is a unique identifier that can be given to a window.
+	Name string
+
+	// Title is the title of the window.
+	Title string
+
+	// Width is the starting width of the window.
+	Width int
+
+	// Height is the starting height of the window.
+	Height int
+
+	// AlwaysOnTop will make the window float above other windows.
+	AlwaysOnTop bool
+
+	// URL is the URL to load in the window.
+	URL string
+
+	// DisableResize will disable the ability to resize the window.
+	DisableResize bool
+
+	// Frameless will remove the window frame.
+	Frameless bool
+
+	// MinWidth is the minimum width of the window.
+	MinWidth int
+
+	// MinHeight is the minimum height of the window.
+	MinHeight int
+
+	// MaxWidth is the maximum width of the window.
+	MaxWidth int
+
+	// MaxHeight is the maximum height of the window.
+	MaxHeight int

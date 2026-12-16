@@ -1,0 +1,39 @@
+--- v3/pkg/application/webview_window_darwin.go:181-197
+	[config setURLSchemeHandler:delegate forURLScheme:@"wails"];
+
+#if MAC_OS_X_VERSION_MAX_ALLOWED >= 101500
+ 	if (@available(macOS 10.15, *)) {
+         config.preferences.fraudulentWebsiteWarningEnabled = fraudulentWebsiteWarningEnabled;
+	}
+#endif
+
+	// Setup user content controller
+    WKUserContentController* userContentController = [WKUserContentController new];
+	[userContentController autorelease];
+
+    [userContentController addScriptMessageHandler:delegate name:@"external"];
+    config.userContentController = userContentController;
+
+	WKWebView* webView = [[WKWebView alloc] initWithFrame:frame configuration:config];
+	[webView autorelease];
+--- v3/pkg/application/webview_window_darwin.go:381-389
+// Load URL in NSWindow
+void navigationLoadURL(void* nsWindow, char* url) {
+	// Load URL on main thread
+	NSURL* nsURL = [NSURL URLWithString:[NSString stringWithUTF8String:url]];
+	NSURLRequest* request = [NSURLRequest requestWithURL:nsURL];
+	NSWindow<WailsWebviewWindow>* window = webviewHost(nsWindow);
+	[window.webView loadRequest:request];
+	free(url);
+}
+--- v3/pkg/application/webview_window_darwin.go:1437-1439
+func (w *macosWebviewWindow) setURL(uri string) {
+	C.navigationLoadURL(w.nsWindow, C.CString(uri))
+}
+--- v3/pkg/application/webview_window_darwin.go:1747-1752
+		startURL, err := assetserver.GetStartURL(options.URL)
+		if err != nil {
+			globalApplication.handleFatalError(err)
+		}
+
+		w.setURL(startURL)

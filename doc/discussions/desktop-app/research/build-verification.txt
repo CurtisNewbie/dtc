@@ -1,0 +1,114 @@
+=== environment
+go version go1.26.5 darwin/arm64
+ProductName:		macOS
+ProductVersion:		26.2
+BuildVersion:		25C56
+/Library/Developer/CommandLineTools
+Apple clang version 14.0.3 (clang-1403.0.22.14.1)
+Target: arm64-apple-darwin25.2.0
+
+=== wails v3.1.0 module resolution and build (go1.26.5, GOTOOLCHAIN=local)
+module example.com/wailsbuild
+
+go 1.26.5
+
+require github.com/wailsapp/wails/v3 v3.1.0
+
+require (
+	github.com/coder/websocket v1.8.14 // indirect
+	github.com/ebitengine/purego v0.11.1 // indirect
+	github.com/go-ole/go-ole v1.3.0 // indirect
+	github.com/godbus/dbus/v5 v5.2.2 // indirect
+	golang.org/x/sys v0.48.0 // indirect
+	golang.org/x/term v0.46.0 // indirect
+)
+--- go list -m all | wc -l
+     147
+--- go list -deps . | wc -l
+     237
+--- go build -o wails-dtc .
+-rwxr-xr-x@ 1 photon  staff    15M Dec 16 17:31 /private/var/folders/3_/xkkp3stj6mz3fy8036h1f4080000gq/T/opencode/wails-build/wails-dtc
+--- go version -m
+/private/var/folders/3_/xkkp3stj6mz3fy8036h1f4080000gq/T/opencode/wails-build/wails-dtc: go1.26.5
+	path	example.com/wailsbuild
+	mod	example.com/wailsbuild	(devel)	
+	dep	github.com/wailsapp/wails/v3	v3.1.0	h1:ld0AXSicXiTTsIvmTq3qNn9FzCP8vIHRSJdkRLgaAo8=
+	dep	golang.org/x/sys	v0.48.0	h1:bbX/i/6MgT9BVLM9RT1thmxL04yeTAhbEz4SyadbXoo=
+	dep	golang.org/x/term	v0.46.0	h1:3+OXuTbaKDgwk8jTi3aSLHRlmWqHEUDUtxnbFigO4YE=
+	build	-buildmode=exe
+	build	-compiler=gc
+--- otool -L
+/private/var/folders/3_/xkkp3stj6mz3fy8036h1f4080000gq/T/opencode/wails-build/wails-dtc:
+	/System/Library/Frameworks/Cocoa.framework/Versions/A/Cocoa (compatibility version 1.0.0, current version 23.0.0)
+	/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation (compatibility version 300.0.0, current version 1971.0.0)
+	/System/Library/Frameworks/ServiceManagement.framework/Versions/A/ServiceManagement (compatibility version 1.0.0, current version 2462.100.95, weak)
+	/System/Library/Frameworks/UniformTypeIdentifiers.framework/Versions/A/UniformTypeIdentifiers (compatibility version 1.0.0, current version 709.0.0, weak)
+	/System/Library/Frameworks/Carbon.framework/Versions/A/Carbon (compatibility version 2.0.0, current version 169.0.0)
+	/System/Library/Frameworks/WebKit.framework/Versions/A/WebKit (compatibility version 1.0.0, current version 615.1.26)
+	/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit (compatibility version 45.0.0, current version 2299.50.120)
+	/System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore (compatibility version 1.2.0, current version 1.11.0)
+	/usr/lib/libobjc.A.dylib (compatibility version 1.0.0, current version 228.0.0)
+	/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation (compatibility version 150.0.0, current version 1971.0.0)
+	/usr/lib/libresolv.9.dylib (compatibility version 1.0.0, current version 1.0.0)
+	/System/Library/Frameworks/Security.framework/Versions/A/Security (compatibility version 1.0.0, current version 60420.101.2)
+	/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1319.100.3)
+	/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics (compatibility version 64.0.0, current version 1690.5.4)
+	/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices (compatibility version 1.0.0, current version 1228.0.0)
+--- LC_BUILD_VERSION
+      cmd LC_BUILD_VERSION
+  cmdsize 32
+ platform 1
+    minos 11.0
+      sdk 13.3
+--- module cache size
+ 52M	/Users/photon/go/pkg/mod/github.com/wailsapp/wails/v3@v3.1.0
+--- non-local toolchain build also used go1.26.5 (GOTOOLCHAIN=auto)
+/private/var/folders/3_/xkkp3stj6mz3fy8036h1f4080000gq/T/opencode/wails-build/wails-dtc-auto: go1.26.5
+	path	example.com/wailsbuild
+	mod	example.com/wailsbuild	(devel)	
+	dep	github.com/wailsapp/wails/v3	v3.1.0	h1:ld0AXSicXiTTsIvmTq3qNn9FzCP8vIHRSJdkRLgaAo8=
+
+=== webview/webview_go build (go1.26.5)
+module example.com/webviewbuild
+
+go 1.26.5
+
+require github.com/webview/webview_go v0.0.0-20240831120633-6173450d4dd6
+--- go list -m -versions github.com/webview/webview_go
+github.com/webview/webview_go
+--- go list -m all
+example.com/webviewbuild
+github.com/webview/webview_go v0.0.0-20240831120633-6173450d4dd6
+--- go list -deps . | wc -l
+      72
+--- go build -o webview-dtc .
+-rwxr-xr-x@ 1 photon  staff   3.1M Dec 16 17:31 /private/var/folders/3_/xkkp3stj6mz3fy8036h1f4080000gq/T/opencode/webview-build/webview-dtc
+--- go version -m
+/private/var/folders/3_/xkkp3stj6mz3fy8036h1f4080000gq/T/opencode/webview-build/webview-dtc: go1.26.5
+	path	example.com/webviewbuild
+	mod	example.com/webviewbuild	(devel)	
+	dep	github.com/webview/webview_go	v0.0.0-20240831120633-6173450d4dd6	h1:VQpB2SpK88C6B5lPHTuSZKb2Qee1QWwiFlC5CKY4AW0=
+	build	-buildmode=exe
+	build	-compiler=gc
+--- otool -L
+/private/var/folders/3_/xkkp3stj6mz3fy8036h1f4080000gq/T/opencode/webview-build/webview-dtc:
+	/System/Library/Frameworks/WebKit.framework/Versions/A/WebKit (compatibility version 1.0.0, current version 615.1.26)
+	/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1319.100.3)
+	/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation (compatibility version 150.0.0, current version 1971.0.0)
+	/usr/lib/libresolv.9.dylib (compatibility version 1.0.0, current version 1.0.0)
+	/usr/lib/libc++.1.dylib (compatibility version 1.0.0, current version 1500.65.0)
+	/usr/lib/libobjc.A.dylib (compatibility version 1.0.0, current version 228.0.0)
+--- LC_BUILD_VERSION (default)
+      cmd LC_BUILD_VERSION
+  cmdsize 32
+ platform 1
+    minos 13.3
+      sdk 13.3
+--- LC_BUILD_VERSION (MACOSX_DEPLOYMENT_TARGET=12.0)
+      cmd LC_BUILD_VERSION
+  cmdsize 32
+ platform 1
+    minos 12.0
+      sdk 13.3
+--- module cache size
+1.1M	/Users/photon/go/pkg/mod/github.com/webview/webview_go@v0.0.0-20240831120633-6173450d4dd6

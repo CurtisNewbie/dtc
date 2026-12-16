@@ -1,0 +1,29 @@
+--- v3/internal/assetserver/assetserver.go:167-194
+func GetStartURL(userURL string) (string, error) {
+	requestBaseURL := baseURL
+	devServerURL := GetDevServerURL()
+	startURL := requestBaseURL.String()
+	if devServerURL != "" {
+		// Parse the port
+		parsedURL, err := url.Parse(devServerURL)
+		if err != nil {
+			return "", fmt.Errorf("error parsing environment variable `FRONTEND_DEVSERVER_URL`: %w. Please check your `Taskfile.yml` file", err)
+		}
+		port := parsedURL.Port()
+		if port != "" {
+			requestBaseURL.Host = net.JoinHostPort(requestBaseURL.Hostname(), port)
+			startURL = requestBaseURL.String()
+		}
+	}
+
+	if userURL != "" {
+		parsedURL, err := requestBaseURL.Parse(userURL)
+		if err != nil {
+			return "", fmt.Errorf("error parsing URL: %w", err)
+		}
+
+		startURL = parsedURL.String()
+	}
+
+	return startURL, nil
+}

@@ -1,0 +1,68 @@
+=== wailsapp/wails
+e4df6dc44e8513d63ff4ef634cbecd3718006273	HEAD
+fb3eee548d8daf45cc8e312d154d99f248001f94	refs/tags/v2.17.3
+7b11001b92b712210b27d8cb53430e83f67ad8e4	refs/tags/v3.0.0
+2bc34478ae74040b7f5233c7e45cd8bf42984ef9	refs/tags/v3.1.0
+4b454e443f6f11ccb64679c5c3d3f3bf5e6fb440 2026-11-01T11:57:25+00:00 chore(v3): bump to v3.1.0 and update changelog
+--- LICENSE
+MIT License
+
+Copyright (c) 2018-Present Lea Anthony
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+=== webview/webview_go
+6173450d4dd61511002d897d55e4d0b6e75aeb96	HEAD
+515a0c55525474503a69e4e01c9b29e9f66036f1	refs/tags/0.10.0
+6173450d4dd61511002d897d55e4d0b6e75aeb96 2024-08-31T21:06:33+09:00 Expand CI job matrix (#56)
+--- LICENSE
+MIT License
+
+Copyright (c) 2017 Serge Zaitsev
+Copyright (c) 2020 webview
+
+=== webview/webview
+f244320ab0d82fdab98a094e02996fc26d0ffd0c	HEAD
+782c12ccc3e9358c14a42b41baddbf50bfc28614	refs/tags/0.12.0
+f244320ab0d82fdab98a094e02996fc26d0ffd0c 2026-10-22T10:30:29+09:00 Replace deprecated std::aligned_storage with alignas in optional<T> (#1381)
+--- LICENSE
+MIT License
+
+Copyright (c) 2017 Serge Zaitsev
+Copyright (c) 2022 Steffen André Langnes
+
+=== zserge/lorca
+36a77caf0fc720b159df1def168acc7e408fdc76	HEAD
+36a77caf0fc720b159df1def168acc7e408fdc76 2024-01-07T18:48:49+01:00 Fixes Updated chrome - now ui.New fails to start #184 (#185)
+--- LICENSE
+MIT License
+
+Copyright (c) 2018 Serge Zaitsev
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+=== asticode/go-astilectron
+927a6da863781826ad63db7a27703b68214fcf74	HEAD
+927a6da863781826ad63db7a27703b68214fcf74 2024-02-16T14:49:51+01:00 Project is not maintained anymore
+--- LICENSE
+The MIT License (MIT)
+
+Copyright (c) 2017 Quentin RENARD
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+=== progrium/darwinkit
+61b9e31a12fa033c8f3441e596e5237d396ed960	HEAD
+61b9e31a12fa033c8f3441e596e5237d396ed960 2024-07-15T12:43:40-07:00 README: update example app to show sponsors page
+--- LICENSE
+MIT License
+
+Copyright (c) 2020 Jeff Lindsay
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+=== therecipe/qt
+c0c124a5770d357908f16fa57e0aa0ec6ccd3f91	HEAD
+c0c124a5770d357908f16fa57e0aa0ec6ccd3f91 2020-09-04T08:39:19+02:00 partially revert changes made with 6d2596ed
+--- README license lines
+-------
+
+This package is released under [LGPLv3](https://opensource.org/licenses/LGPL-3.0)
+
+Qt itself is licensed and available under multiple [licenses](https://www.qt.io/licensing).

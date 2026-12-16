@@ -1,0 +1,7 @@
+--- v3/pkg/application/application_darwin_delegate.m:30-35
+// Create the applicationShouldTerminateAfterLastWindowClosed: method
+- (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)theApplication
+{
+    return self.shouldTerminateWhenLastWindowClosed;
+}
+- (void)themeChanged:(NSNotification *)notification {

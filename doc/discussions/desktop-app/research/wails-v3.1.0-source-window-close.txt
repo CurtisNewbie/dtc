@@ -1,0 +1,23 @@
+--- v3/pkg/application/webview_window.go:376-388
+	result.setupEventMapping()
+
+	// Listen for window closing events and de
+	result.OnWindowEvent(events.Common.WindowClosing, func(event *WindowEvent) {
+		if !result.closeStarted.CompareAndSwap(false, true) {
+			return
+		}
+		atomic.StoreUint32(&result.unconditionallyClose, 1)
+		InvokeSync(result.markAsDestroyed)
+		InvokeSync(result.impl.close)
+		globalApplication.Window.Remove(result.id)
+	})
+
+--- v3/pkg/application/webview_window.go:1286-1293
+// Close closes the window
+func (w *WebviewWindow) Close() {
+	if w.impl == nil || w.isDestroyed() {
+		return
+	}
+	InvokeSync(func() {
+		w.emit(events.Common.WindowClosing)
+	})
