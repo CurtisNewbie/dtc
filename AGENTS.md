@@ -35,7 +35,7 @@ doc/agents/             // workflow docs
 ```
 go build ./...
 go test ./...
-./scripts/check.sh      # build, test, build-app check, misoapi drift, embedded JS syntax, status tone contrast and logic tests; also the pre-commit hook
+./scripts/check.sh      # build, test, build-app check, misoapi drift, embedded JS syntax, embedded input attributes, status tone contrast and logic tests; also the pre-commit hook
 go install .            # installs backend ~/go/bin/dtc; restart running dtc to load embedded frontend
 go run .                # backend only: http://127.0.0.1:7788, frontend at /static
 ./scripts/build-app.sh  # builds bin/dtc, bin/dtc-app, ad-hoc-signed bin/Dtc.app with bundled dtc

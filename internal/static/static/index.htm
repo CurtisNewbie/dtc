@@ -280,7 +280,7 @@
     background: var(--surface);
     color: var(--text);
   }
-  input:disabled, select:disabled, textarea:disabled { background: var(--surface-alt); color: var(--text-muted); cursor: default; }
+  input:disabled, select:disabled, textarea:disabled, input[readonly], textarea[readonly] { background: var(--surface-alt); color: var(--text-muted); cursor: default; }
   #v-status {
     background: var(--status-bg, var(--surface-alt));
     border-color: var(--status-border, var(--border));
@@ -679,7 +679,7 @@
 
   <section id="tickets-view">
   <div class="filters">
-    <input id="filter-q" type="search" placeholder="Search title, home, description" aria-label="Search tickets">
+    <input id="filter-q" type="search" placeholder="Search title, home, description" aria-label="Search tickets" autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="off">
     <select id="filter-home" aria-label="Home"></select>
     <div id="status-filter" class="status-filter">
       <button id="status-toggle" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="status-menu">
@@ -713,7 +713,7 @@
 
   <section id="homes-view" hidden>
     <div class="filters">
-      <input id="home-option-q" type="search" placeholder="Search Home Options" aria-label="Search Home Options">
+      <input id="home-option-q" type="search" placeholder="Search Home Options" aria-label="Search Home Options" autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="off">
       <button id="home-option-reset" type="button" hidden>Reset</button>
       <button id="home-option-refresh" type="button">Refresh</button>
       <button id="home-option-add" class="primary" type="button">Add Home</button>
@@ -748,11 +748,11 @@
     <header class="dialog-header"><h2>New Ticket</h2></header>
     <div class="dialog-body">
       <label>Title
-        <input id="f-title" name="title" type="text" required>
+        <input id="f-title" name="title" type="text" required autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="off">
       </label>
       <label>Home
         <span class="home-autocomplete">
-          <input id="f-home" name="home" type="text" required autocomplete="off" aria-autocomplete="list" aria-expanded="false" aria-controls="f-home-suggestions">
+          <input id="f-home" name="home" type="text" required autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="off" aria-autocomplete="list" aria-expanded="false" aria-controls="f-home-suggestions">
           <span id="f-home-suggestions" class="home-suggestions" role="listbox" aria-label="Home Options" hidden></span>
         </span>
       </label>
@@ -760,7 +760,7 @@
         <select id="f-status" name="status" required></select>
       </label>
       <label>Description
-        <textarea id="f-description" name="description" rows="22" required></textarea>
+        <textarea id="f-description" name="description" rows="22" required autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="off"></textarea>
       </label>
       <div class="image-attach">
         <div class="image-attach-actions">
@@ -795,16 +795,16 @@
     <div class="view-details">
       <div class="edit-form">
         <label>Status
-          <input id="v-status" type="text" disabled>
+          <input id="v-status" type="text" readonly autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="off">
         </label>
         <label>Title
-          <input id="v-title" type="text" disabled>
+          <input id="v-title" type="text" readonly autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="off">
         </label>
         <label>Home
-          <input id="v-home" type="text" disabled>
+          <input id="v-home" type="text" readonly autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="off">
         </label>
         <label>Description
-          <textarea id="v-description" rows="22" disabled></textarea>
+          <textarea id="v-description" rows="22" readonly autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="off"></textarea>
         </label>
         <div id="v-images" class="image-thumbnails" hidden></div>
       </div>
@@ -851,16 +851,16 @@
         <select id="t-status-select" aria-label="Status"></select>
       </label>
       <label>Title
-        <input id="t-edit-title" name="title" type="text" required>
+        <input id="t-edit-title" name="title" type="text" required autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="off">
       </label>
       <label>Home
         <span class="home-autocomplete">
-          <input id="t-edit-home" name="home" type="text" required autocomplete="off" aria-autocomplete="list" aria-expanded="false" aria-controls="t-edit-home-suggestions">
+          <input id="t-edit-home" name="home" type="text" required autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="off" aria-autocomplete="list" aria-expanded="false" aria-controls="t-edit-home-suggestions">
           <span id="t-edit-home-suggestions" class="home-suggestions" role="listbox" aria-label="Home Options" hidden></span>
         </span>
       </label>
       <label>Description
-        <textarea id="t-edit-description" name="description" rows="22"></textarea>
+        <textarea id="t-edit-description" name="description" rows="22" autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="off"></textarea>
       </label>
       <div class="image-attach">
         <div id="t-image-actions" class="image-attach-actions">
@@ -906,7 +906,7 @@
   <div class="dialog-body"><p id="confirm-message"></p>
     <div id="confirm-remark-field" class="edit-form" hidden>
       <label>Remark
-        <textarea id="confirm-remark" rows="3" placeholder="Optional"></textarea>
+        <textarea id="confirm-remark" rows="3" placeholder="Optional" autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="off"></textarea>
       </label>
     </div>
   </div>
@@ -921,7 +921,7 @@
     <header class="dialog-header"><h2 id="home-option-dialog-title">Add Home</h2></header>
     <div class="dialog-body">
       <label>Name
-        <input id="home-option-name" name="name" type="text" required>
+        <input id="home-option-name" name="name" type="text" required autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="off">
       </label>
       <p id="home-option-form-error" class="error" hidden></p>
     </div>

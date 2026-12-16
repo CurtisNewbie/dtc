@@ -32,6 +32,7 @@ func runWindow(result launchResult, url string) {
 	w := webview.New(enableDevTools)
 	defer w.Destroy()
 	registerTerminationHook()
+	installEditMenu()
 	w.SetTitle(windowTitle)
 	w.SetSize(1200, 800, webview.HintNone)
 	if result.ready {

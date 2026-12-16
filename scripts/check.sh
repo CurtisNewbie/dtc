@@ -32,6 +32,7 @@ if (scripts.length === 0) {
 scripts.forEach((m, i) => new vm.Script(m[1], { filename: "index.htm#script" + i }));
 '
 	node scripts/check-status-tones.js
+	node scripts/check-input-attributes.js
 	node --test scripts/frontend-test.js
 else
 	echo "node not found; skipping frontend checks" >&2
