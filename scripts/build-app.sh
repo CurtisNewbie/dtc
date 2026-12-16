@@ -9,13 +9,13 @@ mkdir -p bin
 go build -o bin/dtc .
 CGO_ENABLED=1 go build -o bin/dtc-app ./cmd/dtc-app
 
-cp scripts/appctl bin/appctl
-chmod +x bin/appctl
+rm -f bin/appctl
 
 APP=bin/Dtc.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp bin/dtc-app "$APP/Contents/MacOS/dtc-app"
+cp bin/dtc "$APP/Contents/MacOS/dtc"
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>

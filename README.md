@@ -13,36 +13,29 @@ Built with Go, [miso](https://github.com/curtisnewbie/miso) and an embedded Java
 
 ## Desktop app
 
-Build the backend, desktop app, app bundle, and control script into gitignored `bin/`:
+Build the backend, the desktop app, and the app bundle into gitignored `bin/`.
 
 ```
 ./scripts/build-app.sh
 ```
 
-Start, check, and stop the dtc backend with `appctl`:
-
-```
-bin/appctl start
-bin/appctl status
-bin/appctl stop
-```
-
-Launch the desktop app with:
+Launch the desktop app.
 
 ```
 open bin/Dtc.app
 ```
 
-`Dtc.app` is built and ad-hoc signed for local use only; there is no Developer ID signing,
-notarization, or DMG packaging. The app loads `http://127.0.0.1:7788` by default. To load another URL,
-run the bundle executable directly because `open` does not inherit shell environment:
+`Dtc.app` contains both the desktop app and the dtc backend. On launch the app checks
+`http://127.0.0.1:7788`. If dtc already responds there, the app shows a local error page naming the
+URL and leaves the running backend alone. If nothing responds, the app starts its bundled dtc, waits
+for the URL to respond, and loads the UI. Closing the app stops the backend it started.
 
-```
-DTC_URL=http://127.0.0.1:7789 bin/Dtc.app/Contents/MacOS/dtc-app
-```
+The backend writes its output to `~/.dtc/dtc.log`. The log rotates at 10 MiB per file, keeps at most
+3 backups, and deletes backups older than 30 days. If the backend fails to start, the local error
+page names that log file.
 
-Closing the app window does not stop the backend. If dtc is unreachable at launch, the app shows a
-local error page with a Retry link.
+`Dtc.app` is built and ad-hoc signed for local use only. There is no Developer ID signing,
+notarization, or DMG packaging.
 
 ## Agent skill
 

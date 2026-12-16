@@ -5,7 +5,6 @@ cd "$(dirname "$0")/.."
 
 go build ./...
 go test ./...
-bash scripts/appctl-test.sh
 bash scripts/build-app-test.sh
 
 if command -v misoapi >/dev/null 2>&1; then

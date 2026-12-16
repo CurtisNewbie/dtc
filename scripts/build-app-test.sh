@@ -17,6 +17,10 @@ assert_exec() {
     [ -x "$1" ] || die "$2: not executable $1"
 }
 
+assert_absent() {
+    [ ! -e "$1" ] || die "$2: unexpected file $1"
+}
+
 assert_plist() {
     local key="$1" want="$2" got
     got="$(plutil -extract "$key" raw -o - "$PLIST" 2>/dev/null)" || die "Info.plist: missing key $key"
@@ -25,6 +29,9 @@ assert_plist() {
 
 [ -f "$BUILD" ] || die "build script missing: $BUILD"
 
+mkdir -p "$ROOT/bin"
+: > "$ROOT/bin/appctl"
+
 (
     cd "$ROOT"
     bash "$BUILD"
@@ -32,8 +39,11 @@ assert_plist() {
 
 assert_exec "$ROOT/bin/dtc" "backend binary"
 assert_exec "$ROOT/bin/dtc-app" "desktop binary"
-assert_exec "$ROOT/bin/appctl" "appctl"
-assert_exec "$APP/Contents/MacOS/dtc-app" "bundle executable"
+assert_exec "$APP/Contents/MacOS/dtc-app" "bundle desktop executable"
+assert_exec "$APP/Contents/MacOS/dtc" "bundle backend executable"
+assert_absent "$ROOT/bin/appctl" "appctl output"
+assert_absent "$ROOT/scripts/appctl" "appctl script"
+assert_absent "$ROOT/scripts/appctl-test.sh" "appctl test script"
 [ -f "$PLIST" ] || die "Info.plist: missing file $PLIST"
 
 assert_plist CFBundlePackageType APPL
