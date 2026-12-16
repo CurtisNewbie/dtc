@@ -309,7 +309,7 @@
   .home-suggestion { padding: 6px 8px; border-radius: 4px; cursor: pointer; overflow-wrap: anywhere; }
   .home-suggestion:hover, .home-suggestion[aria-selected="true"] { background: var(--surface-alt); }
   .home-suggestion-note { padding: 6px 8px; color: var(--text-muted); }
-  #f-description, #t-edit-description, #v-description { min-height: 16rem; }
+  #f-description, #t-edit-description, #v-description { min-height: 16rem; resize: none; overflow-y: hidden; flex-shrink: 0; }
   textarea.image-drop-active { border-color: var(--accent); outline: 2px dashed var(--accent); outline-offset: -2px; }
   .image-attach { display: flex; flex-direction: column; gap: 8px; }
   .image-thumbnails { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -1031,6 +1031,7 @@
     if (typeof textarea.setSelectionRange === 'function') {
       textarea.setSelectionRange(result.start, result.end);
     }
+    autoGrowTextarea(textarea);
   }
 
   function makeImageFlow(config) {
@@ -1107,6 +1108,31 @@
 
   function byId(id) {
     return document.getElementById(id);
+  }
+
+  function autoGrowTextarea(textarea) {
+    if (!textarea) {
+      return;
+    }
+    textarea.style.height = 'auto';
+    var border = textarea.offsetHeight - textarea.clientHeight;
+    textarea.style.height = textarea.scrollHeight + border + 'px';
+  }
+
+  function autoGrowDescription(id) {
+    autoGrowTextarea(byId(id));
+  }
+
+  function autoGrowOpenDescriptions() {
+    if (byId('create-dialog').open) {
+      autoGrowDescription('f-description');
+    }
+    if (byId('view-dialog').open) {
+      autoGrowDescription('v-description');
+    }
+    if (byId('edit-dialog').open) {
+      autoGrowDescription('t-edit-description');
+    }
   }
 
   async function switchTab(tab) {
@@ -1930,6 +1956,7 @@
     renderNewTicketChip();
     byId('page-error').hidden = true;
     byId('create-dialog').showModal();
+    autoGrowDescription('f-description');
   }
 
   function closeDialog() {
@@ -2140,6 +2167,9 @@
     ticketDiffTimer = null;
     ticketDiffOn = next;
     byId('edit-dialog').classList.toggle('t-diff-on', next);
+    if (byId('edit-dialog').open) {
+      autoGrowDescription('t-edit-description');
+    }
     var toggle = byId('t-diff-toggle');
     toggle.setAttribute('aria-pressed', String(next));
     toggle.textContent = next ? 'Hide Diff' : 'Show Diff';
@@ -2204,6 +2234,9 @@
     var editable = !!openedTicket && openedTicket.editable;
     byId('t-dialog-title').textContent = next ? 'Review Changes' : 'Edit Ticket';
     byId('t-edit-form').hidden = next;
+    if (!next && dialog.open) {
+      autoGrowDescription('t-edit-description');
+    }
     byId('t-diff-pane').hidden = next || !ticketDiffOn || !editable;
     syncSaveVisibility();
     byId('t-delete').hidden = next || !openedTicket || !openedTicket.deletable;
@@ -2557,6 +2590,7 @@
     byId('t-edit-title').value = edit.title || '';
     byId('t-edit-home').value = edit.home || '';
     byId('t-edit-description').value = edit.description || '';
+    autoGrowDescription('t-edit-description');
     editImageFlow.reset(DtcTicketLogic.unsavedEditImages(edit.images, edit.imageIds));
     closeHomeAutocomplete(homeAutocompletes.edit);
     syncTicketDiffAvailability();
@@ -2571,6 +2605,7 @@
     byId('t-edit-title').value = base.title;
     byId('t-edit-home').value = base.home;
     byId('t-edit-description').value = base.description;
+    autoGrowDescription('t-edit-description');
     editImageFlow.reset(ticketEditImageBaseline());
     closeHomeAutocomplete(homeAutocompletes.edit);
     syncTicketDiffAvailability();
@@ -3097,6 +3132,7 @@
     byId('f-title').value = edit.title || '';
     byId('f-home').value = edit.home || '';
     byId('f-description').value = edit.description || '';
+    autoGrowDescription('f-description');
     byId('f-status').value = edit.status;
     createImageFlow.reset(DtcTicketLogic.unsavedEditImages(edit.images, edit.imageIds));
     closeHomeAutocomplete(homeAutocompletes.create);
@@ -3111,6 +3147,7 @@
     createNewEditId = null;
     closeHomeAutocomplete(homeAutocompletes.create);
     byId('create-form').reset();
+    autoGrowDescription('f-description');
     createImageFlow.reset([]);
     showError('form-error', '');
     renderStatusOptions();
@@ -3294,6 +3331,7 @@
     if (!dialog.open) {
       dialog.showModal();
     }
+    autoGrowDescription('v-description');
     loadViewComments(ticket.id);
   }
 
@@ -3339,6 +3377,9 @@
     });
     byId('v-comments').hidden = !panel.visible;
     byId('view-dialog').classList.toggle('t-comments', panel.visible);
+    if (byId('view-dialog').open) {
+      autoGrowDescription('v-description');
+    }
   }
 
   function recordIdText(ticket) {
@@ -3421,6 +3462,7 @@
     if (!dialog.open) {
       dialog.showModal();
     }
+    autoGrowDescription('t-edit-description');
     mergeTicketEditForOpen(ticket);
   }
 
@@ -3436,6 +3478,7 @@
       byId('t-edit-title').value = ticket.title;
       byId('t-edit-home').value = ticket.home;
       byId('t-edit-description').value = ticket.description;
+      autoGrowDescription('t-edit-description');
       editImageFlow.reset(ticket.images);
     } else {
       renderEditImages();
@@ -3772,6 +3815,7 @@
         );
         if (textarea) {
           textarea.value = updated.description;
+          autoGrowTextarea(textarea);
         }
         config.setImages(updated.images);
         config.render();
@@ -4104,6 +4148,23 @@
       setStatusMenu(false);
       byId('status-toggle').focus();
     });
+    document.addEventListener('keydown', function (event) {
+      if (!DtcTicketLogic.matchesCtrlJ(event)) {
+        return;
+      }
+      var target = event.target;
+      if (!target || target.tagName !== 'TEXTAREA' || target.disabled || target.readOnly) {
+        return;
+      }
+      event.preventDefault();
+      var result = DtcTicketLogic.insertNewline(target.value, target.selectionStart, target.selectionEnd);
+      target.value = result.text;
+      if (typeof target.setSelectionRange === 'function') {
+        target.setSelectionRange(result.start, result.end);
+      }
+      target.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    window.addEventListener('resize', autoGrowOpenDescriptions);
     byId('filter-q').addEventListener('input', function () {
       renderReset();
       clearTimeout(keywordTimer);
@@ -4156,6 +4217,9 @@
       input.value = '';
     });
     var createDescription = byId('f-description');
+    createDescription.addEventListener('input', function () {
+      autoGrowTextarea(createDescription);
+    });
     createDescription.addEventListener('paste', function (event) {
       onImagePaste(event, createImageFlow);
     });
@@ -4181,6 +4245,9 @@
       input.value = '';
     });
     var editDescription = byId('t-edit-description');
+    editDescription.addEventListener('input', function () {
+      autoGrowTextarea(editDescription);
+    });
     editDescription.addEventListener('paste', function (event) {
       if (canAddEditImages()) {
         onImagePaste(event, editImageFlow);

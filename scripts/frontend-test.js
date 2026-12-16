@@ -901,3 +901,25 @@ test('imageFlow onError shows the upload error message with a fallback', () => {
     ['showError', 'Upload failed']
   ]);
 });
+
+test('insertNewline inserts a newline at the caret, including empty text and end of text', () => {
+  assert.deepEqual(logic.insertNewline('ab', 1, 1), { text: 'a\nb', start: 2, end: 2 });
+  assert.deepEqual(logic.insertNewline('', 0, 0), { text: '\n', start: 1, end: 1 });
+  assert.deepEqual(logic.insertNewline('ab', 2, 2), { text: 'ab\n', start: 3, end: 3 });
+});
+
+test('insertNewline replaces the selection and places the caret after the newline', () => {
+  assert.deepEqual(logic.insertNewline('abcd', 1, 3), { text: 'a\nd', start: 2, end: 2 });
+  assert.deepEqual(logic.insertNewline('abcd', 1, 4), { text: 'a\n', start: 2, end: 2 });
+});
+
+test('matchesCtrlJ matches only Control+J without Meta, Alt or Shift', () => {
+  assert.equal(logic.matchesCtrlJ({ key: 'j', ctrlKey: true }), true);
+  assert.equal(logic.matchesCtrlJ({ key: 'J', ctrlKey: true }), true);
+  assert.equal(logic.matchesCtrlJ({ key: 'j', ctrlKey: true, metaKey: true }), false);
+  assert.equal(logic.matchesCtrlJ({ key: 'j', ctrlKey: true, altKey: true }), false);
+  assert.equal(logic.matchesCtrlJ({ key: 'j', ctrlKey: true, shiftKey: true }), false);
+  assert.equal(logic.matchesCtrlJ({ key: 'j', ctrlKey: false }), false);
+  assert.equal(logic.matchesCtrlJ({ key: 'k', ctrlKey: true }), false);
+  assert.equal(logic.matchesCtrlJ(null), false);
+});

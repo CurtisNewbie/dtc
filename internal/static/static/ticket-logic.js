@@ -531,6 +531,29 @@
     };
   }
 
+  function insertNewline(text, start, end) {
+    var value = typeof text === 'string' ? text : '';
+    var from = typeof start === 'number' && isFinite(start) ? start : value.length;
+    var to = typeof end === 'number' && isFinite(end) ? end : from;
+    from = Math.max(0, Math.min(value.length, from));
+    to = Math.max(from, Math.min(value.length, to));
+    return {
+      text: value.slice(0, from) + '\n' + value.slice(to),
+      start: from + 1,
+      end: from + 1
+    };
+  }
+
+  function matchesCtrlJ(event) {
+    if (!event || typeof event.key !== 'string') {
+      return false;
+    }
+    if (!event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
+      return false;
+    }
+    return event.key === 'j' || event.key === 'J';
+  }
+
   function removeImagePlaceholder(description, number) {
     var text = typeof description === 'string' ? description : '';
     if (!isPositiveInteger(number)) {
@@ -836,6 +859,8 @@
     imagePlaceholderLabels: imagePlaceholderLabels,
     imageSelectionInsertion: imageSelectionInsertion,
     insertImagePlaceholders: insertImagePlaceholders,
+    insertNewline: insertNewline,
+    matchesCtrlJ: matchesCtrlJ,
     removeImagePlaceholder: removeImagePlaceholder,
     ticketImages: ticketImages,
     unsavedEditImages: unsavedEditImages,
