@@ -902,6 +902,8 @@
   var openedViewTicket = null;
   var viewCommentsSeq = 0;
   var listSeq = 0;
+  var ticketEvents = null;
+  var ticketEventsOpened = false;
   var pendingConfirm = null;
   var ticketEditTimer = null;
   var ticketDiffTimer = null;
@@ -1040,11 +1042,13 @@
     renderList(data);
   }
 
-  async function refresh(page) {
+  async function refresh(page, quiet) {
     try {
       await loadList(page);
     } catch (err) {
-      showError('page-error', err.message);
+      if (DtcTicketLogic.refreshErrorVisible(quiet)) {
+        showError('page-error', err.message);
+      }
     }
   }
 
@@ -3465,7 +3469,19 @@
       syncNewTicketEdits();
     }, EDIT_SYNC_TICK_MS);
     renderReset();
-    refresh(1);
+    ticketEvents = new EventSource('/ticket/events');
+    ticketEvents.addEventListener('tickets-changed', function () {
+      if (DtcTicketLogic.autoRefreshEligible(state.tab, DtcTicketLogic.TRIGGER_EVENT)) {
+        refresh(state.page, true);
+      }
+    });
+    ticketEvents.addEventListener('open', function () {
+      var quiet = ticketEventsOpened;
+      ticketEventsOpened = true;
+      if (DtcTicketLogic.autoRefreshEligible(state.tab, DtcTicketLogic.TRIGGER_OPEN)) {
+        refresh(state.page, quiet);
+      }
+    });
   }
 
   init();

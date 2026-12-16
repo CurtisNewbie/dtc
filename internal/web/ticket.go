@@ -1,6 +1,7 @@
 package web
 
 import (
+	"net/http"
 	"strings"
 
 	"github.com/CurtisNewbie/dtc/internal/ticket"
@@ -61,6 +62,43 @@ type ListTicketCommentsReq struct {
 
 type ListTicketCommentsRes struct {
 	Comments []ticket.Comment `json:"comments"`
+}
+
+// misoapi-http: GET /ticket/events
+// misoapi-desc: Stream Ticket change signals
+// misoapi-raw
+func TicketEvents(inb *miso.Inbound) {
+	changes, unsubscribe := ticket.SubscribeTicketChanges()
+	defer unsubscribe()
+
+	w := inb.Writer()
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	w.WriteHeader(http.StatusOK)
+	flusher, _ := w.(http.Flusher)
+	if flusher != nil {
+		flusher.Flush()
+	}
+
+	ctx := inb.Request().Context()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case _, ok := <-changes:
+			if !ok || ctx.Err() != nil {
+				return
+			}
+			if _, err := w.Write([]byte("event: " + ticket.EventTicketsChanged + "\ndata: changed\n\n")); err != nil {
+				inb.Rail().Warnf("failed to write ticket change event: %v", err)
+				return
+			}
+			if flusher != nil {
+				flusher.Flush()
+			}
+		}
+	}
 }
 
 // misoapi-http: POST /ticket/create

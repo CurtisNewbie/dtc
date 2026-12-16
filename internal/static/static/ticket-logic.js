@@ -12,6 +12,11 @@
   var ACTION_VIEW = 'view';
   var ACTION_EDIT = 'edit';
   var ACTION_RESTORE = 'restore';
+  var TAB_TICKETS = 'tickets';
+  var TAB_DELETED = 'deleted';
+  var TAB_HOMES = 'homes';
+  var TRIGGER_EVENT = 'event';
+  var TRIGGER_OPEN = 'open';
   var THEME_KEY = 'dtc.theme';
   var THEME_LIGHT = 'light';
   var THEME_DARK = 'dark';
@@ -225,6 +230,17 @@
     return resolveTheme(theme) === THEME_DARK ? 'Light Mode' : 'Dark Mode';
   }
 
+  function autoRefreshEligible(tab, trigger) {
+    if (tab !== TAB_TICKETS) {
+      return false;
+    }
+    return trigger === TRIGGER_EVENT || trigger === TRIGGER_OPEN;
+  }
+
+  function refreshErrorVisible(quiet) {
+    return !quiet;
+  }
+
   function statusTone(value) {
     return Object.prototype.hasOwnProperty.call(STATUS_TONES, value) ? STATUS_TONES[value] : 'gray';
   }
@@ -351,6 +367,11 @@
     ACTION_VIEW: ACTION_VIEW,
     ACTION_EDIT: ACTION_EDIT,
     ACTION_RESTORE: ACTION_RESTORE,
+    TAB_TICKETS: TAB_TICKETS,
+    TAB_DELETED: TAB_DELETED,
+    TAB_HOMES: TAB_HOMES,
+    TRIGGER_EVENT: TRIGGER_EVENT,
+    TRIGGER_OPEN: TRIGGER_OPEN,
     THEME_KEY: THEME_KEY,
     CONTEXT_LINES: CONTEXT_LINES,
     FIELDS: FIELDS,
@@ -365,6 +386,8 @@
     fieldsMatch: fieldsMatch,
     statusChangeOutcome: statusChangeOutcome,
     rowActions: rowActions,
+    autoRefreshEligible: autoRefreshEligible,
+    refreshErrorVisible: refreshErrorVisible,
     formatTime: formatTime,
     commentPanel: commentPanel,
     homeOptionSearchKeyword: homeOptionSearchKeyword,

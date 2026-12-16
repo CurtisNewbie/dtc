@@ -175,6 +175,7 @@ func Create(rail miso.Rail, db *gorm.DB, p CreateParam) (Entry, error) {
 	if _, err := dbquery.NewQuery(rail, db).Table(TableTicket).Create(&t); err != nil {
 		return Entry{}, errs.Wrapf(err, "failed to create ticket")
 	}
+	notifyTicketChanged()
 	return toEntry(t), nil
 }
 
@@ -215,6 +216,7 @@ func Transition(rail miso.Rail, db *gorm.DB, recordId string, target string, rem
 	if err := update.UpdateAny(); err != nil {
 		return Entry{}, errs.Wrapf(err, "failed to update status of ticket %s", recordId)
 	}
+	notifyTicketChanged()
 	t.Status = target
 	t.UpdatedAt = now
 	return toEntry(t), nil
@@ -269,6 +271,7 @@ func Update(rail miso.Rail, db *gorm.DB, p UpdateParam) (Entry, error) {
 		UpdateAny(); err != nil {
 		return Entry{}, errs.Wrapf(err, "failed to update ticket %s", p.RecordId)
 	}
+	notifyTicketChanged()
 	t.Title, t.Home, t.Description = title, home, description
 	t.UpdatedAt = now
 	return toEntry(t), nil
@@ -354,6 +357,7 @@ func setDeleted(rail miso.Rail, db *gorm.DB, recordId string, deleted bool) (Ent
 		UpdateAny(); err != nil {
 		return Entry{}, errs.Wrapf(err, "failed to update delete flag of ticket %s", recordId)
 	}
+	notifyTicketChanged()
 	t.Deleted = deleted
 	t.UpdatedAt = now
 	return toEntry(t), nil
@@ -544,6 +548,7 @@ func AppendComment(rail miso.Rail, db *gorm.DB, recordId string, content string)
 		UpdateAny(); err != nil {
 		return Comment{}, errs.Wrapf(err, "failed to append comment to ticket %s", recordId)
 	}
+	notifyTicketChanged()
 	return comment, nil
 }
 

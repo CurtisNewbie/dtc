@@ -13,6 +13,7 @@
 - [POST /home-option/create](#post-home-optioncreate)
 - [POST /home-option/update](#post-home-optionupdate)
 - [POST /home-option/delete](#post-home-optiondelete)
+- [GET /ticket/events](#get-ticketevents)
 - [POST /ticket/create](#post-ticketcreate)
 - [POST /ticket/status](#post-ticketstatus)
 - [POST /ticket/update](#post-ticketupdate)
@@ -1125,6 +1126,52 @@
             return;
           }
           let dat: Entry = resp.data;
+        },
+        error: (err) => {
+          console.log(err)
+          this.snackBar.open("Request failed, unknown error", "ok", { duration: 3000 })
+        }
+      });
+  }
+  ```
+
+## GET /ticket/events
+
+- Description: Stream Ticket change signals
+- cURL:
+  ```sh
+  curl -X GET 'http://localhost:7788/ticket/events'
+  ```
+
+- Miso HTTP Client (experimental, demo may not work):
+  ```go
+  // Stream Ticket change signals
+  func TicketEvents(rail miso.Rail) error {
+  	var res miso.GnResp[any]
+  	err := miso.NewDynClient(rail, "/ticket/events", "dtc").
+  		Get().
+  		Json(&res)
+  	if err != nil {
+  		return err
+  	}
+  	return nil
+  }
+  ```
+
+- Angular HttpClient Demo:
+  ```ts
+  import { MatSnackBar } from "@angular/material/snack-bar";
+  import { HttpClient } from "@angular/common/http";
+
+  constructor(
+    private snackBar: MatSnackBar,
+    private http: HttpClient
+  ) {}
+
+  ticketEvents() {
+    this.http.get<any>(`/dtc/ticket/events`)
+      .subscribe({
+        next: () => {
         },
         error: (err) => {
           console.log(err)

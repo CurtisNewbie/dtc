@@ -309,3 +309,24 @@ test('homeAutocompleteSelected returns the suggestion name only for an active in
   assert.equal(logic.homeAutocompleteSelected(['portal', 'dtc'], 2), '');
   assert.equal(logic.homeAutocompleteSelected(null, 0), '');
 });
+
+test('autoRefreshEligible limits auto refresh to the Tickets tab on events and open/reconnect', () => {
+  assert.equal(logic.TAB_TICKETS, 'tickets');
+  assert.equal(logic.TAB_DELETED, 'deleted');
+  assert.equal(logic.TAB_HOMES, 'homes');
+  assert.equal(logic.TRIGGER_EVENT, 'event');
+  assert.equal(logic.TRIGGER_OPEN, 'open');
+  assert.equal(logic.autoRefreshEligible(logic.TAB_TICKETS, logic.TRIGGER_EVENT), true);
+  assert.equal(logic.autoRefreshEligible(logic.TAB_TICKETS, logic.TRIGGER_OPEN), true);
+  assert.equal(logic.autoRefreshEligible(logic.TAB_DELETED, logic.TRIGGER_EVENT), false);
+  assert.equal(logic.autoRefreshEligible(logic.TAB_DELETED, logic.TRIGGER_OPEN), false);
+  assert.equal(logic.autoRefreshEligible(logic.TAB_HOMES, logic.TRIGGER_EVENT), false);
+  assert.equal(logic.autoRefreshEligible(logic.TAB_HOMES, logic.TRIGGER_OPEN), false);
+  assert.equal(logic.autoRefreshEligible(logic.TAB_TICKETS, 'unknown'), false);
+});
+
+test('refreshErrorVisible keeps background failures silent and manual failures visible', () => {
+  assert.equal(logic.refreshErrorVisible(false), true);
+  assert.equal(logic.refreshErrorVisible(undefined), true);
+  assert.equal(logic.refreshErrorVisible(true), false);
+});
