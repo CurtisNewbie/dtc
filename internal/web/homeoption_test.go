@@ -66,6 +66,37 @@ func TestHomeOptionListEndpointStartsEmpty(t *testing.T) {
 	}
 }
 
+func TestHomeOptionListEndpointPageSizeContract(t *testing.T) {
+	prepare(t)
+	engine := newRouter()
+
+	for _, query := range []string{"", "?size=0", "?page=0", "?page=0&size=0"} {
+		resp := getHomeOptionList(t, engine, query)
+		if resp.Error {
+			t.Fatalf("/home-option/list%s error: %+v", query, resp)
+		}
+		if resp.Data.Page != 1 || resp.Data.Size != 15 {
+			t.Fatalf("/home-option/list%s = page %d size %d, want 1/15", query, resp.Data.Page, resp.Data.Size)
+		}
+	}
+	for _, size := range []int{1, 7, 200} {
+		query := fmt.Sprintf("?size=%d", size)
+		resp := getHomeOptionList(t, engine, query)
+		if resp.Error {
+			t.Fatalf("/home-option/list%s error: %+v", query, resp)
+		}
+		if resp.Data.Page != 1 || resp.Data.Size != size {
+			t.Fatalf("/home-option/list%s = page %d size %d, want 1/%d", query, resp.Data.Page, resp.Data.Size, size)
+		}
+	}
+	for _, query := range []string{"?size=201", "?size=-1", "?page=-1"} {
+		resp := getHomeOptionList(t, engine, query)
+		if !resp.Error || resp.ErrorCode != homeoption.ErrCodeValidationFailed {
+			t.Fatalf("/home-option/list%s = %+v, want %q", query, resp, homeoption.ErrCodeValidationFailed)
+		}
+	}
+}
+
 func TestHomeOptionCreateEndpointReturnsTrimmedEntry(t *testing.T) {
 	prepare(t)
 	engine := newRouter()

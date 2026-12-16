@@ -737,3 +737,38 @@ func TestListTicketsEndpointDefaultsAndSizeRange(t *testing.T) {
 		}
 	}
 }
+
+func TestTicketListEndpointsPageSizeContract(t *testing.T) {
+	prepare(t)
+	engine := newRouter()
+
+	for _, endpoint := range []string{"/ticket/list", "/ticket/deleted"} {
+		t.Run(endpoint, func(t *testing.T) {
+			for _, query := range []string{"", "?size=0", "?page=0", "?page=0&size=0"} {
+				resp := decodeResp[ListTicketRes](t, serve(t, engine, http.MethodGet, endpoint+query, ""))
+				if resp.Error {
+					t.Fatalf("%s%s error: %+v", endpoint, query, resp)
+				}
+				if resp.Data.Page != 1 || resp.Data.Size != 15 {
+					t.Fatalf("%s%s = page %d size %d, want 1/15", endpoint, query, resp.Data.Page, resp.Data.Size)
+				}
+			}
+			for _, size := range []int{1, 7, 200} {
+				query := fmt.Sprintf("?size=%d", size)
+				resp := decodeResp[ListTicketRes](t, serve(t, engine, http.MethodGet, endpoint+query, ""))
+				if resp.Error {
+					t.Fatalf("%s%s error: %+v", endpoint, query, resp)
+				}
+				if resp.Data.Page != 1 || resp.Data.Size != size {
+					t.Fatalf("%s%s = page %d size %d, want 1/%d", endpoint, query, resp.Data.Page, resp.Data.Size, size)
+				}
+			}
+			for _, query := range []string{"?size=201", "?size=-1", "?page=-1"} {
+				resp := decodeResp[ListTicketRes](t, serve(t, engine, http.MethodGet, endpoint+query, ""))
+				if !resp.Error || resp.ErrorCode != ticket.ErrCodeValidationFailed {
+					t.Fatalf("%s%s = %+v, want %q", endpoint, query, resp, ticket.ErrCodeValidationFailed)
+				}
+			}
+		})
+	}
+}

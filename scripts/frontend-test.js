@@ -6,6 +6,22 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const logic = require('../internal/static/static/ticket-logic.js');
 
+test('default list page size is 15 and URL builders emit it', () => {
+  assert.equal(logic.DEFAULT_LIST_PAGE_SIZE, 15);
+  assert.equal(
+    logic.ticketListUrl(logic.TAB_TICKETS, 1, logic.DEFAULT_LIST_PAGE_SIZE, '', [], ''),
+    '/ticket/list?page=1&size=15'
+  );
+  assert.equal(
+    logic.ticketListUrl(logic.TAB_DELETED, 1, logic.DEFAULT_LIST_PAGE_SIZE, '', [], ''),
+    '/ticket/deleted?page=1&size=15'
+  );
+  assert.equal(
+    logic.homeOptionListUrl(1, logic.DEFAULT_LIST_PAGE_SIZE, ''),
+    '/home-option/list?page=1&size=15'
+  );
+});
+
 test('splitLines handles empty and multiline text', () => {
   assert.deepEqual(logic.splitLines(''), []);
   assert.deepEqual(logic.splitLines('a\nb'), ['a', 'b']);

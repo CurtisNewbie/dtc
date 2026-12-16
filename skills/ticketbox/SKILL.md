@@ -29,7 +29,7 @@ curl -s 'http://127.0.0.1:7788/ticket/list?status=ready&page=1&size=50' \
   | jq '.data.tickets[] | {id, home, title}'
 ```
 
-`size` defaults to 20; a request above 200 is rejected rather than trimmed, so 200 is the ceiling.
+`size` defaults to 15; a request above 200 is rejected rather than trimmed, so 200 is the ceiling.
 `page` starts at 1 and `page=0` means the first page. `status` is optional — leave it out and you get
 every status, drafts included — so always pass `status=ready` for this queue.
 
@@ -52,8 +52,10 @@ when they name a word.
 
 The `id` in the response is the record id. There is no get-by-id call, so when the user hands you an
 id, find it through `/ticket/list`: fetch without `status` and page until the entry with that id
-shows up. Before you write code, read the ticket's `description` — it holds the approach already
-chosen — and move the ticket to `followed`:
+shows up. List entries exclude comments. Before you write code, read the ticket's `description` — it
+holds the approach already chosen — and read its comments newest first with
+`GET /ticket/comments?id=<recordId>` (step 6), because they may carry clarifications and
+constraints. Then move the ticket to `followed`:
 
 ```sh
 curl -s -X POST 'http://127.0.0.1:7788/ticket/status' \

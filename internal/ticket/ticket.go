@@ -46,7 +46,7 @@ const (
 	MaxTitleLen = 512
 	MaxHomeLen  = 512
 
-	DefaultSize = 20
+	DefaultSize = 15
 	MaxSize     = 200
 )
 

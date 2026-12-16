@@ -18,7 +18,7 @@ const TableHomeOption = "home_option"
 const (
 	MaxNameLen = 512
 
-	DefaultSize = 20
+	DefaultSize = 15
 	MaxSize     = 200
 )
 
