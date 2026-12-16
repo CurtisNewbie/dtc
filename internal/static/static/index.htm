@@ -4204,10 +4204,11 @@
     ticketEvents.addEventListener('open', function () {
       var quiet = ticketEventsOpened;
       ticketEventsOpened = true;
-      if (DtcTicketLogic.autoRefreshEligible(state.tab, DtcTicketLogic.TRIGGER_OPEN)) {
-        refresh(state.page, quiet);
+      if (quiet && DtcTicketLogic.autoRefreshEligible(state.tab, DtcTicketLogic.TRIGGER_OPEN)) {
+        refresh(state.page, true);
       }
     });
+    refresh(1);
   }
 
   init();
