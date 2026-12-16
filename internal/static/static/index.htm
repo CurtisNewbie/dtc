@@ -163,7 +163,7 @@
   .table-wrap { overflow-x: auto; }
   table {
     width: 100%;
-    min-width: 72rem;
+    min-width: 84rem;
     border-collapse: collapse;
     table-layout: fixed;
     background: var(--surface);
@@ -174,12 +174,13 @@
   th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border-inner); }
   th { font-weight: 600; font-size: 12px; color: var(--text-muted); background: var(--surface-muted); white-space: nowrap; }
   tbody tr:last-child td { border-bottom: none; }
-  th:nth-child(1), td:nth-child(1) { width: 24%; }
-  th:nth-child(2), td:nth-child(2) { width: 25%; }
-  th:nth-child(3), td:nth-child(3) { width: 10%; }
-  th:nth-child(4), td:nth-child(4) { width: 14%; }
+  th:nth-child(1), td:nth-child(1) { width: 20%; }
+  th:nth-child(2), td:nth-child(2) { width: 20%; }
+  th:nth-child(3), td:nth-child(3) { width: 8%; }
+  th:nth-child(4), td:nth-child(4) { width: 11%; }
   th:nth-child(5), td:nth-child(5) { width: 14%; }
-  th:nth-child(6), td:nth-child(6) { width: 13%; }
+  th:nth-child(6), td:nth-child(6) { width: 14%; }
+  th:nth-child(7), td:nth-child(7) { width: 13%; }
   #home-option-table { min-width: 36rem; }
   #home-option-table th:nth-child(1), #home-option-table td:nth-child(1) { width: 40%; }
   #home-option-table th:nth-child(2), #home-option-table td:nth-child(2) { width: 18%; }
@@ -651,14 +652,7 @@
   <div class="table-wrap">
     <table id="ticket-table">
       <thead>
-        <tr>
-          <th>Record ID</th>
-          <th>Title</th>
-          <th>Status</th>
-          <th>Home</th>
-          <th>Updated At</th>
-          <th>Actions</th>
-        </tr>
+        <tr id="ticket-table-head"></tr>
       </thead>
       <tbody id="tickets"></tbody>
     </table>
@@ -1103,6 +1097,16 @@
     }
   }
 
+  function renderTicketTableHead() {
+    var head = byId('ticket-table-head');
+    head.textContent = '';
+    DtcTicketLogic.TICKET_TABLE_COLUMNS.forEach(function (column) {
+      var th = document.createElement('th');
+      th.textContent = column.label;
+      head.appendChild(th);
+    });
+  }
+
   function renderTable(tickets) {
     var deleted = state.tab === 'deleted';
     var tbody = byId('tickets');
@@ -1110,7 +1114,7 @@
     if (tickets.length === 0) {
       var row = document.createElement('tr');
       var cell = document.createElement('td');
-      cell.colSpan = 6;
+      cell.colSpan = DtcTicketLogic.TICKET_TABLE_COLUMNS.length;
       cell.className = 'empty';
       cell.textContent = deleted ? 'No deleted tickets.' : 'No tickets yet.';
       row.appendChild(cell);
@@ -1119,14 +1123,30 @@
     }
     tickets.forEach(function (ticket) {
       var row = document.createElement('tr');
-      row.appendChild(recordIdCell(ticket.id));
-      row.appendChild(cutCell(ticket.title));
-      row.appendChild(statusCell(ticket.status));
-      row.appendChild(cutCell(ticket.home));
-      row.appendChild(timeCell(ticket.updatedAt));
-      row.appendChild(actionsCell(ticket, deleted));
+      DtcTicketLogic.ticketTableRow(ticket).forEach(function (item) {
+        row.appendChild(ticketTableCell(item, ticket, deleted));
+      });
       tbody.appendChild(row);
     });
+  }
+
+  function ticketTableCell(item, ticket, deleted) {
+    if (item.kind === DtcTicketLogic.CELL_KIND_ID) {
+      return recordIdCell(item.value);
+    }
+    if (item.kind === DtcTicketLogic.CELL_KIND_TEXT) {
+      return cutCell(item.value);
+    }
+    if (item.kind === DtcTicketLogic.CELL_KIND_STATUS) {
+      return statusCell(item.value);
+    }
+    if (item.kind === DtcTicketLogic.CELL_KIND_TIME) {
+      return timeCell(item.value);
+    }
+    if (item.kind === DtcTicketLogic.CELL_KIND_ACTIONS) {
+      return actionsCell(ticket, deleted);
+    }
+    throw new Error('Unknown ticket table cell kind: ' + item.kind);
   }
 
   function recordIdCell(id) {
@@ -3323,6 +3343,7 @@
 
   function init() {
     applyTheme(currentTheme());
+    renderTicketTableHead();
     homeAutocompletes.create = setupHomeAutocomplete('f-home', 'f-home-suggestions');
     homeAutocompletes.edit = setupHomeAutocomplete('t-edit-home', 't-edit-home-suggestions');
     byId('theme-toggle').addEventListener('click', toggleTheme);

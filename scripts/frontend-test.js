@@ -330,3 +330,42 @@ test('refreshErrorVisible keeps background failures silent and manual failures v
   assert.equal(logic.refreshErrorVisible(undefined), true);
   assert.equal(logic.refreshErrorVisible(true), false);
 });
+
+test('ticket table columns place Created At between Home and Updated At with labels, fields and cell kinds', () => {
+  assert.equal(logic.CELL_KIND_ID, 'id');
+  assert.equal(logic.CELL_KIND_TEXT, 'text');
+  assert.equal(logic.CELL_KIND_STATUS, 'status');
+  assert.equal(logic.CELL_KIND_TIME, 'time');
+  assert.equal(logic.CELL_KIND_ACTIONS, 'actions');
+  assert.deepEqual(logic.TICKET_TABLE_COLUMNS, [
+    { key: 'id', label: 'Record ID', field: 'id', kind: logic.CELL_KIND_ID },
+    { key: 'title', label: 'Title', field: 'title', kind: logic.CELL_KIND_TEXT },
+    { key: 'status', label: 'Status', field: 'status', kind: logic.CELL_KIND_STATUS },
+    { key: 'home', label: 'Home', field: 'home', kind: logic.CELL_KIND_TEXT },
+    { key: 'createdAt', label: 'Created At', field: 'createdAt', kind: logic.CELL_KIND_TIME },
+    { key: 'updatedAt', label: 'Updated At', field: 'updatedAt', kind: logic.CELL_KIND_TIME },
+    { key: 'actions', label: 'Actions', field: null, kind: logic.CELL_KIND_ACTIONS }
+  ]);
+});
+
+test('ticket table rows map createdAt to the Created At cell for live and deleted rows', () => {
+  const ticket = {
+    id: 't-1',
+    title: 'Title',
+    status: 'draft',
+    home: 'dtc',
+    createdAt: 1700000000000,
+    updatedAt: 1700000060000
+  };
+  const expected = [
+    { key: 'id', kind: logic.CELL_KIND_ID, value: 't-1' },
+    { key: 'title', kind: logic.CELL_KIND_TEXT, value: 'Title' },
+    { key: 'status', kind: logic.CELL_KIND_STATUS, value: 'draft' },
+    { key: 'home', kind: logic.CELL_KIND_TEXT, value: 'dtc' },
+    { key: 'createdAt', kind: logic.CELL_KIND_TIME, value: 1700000000000 },
+    { key: 'updatedAt', kind: logic.CELL_KIND_TIME, value: 1700000060000 },
+    { key: 'actions', kind: logic.CELL_KIND_ACTIONS, value: null }
+  ];
+  assert.deepEqual(logic.ticketTableRow(ticket), expected);
+  assert.deepEqual(logic.ticketTableRow(Object.assign({}, ticket, { restorable: true })), expected);
+});

@@ -29,10 +29,24 @@
   };
   var CONTEXT_LINES = 3;
   var HOME_AUTOCOMPLETE_PAGE_SIZE = 10;
+  var CELL_KIND_ID = 'id';
+  var CELL_KIND_TEXT = 'text';
+  var CELL_KIND_STATUS = 'status';
+  var CELL_KIND_TIME = 'time';
+  var CELL_KIND_ACTIONS = 'actions';
   var FIELDS = [
     { key: 'title', label: 'Title', multiline: false },
     { key: 'home', label: 'Home', multiline: false },
     { key: 'description', label: 'Description', multiline: true }
+  ];
+  var TICKET_TABLE_COLUMNS = [
+    { key: 'id', label: 'Record ID', field: 'id', kind: CELL_KIND_ID },
+    { key: 'title', label: 'Title', field: 'title', kind: CELL_KIND_TEXT },
+    { key: 'status', label: 'Status', field: 'status', kind: CELL_KIND_STATUS },
+    { key: 'home', label: 'Home', field: 'home', kind: CELL_KIND_TEXT },
+    { key: 'createdAt', label: 'Created At', field: 'createdAt', kind: CELL_KIND_TIME },
+    { key: 'updatedAt', label: 'Updated At', field: 'updatedAt', kind: CELL_KIND_TIME },
+    { key: 'actions', label: 'Actions', field: null, kind: CELL_KIND_ACTIONS }
   ];
 
   function splitLines(text) {
@@ -218,6 +232,17 @@
     return new Date(value).toLocaleString();
   }
 
+  function ticketTableRow(ticket) {
+    var source = ticket && typeof ticket === 'object' ? ticket : {};
+    return TICKET_TABLE_COLUMNS.map(function (column) {
+      return {
+        key: column.key,
+        kind: column.kind,
+        value: column.field === null ? null : source[column.field]
+      };
+    });
+  }
+
   function resolveTheme(stored) {
     return stored === THEME_DARK ? THEME_DARK : THEME_LIGHT;
   }
@@ -374,7 +399,13 @@
     TRIGGER_OPEN: TRIGGER_OPEN,
     THEME_KEY: THEME_KEY,
     CONTEXT_LINES: CONTEXT_LINES,
+    CELL_KIND_ID: CELL_KIND_ID,
+    CELL_KIND_TEXT: CELL_KIND_TEXT,
+    CELL_KIND_STATUS: CELL_KIND_STATUS,
+    CELL_KIND_TIME: CELL_KIND_TIME,
+    CELL_KIND_ACTIONS: CELL_KIND_ACTIONS,
     FIELDS: FIELDS,
+    TICKET_TABLE_COLUMNS: TICKET_TABLE_COLUMNS,
     splitLines: splitLines,
     lineOps: lineOps,
     hunks: hunks,
@@ -386,6 +417,7 @@
     fieldsMatch: fieldsMatch,
     statusChangeOutcome: statusChangeOutcome,
     rowActions: rowActions,
+    ticketTableRow: ticketTableRow,
     autoRefreshEligible: autoRefreshEligible,
     refreshErrorVisible: refreshErrorVisible,
     formatTime: formatTime,
