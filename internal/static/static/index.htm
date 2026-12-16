@@ -3274,6 +3274,7 @@
       await refresh(state.page);
       await discardTicketEditForTicket(ticket.id);
       renderEditTicket(updated);
+      closeEdit();
     } finally {
       ticketSavePending = false;
       saveButton.disabled = false;
