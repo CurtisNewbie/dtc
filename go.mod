@@ -5,6 +5,7 @@ go 1.26.5
 require (
 	github.com/curtisnewbie/miso v0.4.25-0.20261215093715-c9b7072d5ca2
 	github.com/gin-gonic/gin v1.8.1
+	github.com/webview/webview_go v0.0.0-20240831120633-6173450d4dd6
 	gorm.io/gorm v1.31.1
 )
 

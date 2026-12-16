@@ -31,6 +31,7 @@ go.work.sum
 
 # built binary and runtime artifacts
 /dtc
+/bin/
 logs/
 *.db
 *.db-shm

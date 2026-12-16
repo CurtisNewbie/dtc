@@ -18,6 +18,9 @@ implementation tickets for changing dtc itself stay in `.scratch/` (see the agen
 
 ```
 main.go                 // miso.BootstrapServer, nothing else
+cmd/dtc-app/            // native macOS desktop shell built with webview_go
+scripts/appctl          // backend start/stop/restart/status by pidfile
+scripts/build-app.sh    // builds bin/dtc, bin/dtc-app, bin/Dtc.app, bin/appctl
 conf.yml                // miso config, embedded into the binary; a conf.yml in cwd still overrides it
 internal/server/        // bootstrap wiring, callbacks, version
 internal/config/        // props and defaults; sqlite path
@@ -33,9 +36,12 @@ doc/agents/             // workflow docs
 ```
 go build ./...
 go test ./...
-./scripts/check.sh      # build, test, misoapi drift, embedded JS syntax, status tone contrast and logic tests; also the pre-commit hook
+./scripts/check.sh      # build, test, appctl/build-app checks, misoapi drift, embedded JS syntax, status tone contrast and logic tests; also the pre-commit hook
 go install .            # installs ~/go/bin/dtc; restart running dtc to load embedded UI
 go run .                # http://127.0.0.1:7788, UI at /static
+./scripts/build-app.sh  # builds bin/dtc, bin/dtc-app, ad-hoc-signed bin/Dtc.app, bin/appctl
+bin/appctl start        # background dtc from bin/ with pidfile and log beside bin/dtc
+open bin/Dtc.app        # desktop window; DTC_URL=... bin/Dtc.app/Contents/MacOS/dtc-app for another URL
 ```
 
 To check the embedded UI against isolated data, build first (`go build -o <tmp>/dtc .`; `go run .`

@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# appctl - start/stop a miso service deployed as a plain binary.
+
+set -euo pipefail
+
+APP="${APP:-dtc}"
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PIDFILE="$DIR/$APP.pid"
+LOGFILE="$DIR/$APP.out"
+GRACE_SEC="${GRACE_SEC:-30}"
+
+is_ours() {
+    local pid="$1" stat cmd
+    kill -0 "$pid" 2>/dev/null || return 1
+    stat=$(ps -p "$pid" -o stat= 2>/dev/null || true)
+    case "$stat" in *Z*) return 1 ;; esac
+    cmd=$(ps -p "$pid" -o comm= 2>/dev/null || true)
+    case "${cmd##*/}" in "$APP") return 0 ;; *) return 1 ;; esac
+}
+
+read_pid() {
+    [ -f "$PIDFILE" ] || return 1
+    local pid
+    pid=$(cat "$PIDFILE" 2>/dev/null || true)
+    case "$pid" in '' | *[!0-9]*) return 1 ;; esac
+    printf '%s' "$pid"
+}
+
+cmd_start() {
+    local pid
+    if pid=$(read_pid) && is_ours "$pid"; then
+        echo "Already running: $APP (pid $pid)" >&2
+        return 1
+    fi
+    rm -f "$PIDFILE"
+    [ -f "$DIR/$APP" ] || { echo "binary not found: $DIR/$APP" >&2; return 1; }
+    [ -x "$DIR/$APP" ] || { echo "binary not executable: $DIR/$APP" >&2; return 1; }
+    cd "$DIR"
+    nohup "./$APP" >> "$LOGFILE" 2>&1 &
+    pid=$!
+    echo "$pid" > "$PIDFILE"
+    sleep 1
+    if ! is_ours "$pid"; then
+        echo "Failed to start $APP; last log lines:" >&2
+        tail -n 20 "$LOGFILE" >&2 || true
+        rm -f "$PIDFILE"
+        return 1
+    fi
+    echo "Started $APP (pid $pid), log: $LOGFILE"
+}
+
+cmd_stop() {
+    local pid i
+    local grace="$GRACE_SEC"
+    case "$grace" in
+    '' | *[!0-9]*) grace=0 ;;
+    *) grace=$((10#$grace)) ;;
+    esac
+    if [ "$grace" -le 0 ]; then
+        echo "GRACE_SEC must be a positive integer: $GRACE_SEC" >&2
+        return 1
+    fi
+    GRACE_SEC="$grace"
+    if ! pid=$(read_pid); then
+        echo "No pidfile: $PIDFILE" >&2
+        return 0
+    fi
+    if ! is_ours "$pid"; then
+        echo "pid $pid is not $APP (stale pidfile), removing $PIDFILE" >&2
+        rm -f "$PIDFILE"
+        return 0
+    fi
+    kill -TERM "$pid"
+    for ((i = 0; i < GRACE_SEC * 5; i++)); do
+        if ! is_ours "$pid"; then
+            rm -f "$PIDFILE"
+            echo "Stopped $APP (pid $pid)"
+            return 0
+        fi
+        sleep 0.2
+    done
+    echo "$APP (pid $pid) alive after ${GRACE_SEC}s, sending SIGKILL" >&2
+    kill -KILL "$pid" 2>/dev/null || true
+    rm -f "$PIDFILE"
+    return 1
+}
+
+cmd_status() {
+    local pid
+    if pid=$(read_pid) && is_ours "$pid"; then
+        echo "Running: $APP (pid $pid)"
+        return 0
+    fi
+    echo "Not running: $APP"
+    return 1
+}
+
+case "${1:-}" in
+start) cmd_start ;;
+stop) cmd_stop ;;
+restart) cmd_stop || true; cmd_start ;;
+status) cmd_status ;;
+*)
+    echo "usage: $0 {start|stop|restart|status}" >&2
+    exit 2
+    ;;
+esac
