@@ -51,7 +51,6 @@
     { key: 'title', label: 'Title', field: 'title', kind: CELL_KIND_TEXT },
     { key: 'status', label: 'Status', field: 'status', kind: CELL_KIND_STATUS },
     { key: 'home', label: 'Home', field: 'home', kind: CELL_KIND_TEXT },
-    { key: 'createdAt', label: 'Created At', field: 'createdAt', kind: CELL_KIND_TIME },
     { key: 'updatedAt', label: 'Updated At', field: 'updatedAt', kind: CELL_KIND_TIME },
     { key: 'actions', label: 'Actions', field: null, kind: CELL_KIND_ACTIONS }
   ];

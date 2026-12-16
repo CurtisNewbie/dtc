@@ -174,12 +174,12 @@
   th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border-inner); }
   th { font-weight: 600; font-size: 12px; color: var(--text-muted); background: var(--surface-muted); white-space: nowrap; }
   tbody tr:last-child td { border-bottom: none; }
-  th:nth-child(1), td:nth-child(1) { width: 26%; }
+  th:nth-child(1), td:nth-child(1) { width: 32%; }
   th:nth-child(2), td:nth-child(2) { width: 10%; }
-  th:nth-child(3), td:nth-child(3) { width: 16%; }
-  th:nth-child(4), td:nth-child(4) { width: 16%; }
+  th:nth-child(3), td:nth-child(3) { width: 18%; }
+  th:nth-child(4), td:nth-child(4) { width: 24%; }
   th:nth-child(5), td:nth-child(5) { width: 16%; }
-  th:nth-child(6), td:nth-child(6) { width: 16%; }
+  #ticket-table { min-width: 0; }
   #home-option-table { min-width: 36rem; }
   #home-option-table th:nth-child(1), #home-option-table td:nth-child(1) { width: 40%; }
   #home-option-table th:nth-child(2), #home-option-table td:nth-child(2) { width: 18%; }
@@ -824,6 +824,7 @@
         </dd>
         <dt hidden>Followed Remark</dt><dd id="v-followed-remark" hidden></dd>
         <dt hidden>Done Remark</dt><dd id="v-done-remark" hidden></dd>
+        <dt>Created At</dt><dd id="v-created"></dd>
         <dt>Updated At</dt><dd id="v-updated"></dd>
       </dl>
       <p id="v-error" class="error" hidden></p>
@@ -3354,6 +3355,7 @@
     byId('v-title').value = ticket.title || '';
     byId('v-home').value = ticket.home || '';
     byId('v-description').value = ticket.description || '';
+    byId('v-created').textContent = DtcTicketLogic.formatTime(ticket.createdAt);
     byId('v-updated').textContent = DtcTicketLogic.formatTime(ticket.updatedAt);
     byId('v-followed-remark').textContent = ticket.followedRemark || '';
     setDetailRow('v-followed-remark', !!ticket.followedRemark);

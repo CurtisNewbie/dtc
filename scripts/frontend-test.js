@@ -350,7 +350,7 @@ test('refreshErrorVisible keeps background failures silent and manual failures v
   assert.equal(logic.refreshErrorVisible(true), false);
 });
 
-test('ticket table columns omit Record ID and keep the remaining order with labels, fields and cell kinds', () => {
+test('ticket table columns omit createdAt and keep title, status, home, updatedAt, actions in order', () => {
   assert.equal(logic.CELL_KIND_TEXT, 'text');
   assert.equal(logic.CELL_KIND_STATUS, 'status');
   assert.equal(logic.CELL_KIND_TIME, 'time');
@@ -359,13 +359,12 @@ test('ticket table columns omit Record ID and keep the remaining order with labe
     { key: 'title', label: 'Title', field: 'title', kind: logic.CELL_KIND_TEXT },
     { key: 'status', label: 'Status', field: 'status', kind: logic.CELL_KIND_STATUS },
     { key: 'home', label: 'Home', field: 'home', kind: logic.CELL_KIND_TEXT },
-    { key: 'createdAt', label: 'Created At', field: 'createdAt', kind: logic.CELL_KIND_TIME },
     { key: 'updatedAt', label: 'Updated At', field: 'updatedAt', kind: logic.CELL_KIND_TIME },
     { key: 'actions', label: 'Actions', field: null, kind: logic.CELL_KIND_ACTIONS }
   ]);
 });
 
-test('ticket table rows map createdAt to the Created At cell for live and deleted rows', () => {
+test('ticket table rows map updatedAt to the Updated At cell and omit createdAt', () => {
   const ticket = {
     id: 't-1',
     title: 'Title',
@@ -378,7 +377,6 @@ test('ticket table rows map createdAt to the Created At cell for live and delete
     { key: 'title', kind: logic.CELL_KIND_TEXT, value: 'Title' },
     { key: 'status', kind: logic.CELL_KIND_STATUS, value: 'draft' },
     { key: 'home', kind: logic.CELL_KIND_TEXT, value: 'dtc' },
-    { key: 'createdAt', kind: logic.CELL_KIND_TIME, value: 1700000000000 },
     { key: 'updatedAt', kind: logic.CELL_KIND_TIME, value: 1700000060000 },
     { key: 'actions', kind: logic.CELL_KIND_ACTIONS, value: null }
   ];
