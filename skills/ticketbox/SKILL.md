@@ -53,27 +53,18 @@ when they name a word.
 The `id` in the response is the record id. There is no get-by-id call, so when the user hands you an
 id, find it through `/ticket/list`: fetch without `status` and page until the entry with that id
 shows up. Before you write code, read the ticket's `description` — it holds the approach already
-chosen — and move the ticket to `followed` with one sentence saying what you are going to do:
+chosen — and move the ticket to `followed`:
 
 ```sh
 curl -s -X POST 'http://127.0.0.1:7788/ticket/status' \
   -H 'Content-Type: application/json' \
-  -d '{"id":"201M9SR9ZX1ACCWSRVHM6RW6PY0","status":"followed","remark":"Add an exact home filter to /ticket/list | repo=/Users/me/dev/git/myrepo session=ses_2fQ9xRk1"}'
+  -d '{"id":"201M9SR9ZX1ACCWSRVHM6RW6PY0","status":"followed","remark":"session=ses_2fQ9xRk1"}'
 ```
 
-The remark is required by this workflow even though the API accepts it empty: it is how the user sees
-which ticket you took and why. Keep it to one line; the ticket description is where the plan belongs.
-
-Every followed and done remark ends with the same two keys, separated from the summary by ` | `, so
-the user can look up afterwards which run touched the ticket:
-
-- `repo=` the absolute path of the checkout you are working in, not the ticket's `home` value.
-- `session=` your agent session id — `$OPENCODE_SESSION_ID` under opencode. When no session id
-  exists, put the agent and model name there instead; keep the key.
-
-```
-<one-line summary> | repo=/Users/me/dev/git/myrepo session=ses_2fQ9xRk1
-```
+The remark is required by this workflow even though the API accepts it empty. It holds only your
+agent session id — `$OPENCODE_SESSION_ID` under opencode — in the form `session=<id>`. When no
+session id exists, put the agent and model name there instead; keep the key. Nothing else belongs in
+the remark.
 
 While a ticket is `followed`, its title, home and description are frozen — `/ticket/update` answers
 `TICKET_READ_ONLY`. The text is the user's, so do not rewrite it even where it is editable: say what
@@ -87,13 +78,12 @@ move is legal.
 ```sh
 curl -s -X POST 'http://127.0.0.1:7788/ticket/status' \
   -H 'Content-Type: application/json' \
-  -d '{"id":"201M9SR9ZX1ACCWSRVHM6RW6PY0","status":"done","remark":"Implemented in a1b2c3d; tests green | repo=/Users/me/dev/git/myrepo session=ses_2fQ9xRk1"}'
+  -d '{"id":"201M9SR9ZX1ACCWSRVHM6RW6PY0","status":"done","remark":"session=ses_2fQ9xRk1"}'
 ```
 
-The remark is required here too, and it is the durable record of the work: name the commit, the
-files, or the verification that proves it landed, then close with the same `repo=`/`session=` tail
-as in step 3. A remark is written only by the move that enters followed or done, and there is no
-way to edit it afterwards — `done` is terminal — so say the true thing the first time.
+The remark takes the same session id as in step 3. A remark is written only by the move that enters
+followed or done, and there is no way to edit it afterwards — `done` is terminal — so say the true
+thing the first time.
 
 ## 5. Hand it back to ready
 
@@ -113,13 +103,19 @@ again.
 
 ## 6. Append and read comments
 
-Comments are append-only notes an agent attaches to a ticket beyond the status remark. Append one in
-any status except deleted — draft, ready, followed, done and closed all accept it:
+Comments are append-only notes an agent attaches to a ticket beyond the status remark.
+
+Use comments for durable context the user gives you while working on the ticket — a clarification, new
+constraint, scope change, or user decision that the ticket should remember beyond the original
+description. Add one when that happens, in the user's terms. Do not log agent progress, reasoning, or
+implementation details already visible in the terminal; keep comments short and factual.
+
+Append one in any status except deleted — draft, ready, followed, done and closed all accept it:
 
 ```sh
 curl -s -X POST 'http://127.0.0.1:7788/ticket/comment' \
   -H 'Content-Type: application/json' \
-  -d '{"id":"201M9SR9ZX1ACCWSRVHM6RW6PY0","content":"Tried the migration path; SQLite rejects the composite key."}'
+  -d '{"id":"201M9SR9ZX1ACCWSRVHM6RW6PY0","content":"User clarified: the home filter must stay case-insensitive."}'
 ```
 
 The response data is the created comment `{content, time}`. Content is trimmed and must not be
