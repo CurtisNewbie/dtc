@@ -1165,6 +1165,20 @@ test('spawnSelectedLabel shares the count and the bulk bar hides at zero', () =>
   assert.equal(logic.spawnSelectedLabel(0), '');
 });
 
+test('spawnHomeFilterValue maps a ticket Home to the matching Home filter option', () => {
+  const options = [
+    { value: '', label: 'All homes' },
+    { value: 'ticketbox', label: 'ticketbox' },
+    { value: 'portal', label: 'portal' }
+  ];
+  assert.equal(logic.spawnHomeFilterValue('Ticketbox', options), 'ticketbox');
+  assert.equal(logic.spawnHomeFilterValue('  portal  ', options), 'portal');
+  assert.equal(logic.spawnHomeFilterValue('missing', options), null);
+  assert.equal(logic.spawnHomeFilterValue('', options), null);
+  assert.equal(logic.spawnHomeFilterValue('   ', options), null);
+  assert.equal(logic.spawnHomeFilterValue('ticketbox', null), null);
+});
+
 test('spawnRequestAction ignores pending or non-spawnable tickets and spawns otherwise', () => {
   assert.equal(logic.spawnRequestAction({ status: 'ready', restorable: false }, false), 'spawn');
   assert.equal(logic.spawnRequestAction({ status: 'ready', restorable: false }, true), 'ignore');

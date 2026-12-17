@@ -652,7 +652,8 @@ func TestSpawnEndpointAcceptsTicketIdsBatch(t *testing.T) {
 		t.Fatalf("window = %+v, want workdir %q in dev", w, workDir)
 	}
 	wantPrompt := "Load ticketbox skill, work on tickets " + second.RecordId + ", " + first.RecordId + "\n" +
-		"Work through the tickets one at a time in this order. For each ticket: update it as \"followed\" with remark, do the work, then set it from ticketbox as done with remark before starting the next.\n" +
+		"Update all of the tickets as \"followed\" with remark before starting.\n" +
+		"Work through the tickets one at a time in this order; if tickets belong together, you may merge them and work on them together in a single spec. As each ticket's work is verified, set it from ticketbox as done with remark.\n" +
 		"extra"
 	if got := w.Env[2]; got != "TICKETBOX_PROMPT="+wantPrompt {
 		t.Fatalf("prompt env = %q, want %q", got, "TICKETBOX_PROMPT="+wantPrompt)

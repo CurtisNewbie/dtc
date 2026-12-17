@@ -258,7 +258,8 @@ func buildPrompt(ticketIds []string, extraPrompt string) string {
 	} else {
 		lines = append(lines,
 			"Load ticketbox skill, work on tickets "+strings.Join(ticketIds, ", "),
-			`Work through the tickets one at a time in this order. For each ticket: update it as "followed" with remark, do the work, then set it from ticketbox as done with remark before starting the next.`,
+			`Update all of the tickets as "followed" with remark before starting.`,
+			`Work through the tickets one at a time in this order; if tickets belong together, you may merge them and work on them together in a single spec. As each ticket's work is verified, set it from ticketbox as done with remark.`,
 		)
 	}
 	if extra := strings.TrimSpace(extraPrompt); extra != "" {

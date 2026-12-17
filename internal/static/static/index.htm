@@ -192,6 +192,8 @@
   td.cut, td.time { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   td.empty { color: var(--text-muted); text-align: center; }
   .ticket-row { cursor: pointer; }
+  #ticket-table input[type="checkbox"] { cursor: pointer; }
+  #ticket-table input[type="checkbox"]:disabled { opacity: .3; cursor: not-allowed; }
   .row-actions { display: flex; align-items: center; gap: 8px; }
   [hidden] { display: none !important; }
   .badge {
@@ -1396,6 +1398,21 @@
     throw new Error('Unknown ticket table cell kind: ' + item.kind);
   }
 
+  function setHomeFilterForTicket(ticket) {
+    var select = byId('filter-home');
+    var options = Array.prototype.map.call(select.options, function (option) {
+      return { value: option.value, label: option.textContent };
+    });
+    var value = TicketboxTicketLogic.spawnHomeFilterValue(ticket.home, options);
+    if (value === null || select.value === value) {
+      return;
+    }
+    select.value = value;
+    renderHomeFilterPlaceholder();
+    renderReset();
+    refresh(1);
+  }
+
   function selectCell(ticket, tickets) {
     var cell = document.createElement('td');
     var selection = TicketboxTicketLogic.spawnRowSelection(ticket, tickets, spawnSelection);
@@ -1407,10 +1424,14 @@
     box.checked = selection.checked;
     box.disabled = selection.disabled || spawnPending;
     box.setAttribute('aria-label', 'Select ' + (ticket.title || ticket.id));
+    if (selection.disabled) {
+      box.title = 'Tickets must share one Home to spawn together';
+    }
     box.addEventListener('click', function (event) {
       event.stopPropagation();
     });
     box.addEventListener('change', function () {
+      var wasEmpty = spawnSelection.length === 0;
       if (box.checked) {
         if (spawnSelection.indexOf(ticket.id) === -1) {
           spawnSelection.push(ticket.id);
@@ -1421,6 +1442,9 @@
         });
       }
       spawnSelection = TicketboxTicketLogic.pruneSpawnSelection(tickets, spawnSelection);
+      if (box.checked && wasEmpty) {
+        setHomeFilterForTicket(ticket);
+      }
       showError('bulk-spawn-error', '');
       renderTable(tickets);
     });
@@ -3649,7 +3673,15 @@
     }
     spawnPending = false;
     spawnSelection = [];
+    var homeSelect = byId('filter-home');
+    var hadHomeFilter = homeSelect.value !== '';
+    homeSelect.value = '';
+    renderHomeFilterPlaceholder();
+    renderReset();
     renderTable(currentTickets);
+    if (hadHomeFilter) {
+      refresh(1);
+    }
   }
 
   function closeEdit() {

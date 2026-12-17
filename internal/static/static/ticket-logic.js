@@ -308,6 +308,24 @@
     return n > 0 ? 'Spawn selected (' + n + ')' : '';
   }
 
+  function spawnHomeFilterValue(home, options) {
+    var key = typeof home === 'string' ? home.trim().toLowerCase() : '';
+    if (key === '' || !Array.isArray(options)) {
+      return null;
+    }
+    var i;
+    for (i = 0; i < options.length; i++) {
+      var option = options[i];
+      if (!option || typeof option.value !== 'string' || option.value.trim() === '') {
+        continue;
+      }
+      if (option.value.trim().toLowerCase() === key) {
+        return option.value;
+      }
+    }
+    return null;
+  }
+
   function fieldsMatch(fields, saved) {
     return fields.title === saved.title &&
       fields.home === saved.home &&
@@ -980,6 +998,7 @@
     pruneSpawnSelection: pruneSpawnSelection,
     spawnRowSelection: spawnRowSelection,
     spawnSelectedLabel: spawnSelectedLabel,
+    spawnHomeFilterValue: spawnHomeFilterValue,
     fieldsMatch: fieldsMatch,
     statusChangeOutcome: statusChangeOutcome,
     rowActions: rowActions,

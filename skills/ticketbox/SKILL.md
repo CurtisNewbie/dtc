@@ -219,10 +219,11 @@ Print `errorCode` and `msg` as they come back rather than guessing at a cause.
 ## Rules
 
 - Work on one ticket at a time. An explicit batch handed to you in one first message — for example a
-  multi-ticket Spawn naming several ticket ids — is worked in the same session, in the listed order:
-  for each ticket, move it to followed before its work and to done with a remark when its work is
-  verified, then start the next. When the user names several tickets without an explicit batch, ask
-  which one to start with.
+  multi-ticket Spawn naming several ticket ids — is worked in the same session: first move every
+  listed ticket to followed, then work the tickets one at a time in the listed order, or combine
+  related tickets into a single spec or change when they belong together, moving each ticket to done
+  with a remark when its work is verified. When the user names several tickets without an explicit
+  batch, ask which one to start with.
 - Never rewrite a ticket's own text. It is the user's statement of the idea; correcting it is their
   call, not yours.
 - Do not touch drafts: a draft is not ready for work, even when its title matches. Close the loop
