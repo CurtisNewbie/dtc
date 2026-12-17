@@ -1398,6 +1398,15 @@
     throw new Error('Unknown ticket table cell kind: ' + item.kind);
   }
 
+  function resetHomeFilter() {
+    var select = byId('filter-home');
+    var hadFilter = select.value !== '';
+    select.value = '';
+    renderHomeFilterPlaceholder();
+    renderReset();
+    return hadFilter;
+  }
+
   function setHomeFilterForTicket(ticket) {
     var select = byId('filter-home');
     var options = Array.prototype.map.call(select.options, function (option) {
@@ -3652,6 +3661,9 @@
     } finally {
       setViewActionPending(false);
     }
+    if (resetHomeFilter()) {
+      refresh(1);
+    }
     closeView();
   }
 
@@ -3673,11 +3685,7 @@
     }
     spawnPending = false;
     spawnSelection = [];
-    var homeSelect = byId('filter-home');
-    var hadHomeFilter = homeSelect.value !== '';
-    homeSelect.value = '';
-    renderHomeFilterPlaceholder();
-    renderReset();
+    var hadHomeFilter = resetHomeFilter();
     renderTable(currentTickets);
     if (hadHomeFilter) {
       refresh(1);
