@@ -1599,18 +1599,17 @@
     var cell = document.createElement('td');
     var wrap = document.createElement('div');
     wrap.className = 'row-actions';
-    var edit = document.createElement('button');
-    edit.type = 'button';
-    edit.textContent = 'Edit';
-    edit.disabled = homeOptionPending;
-    edit.addEventListener('click', function () { openHomeOptionDialog(entry); });
-    var del = document.createElement('button');
-    del.type = 'button';
-    del.textContent = 'Delete';
-    del.disabled = homeOptionPending;
-    del.addEventListener('click', function () { deleteHomeOption(entry); });
-    wrap.appendChild(edit);
-    wrap.appendChild(del);
+    function actionButton(label, handler) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      button.disabled = homeOptionPending;
+      button.addEventListener('click', handler);
+      return button;
+    }
+    wrap.appendChild(actionButton('Copy', function () { openHomeOptionDialog(null, entry); }));
+    wrap.appendChild(actionButton('Edit', function () { openHomeOptionDialog(entry); }));
+    wrap.appendChild(actionButton('Delete', function () { deleteHomeOption(entry); }));
     cell.appendChild(wrap);
     return cell;
   }
@@ -1647,7 +1646,7 @@
     });
   }
 
-  function openHomeOptionDialog(entry) {
+  function openHomeOptionDialog(entry, copySource) {
     if (homeOptionPending) {
       return;
     }
@@ -1656,9 +1655,16 @@
     showError('home-option-form-error', '');
     byId('home-option-dialog-title').textContent = entry ? 'Edit Home' : 'Add Home';
     byId('home-option-save').textContent = entry ? 'Save' : 'Add';
-    byId('home-option-name').value = entry ? entry.name : '';
-    byId('home-option-absolute-path').value = entry ? DtcTicketLogic.homeOptionAbsolutePath(entry) : '';
-    byId('home-option-extra-prompt').value = entry ? DtcTicketLogic.homeOptionExtraPrompt(entry) : '';
+    var prefill = copySource
+      ? DtcTicketLogic.homeOptionCopyPrefill(copySource)
+      : {
+          name: entry ? entry.name : '',
+          absolutePath: entry ? DtcTicketLogic.homeOptionAbsolutePath(entry) : '',
+          extraPrompt: entry ? DtcTicketLogic.homeOptionExtraPrompt(entry) : ''
+        };
+    byId('home-option-name').value = prefill.name;
+    byId('home-option-absolute-path').value = prefill.absolutePath;
+    byId('home-option-extra-prompt').value = prefill.extraPrompt;
     if (homeState.maxNameLen > 0) {
       byId('home-option-name').maxLength = homeState.maxNameLen;
     }

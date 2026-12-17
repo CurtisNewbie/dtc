@@ -315,6 +315,46 @@ test('homeOptionExtraPrompt returns the stored prompt or a blank string', () => 
   assert.equal(logic.homeOptionExtraPrompt(null), '');
 });
 
+test('homeOptionCopyPrefill clears Name and copies Absolute Path and Extra Prompt', () => {
+  assert.deepEqual(logic.homeOptionCopyPrefill({
+    name: 'dtc',
+    absolutePath: '/Users/me/dtc',
+    extraPrompt: 'line one\nline two'
+  }), {
+    name: '',
+    absolutePath: '/Users/me/dtc',
+    extraPrompt: 'line one\nline two'
+  });
+  assert.deepEqual(logic.homeOptionCopyPrefill({ name: 'minimal' }), {
+    name: '',
+    absolutePath: '',
+    extraPrompt: ''
+  });
+  assert.deepEqual(logic.homeOptionCopyPrefill({
+    name: 'bad',
+    absolutePath: 42,
+    extraPrompt: ['line']
+  }), {
+    name: '',
+    absolutePath: '',
+    extraPrompt: ''
+  });
+  assert.deepEqual(logic.homeOptionCopyPrefill({
+    name: 'nulls',
+    absolutePath: null,
+    extraPrompt: undefined
+  }), {
+    name: '',
+    absolutePath: '',
+    extraPrompt: ''
+  });
+  assert.deepEqual(logic.homeOptionCopyPrefill(null), {
+    name: '',
+    absolutePath: '',
+    extraPrompt: ''
+  });
+});
+
 test('homeAutocompleteUrl returns no request for empty trimmed input and one bounded page otherwise', () => {
   assert.equal(logic.homeAutocompleteUrl(''), '');
   assert.equal(logic.homeAutocompleteUrl('   '), '');

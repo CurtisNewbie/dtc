@@ -442,6 +442,14 @@
     return entry && typeof entry.extraPrompt === 'string' ? entry.extraPrompt : '';
   }
 
+  function homeOptionCopyPrefill(entry) {
+    return {
+      name: '',
+      absolutePath: homeOptionAbsolutePath(entry),
+      extraPrompt: homeOptionExtraPrompt(entry)
+    };
+  }
+
   function homeAutocompleteUrl(keyword) {
     if (!homeOptionSearchEligible(keyword)) {
       return '';
@@ -914,6 +922,7 @@
     homeOptionFormUnchanged: homeOptionFormUnchanged,
     homeOptionAbsolutePath: homeOptionAbsolutePath,
     homeOptionExtraPrompt: homeOptionExtraPrompt,
+    homeOptionCopyPrefill: homeOptionCopyPrefill,
     homeAutocompleteUrl: homeAutocompleteUrl,
     homeAutocompleteSuggestions: homeAutocompleteSuggestions,
     homeFilterOptions: homeFilterOptions,
