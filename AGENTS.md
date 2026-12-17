@@ -20,6 +20,7 @@ implementation tickets for changing dtc itself stay in `.scratch/` (see the agen
 main.go                 // miso.BootstrapServer, nothing else
 cmd/dtc-app/            // native macOS desktop app; owns the bundled dtc backend lifecycle
 scripts/build-app.sh    // builds bin/dtc, bin/dtc-app, ad-hoc-signed bin/Dtc.app with bundled dtc
+scripts/install.sh      // builds Dtc.app and installs it into /Applications or an existing destination directory
 conf.yml                // miso config, embedded into the binary; a conf.yml in cwd still overrides it
 internal/server/        // bootstrap wiring, callbacks, version
 internal/config/        // props and defaults; sqlite path
@@ -35,7 +36,7 @@ doc/agents/             // workflow docs
 ```
 go build ./...
 go test ./...
-./scripts/check.sh      # build, test, build-app check, misoapi drift, embedded JS syntax, embedded input attributes, status tone contrast and logic tests; also the pre-commit hook
+./scripts/check.sh      # build, test, build-app and install checks, misoapi drift, embedded JS syntax, embedded input attributes, status tone contrast and logic tests; also the pre-commit hook
 go install .            # installs backend ~/go/bin/dtc; restart running dtc to load embedded frontend
 go run .                # backend only: http://127.0.0.1:7788, frontend at /static
 ./scripts/build-app.sh  # builds bin/dtc, bin/dtc-app, ad-hoc-signed bin/Dtc.app with bundled dtc

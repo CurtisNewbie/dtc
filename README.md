@@ -20,6 +20,22 @@ backend, then bundles both.
 ./scripts/build-app.sh
 ```
 
+Install the desktop app into `/Applications` in one step. The installer builds the app with
+`scripts/build-app.sh`, installs `Dtc.app` into `/Applications`, replaces an existing `Dtc.app`,
+and prints the installed path. It does not launch the app.
+
+```
+./scripts/install.sh
+```
+
+Pass an existing destination directory to install somewhere else, such as a per-user Applications
+folder. Create that folder first if needed.
+
+```
+mkdir -p ~/Applications
+./scripts/install.sh ~/Applications
+```
+
 Launch the desktop app.
 
 ```
