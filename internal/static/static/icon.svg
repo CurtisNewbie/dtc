@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3b8bf5"/>
+      <stop offset="0.45" stop-color="#1f6feb"/>
+      <stop offset="1" stop-color="#1558c2"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.28"/>
+      <stop offset="0.55" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="inside" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a9c9f2"/>
+      <stop offset="1" stop-color="#7fabe9"/>
+    </linearGradient>
+    <linearGradient id="ticket" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e6eefa"/>
+    </linearGradient>
+    <linearGradient id="tray" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#dce7f6"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#sheen)"/>
+  <path d="M272 592 H752 L812 676 H212 Z" fill="url(#inside)"/>
+  <path d="M380 212 H644 Q672 212 672 240 V416 A36 36 0 0 0 672 488 V748 H352 V488 A36 36 0 0 0 352 416 V240 Q352 212 380 212 Z" fill="url(#ticket)"/>
+  <line x1="400" y1="452" x2="624" y2="452" stroke="#4f8feb" stroke-width="14" stroke-linecap="round" stroke-dasharray="16 22" opacity="0.75"/>
+  <path d="M212 664 H812 L772 800 Q766 820 744 820 H280 Q258 820 252 800 Z" fill="url(#tray)"/>
+</svg>

@@ -18,10 +18,21 @@ assert_exec() {
 }
 
 assert_bundle() {
-    local app="$1" label="$2"
+    local app="$1" label="$2" icns icon_file iconset
     assert_exec "$app/Contents/MacOS/ticketbox-app" "$label desktop executable"
     assert_exec "$app/Contents/MacOS/ticketbox" "$label backend executable"
     [ -f "$app/Contents/Info.plist" ] || die "$label Info.plist: missing file $app/Contents/Info.plist"
+    icns="$app/Contents/Resources/AppIcon.icns"
+    [ -f "$icns" ] || die "$label: missing icon resource $icns"
+    [ -s "$icns" ] || die "$label: empty icon resource $icns"
+    icon_file="$(plutil -extract CFBundleIconFile raw -o - "$app/Contents/Info.plist" 2>/dev/null)" ||
+        die "$label Info.plist: missing key CFBundleIconFile"
+    [ "$icon_file" = "AppIcon" ] || die "$label Info.plist CFBundleIconFile: got '$icon_file', want 'AppIcon'"
+    iconset="$TMP/icon-verify"
+    rm -rf "$iconset"
+    mkdir -p "$iconset"
+    iconutil -c iconset "$icns" -o "$iconset/AppIcon.iconset" 2>/dev/null ||
+        die "$label: invalid icns $icns"
     codesign --verify --deep --strict "$app" || die "$label codesign --verify failed for $app"
 }
 

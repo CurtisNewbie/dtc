@@ -47,6 +47,40 @@ test('embedded frontend uses ticketbox storage keys and no dtc storage key liter
   assert.equal(/['"]dtc\./.test(logicSource), false);
 });
 
+test('embedded page links favicon to embedded SVG asset without inline data URI', () => {
+  const staticDir = path.join(__dirname, '..', 'internal/static/static');
+  const indexSource = fs.readFileSync(path.join(staticDir, 'index.htm'), 'utf8');
+  const linkMatch = indexSource.match(/<link\b[^>]*\brel=["']icon["'][^>]*>/i);
+  assert.ok(linkMatch, 'missing <link rel="icon"> in index.htm');
+  assert.equal(/data:/i.test(linkMatch[0]), false, 'favicon link must not be an inline data URI');
+  assert.equal(indexSource.includes('data:image/svg+xml'), false, 'inline data URI favicon must be removed');
+  const hrefMatch = linkMatch[0].match(/\bhref=["']([^"']+)["']/i);
+  assert.ok(hrefMatch, 'favicon link missing href');
+  assert.equal(hrefMatch[1], 'icon.svg');
+  assert.ok(fs.existsSync(path.join(staticDir, hrefMatch[1])), 'favicon target missing from embedded static assets');
+});
+
+test('embedded icon asset is valid SVG markup', () => {
+  const svgPath = path.join(__dirname, '..', 'internal/static/static/icon.svg');
+  assert.ok(fs.existsSync(svgPath), 'missing embedded icon asset icon.svg');
+  const svg = fs.readFileSync(svgPath, 'utf8');
+  assert.match(svg, /^\s*<svg\b[^>]*\bxmlns=["']http:\/\/www\.w3\.org\/2000\/svg["']/);
+  assert.match(svg, /\bviewBox=["']0 0 1024 1024["']/);
+  assert.match(svg, /<\/svg>\s*$/);
+  assert.equal(/<script\b/i.test(svg), false, 'icon SVG must not contain scripts');
+  assert.equal(/\b(?:href|xlink:href)=["']https?:\/\//i.test(svg), false, 'icon SVG must not reference external resources');
+});
+
+test('single embedded SVG source drives both favicon and app icon build', () => {
+  const staticDir = path.join(__dirname, '..', 'internal/static/static');
+  const svgs = fs.readdirSync(staticDir).filter((name) => name.toLowerCase().endsWith('.svg'));
+  assert.deepEqual(svgs, ['icon.svg']);
+  const buildScript = fs.readFileSync(path.join(__dirname, 'build-app.sh'), 'utf8');
+  const refs = [...buildScript.matchAll(/[A-Za-z0-9_./-]+\.svg\b/g)].map((match) => match[0]);
+  assert.ok(refs.length > 0, 'build script must reference the icon SVG');
+  refs.forEach((ref) => assert.equal(path.basename(ref), 'icon.svg', ref));
+});
+
 test('embedded ticket table passes item.tooltip to cutCell and cutCell sets cell.title from tooltip with text fallback', () => {
   const indexSource = fs.readFileSync(
     path.join(__dirname, '..', 'internal/static/static/index.htm'),
