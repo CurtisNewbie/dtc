@@ -15,6 +15,7 @@
 - [POST /home-option/delete](#post-home-optiondelete)
 - [POST /ticket/image](#post-ticketimage)
 - [GET /ticket/image](#get-ticketimage)
+- [POST /ticket/spawn](#post-ticketspawn)
 - [GET /ticket/events](#get-ticketevents)
 - [POST /ticket/create](#post-ticketcreate)
 - [POST /ticket/status](#post-ticketstatus)
@@ -869,6 +870,8 @@
       - "homeOptions": ([]homeoption.Entry) 
         - "id": (string) 
         - "name": (string) 
+        - "absolutePath": (string) 
+        - "extraPrompt": (string) 
         - "createdAt": (int64) 
         - "updatedAt": (int64) 
 - cURL:
@@ -889,6 +892,8 @@
   type Entry struct {
   	RecordId string `json:"id"`
   	Name string `json:"name"`
+  	AbsolutePath string `json:"absolutePath"`
+  	ExtraPrompt string `json:"extraPrompt"`
   	CreatedAt atom.Time `json:"createdAt"`
   	UpdatedAt atom.Time `json:"updatedAt"`
   }
@@ -930,6 +935,8 @@
   export interface Entry {
     id?: string;
     name?: string;
+    absolutePath?: string;
+    extraPrompt?: string;
     createdAt?: number;
     updatedAt?: number;
   }
@@ -971,6 +978,8 @@
 - Description: Create a Home Option
 - JSON Request:
     - "name": (string) 
+    - "absolutePath": (string) 
+    - "extraPrompt": (string) 
 - JSON Response:
     - "errorCode": (string) error code
     - "msg": (string) message
@@ -978,24 +987,30 @@
     - "data": (Entry) response data
       - "id": (string) 
       - "name": (string) 
+      - "absolutePath": (string) 
+      - "extraPrompt": (string) 
       - "createdAt": (int64) 
       - "updatedAt": (int64) 
 - cURL:
   ```sh
   curl -X POST 'http://localhost:7788/home-option/create' \
     -H 'Content-Type: application/json' \
-    -d '{"name":""}'
+    -d '{"absolutePath":"","extraPrompt":"","name":""}'
   ```
 
 - Miso HTTP Client (experimental, demo may not work):
   ```go
   type CreateHomeOptionReq struct {
   	Name string `json:"name"`
+  	AbsolutePath string `json:"absolutePath"`
+  	ExtraPrompt string `json:"extraPrompt"`
   }
 
   type Entry struct {
   	RecordId string `json:"id"`
   	Name string `json:"name"`
+  	AbsolutePath string `json:"absolutePath"`
+  	ExtraPrompt string `json:"extraPrompt"`
   	CreatedAt atom.Time `json:"createdAt"`
   	UpdatedAt atom.Time `json:"updatedAt"`
   }
@@ -1018,6 +1033,8 @@
   ```ts
   export interface CreateHomeOptionReq {
     name?: string;
+    absolutePath?: string;
+    extraPrompt?: string;
   }
 
   export interface Resp {
@@ -1030,6 +1047,8 @@
   export interface Entry {
     id?: string;
     name?: string;
+    absolutePath?: string;
+    extraPrompt?: string;
     createdAt?: number;
     updatedAt?: number;
   }
@@ -1066,10 +1085,12 @@
 
 ## POST /home-option/update
 
-- Description: Rename an active Home Option
+- Description: Update an active Home Option
 - JSON Request:
     - "id": (string) 
     - "name": (string) 
+    - "absolutePath": (string) 
+    - "extraPrompt": (string) 
 - JSON Response:
     - "errorCode": (string) error code
     - "msg": (string) message
@@ -1077,13 +1098,15 @@
     - "data": (Entry) response data
       - "id": (string) 
       - "name": (string) 
+      - "absolutePath": (string) 
+      - "extraPrompt": (string) 
       - "createdAt": (int64) 
       - "updatedAt": (int64) 
 - cURL:
   ```sh
   curl -X POST 'http://localhost:7788/home-option/update' \
     -H 'Content-Type: application/json' \
-    -d '{"id":"","name":""}'
+    -d '{"absolutePath":"","extraPrompt":"","id":"","name":""}'
   ```
 
 - Miso HTTP Client (experimental, demo may not work):
@@ -1091,16 +1114,20 @@
   type UpdateHomeOptionReq struct {
   	RecordId string `json:"id"`
   	Name string `json:"name"`
+  	AbsolutePath string `json:"absolutePath"`
+  	ExtraPrompt string `json:"extraPrompt"`
   }
 
   type Entry struct {
   	RecordId string `json:"id"`
   	Name string `json:"name"`
+  	AbsolutePath string `json:"absolutePath"`
+  	ExtraPrompt string `json:"extraPrompt"`
   	CreatedAt atom.Time `json:"createdAt"`
   	UpdatedAt atom.Time `json:"updatedAt"`
   }
 
-  // Rename an active Home Option
+  // Update an active Home Option
   func UpdateHomeOption(rail miso.Rail, req UpdateHomeOptionReq) (Entry, error) {
   	var res miso.GnResp[Entry]
   	err := miso.NewDynClient(rail, "/home-option/update", "dtc").
@@ -1119,6 +1146,8 @@
   export interface UpdateHomeOptionReq {
     id?: string;
     name?: string;
+    absolutePath?: string;
+    extraPrompt?: string;
   }
 
   export interface Resp {
@@ -1131,6 +1160,8 @@
   export interface Entry {
     id?: string;
     name?: string;
+    absolutePath?: string;
+    extraPrompt?: string;
     createdAt?: number;
     updatedAt?: number;
   }
@@ -1177,6 +1208,8 @@
     - "data": (Entry) response data
       - "id": (string) 
       - "name": (string) 
+      - "absolutePath": (string) 
+      - "extraPrompt": (string) 
       - "createdAt": (int64) 
       - "updatedAt": (int64) 
 - cURL:
@@ -1195,6 +1228,8 @@
   type Entry struct {
   	RecordId string `json:"id"`
   	Name string `json:"name"`
+  	AbsolutePath string `json:"absolutePath"`
+  	ExtraPrompt string `json:"extraPrompt"`
   	CreatedAt atom.Time `json:"createdAt"`
   	UpdatedAt atom.Time `json:"updatedAt"`
   }
@@ -1229,6 +1264,8 @@
   export interface Entry {
     id?: string;
     name?: string;
+    absolutePath?: string;
+    extraPrompt?: string;
     createdAt?: number;
     updatedAt?: number;
   }
@@ -1379,6 +1416,110 @@
     this.http.get<any>(`/dtc/ticket/image?id=${id}`)
       .subscribe({
         next: () => {
+        },
+        error: (err) => {
+          console.log(err)
+          this.snackBar.open("Request failed, unknown error", "ok", { duration: 3000 })
+        }
+      });
+  }
+  ```
+
+## POST /ticket/spawn
+
+- Description: Spawn an agent on a ready ticket
+- JSON Request:
+    - "id": (string) 
+    - "agent": (string) 
+- JSON Response:
+    - "errorCode": (string) error code
+    - "msg": (string) message
+    - "error": (bool) whether the request was successful
+    - "data": (Result) response data
+      - "ticketId": (string) 
+      - "agent": (string) 
+      - "sessionId": (string) 
+      - "tmuxSession": (string) 
+      - "windowName": (string) 
+- cURL:
+  ```sh
+  curl -X POST 'http://localhost:7788/ticket/spawn' \
+    -H 'Content-Type: application/json' \
+    -d '{"agent":"","id":""}'
+  ```
+
+- Miso HTTP Client (experimental, demo may not work):
+  ```go
+  type SpawnTicketReq struct {
+  	RecordId string `json:"id"`
+  	Agent string `json:"agent"`
+  }
+
+  type Result struct {
+  	TicketId string `json:"ticketId"`
+  	Agent string `json:"agent"`
+  	SessionId string `json:"sessionId"`
+  	TmuxSession string `json:"tmuxSession"`
+  	WindowName string `json:"windowName"`
+  }
+
+  // Spawn an agent on a ready ticket
+  func SpawnTicket(rail miso.Rail, req SpawnTicketReq) (Result, error) {
+  	var res miso.GnResp[Result]
+  	err := miso.NewDynClient(rail, "/ticket/spawn", "dtc").
+  		PostJson(req).
+  		Json(&res)
+  	if err != nil {
+  		var dat Result
+  		return dat, err
+  	}
+  	return res.Data, nil
+  }
+  ```
+
+- JSON Request / Response Object In TypeScript:
+  ```ts
+  export interface SpawnTicketReq {
+    id?: string;
+    agent?: string;
+  }
+
+  export interface Resp {
+    errorCode?: string;            // error code
+    msg?: string;                  // message
+    error?: boolean;               // whether the request was successful
+    data?: Result;
+  }
+
+  export interface Result {
+    ticketId?: string;
+    agent?: string;
+    sessionId?: string;
+    tmuxSession?: string;
+    windowName?: string;
+  }
+  ```
+
+- Angular HttpClient Demo:
+  ```ts
+  import { MatSnackBar } from "@angular/material/snack-bar";
+  import { HttpClient } from "@angular/common/http";
+
+  constructor(
+    private snackBar: MatSnackBar,
+    private http: HttpClient
+  ) {}
+
+  spawnTicket() {
+    let req: SpawnTicketReq | null = null;
+    this.http.post<any>(`/dtc/ticket/spawn`, req)
+      .subscribe({
+        next: (resp) => {
+          if (resp.error) {
+            this.snackBar.open(resp.msg, "ok", { duration: 6000 })
+            return;
+          }
+          let dat: Result = resp.data;
         },
         error: (err) => {
           console.log(err)

@@ -87,7 +87,7 @@ func TestCreateTrimsPreservesCasingAndGivesUniqueIds(t *testing.T) {
 	db := newDB(t)
 	rail := miso.EmptyRail()
 
-	first, err := Create(rail, db, "  DTC  ")
+	first, err := Create(rail, db, CreateParam{Name: "  DTC  "})
 	if err != nil {
 		t.Fatalf("Create first: %v", err)
 	}
@@ -101,7 +101,7 @@ func TestCreateTrimsPreservesCasingAndGivesUniqueIds(t *testing.T) {
 		t.Fatalf("timestamps not set: createdAt=%v updatedAt=%v", first.CreatedAt, first.UpdatedAt)
 	}
 
-	second, err := Create(rail, db, "portal")
+	second, err := Create(rail, db, CreateParam{Name: "portal"})
 	if err != nil {
 		t.Fatalf("Create second: %v", err)
 	}
@@ -115,7 +115,7 @@ func TestCreateRejectsBlankAndOverlongNames(t *testing.T) {
 	rail := miso.EmptyRail()
 
 	for _, name := range []string{"", "   ", "\t\n"} {
-		if _, err := Create(rail, db, name); errorCode(err) != ErrCodeValidationFailed {
+		if _, err := Create(rail, db, CreateParam{Name: name}); errorCode(err) != ErrCodeValidationFailed {
 			t.Fatalf("Create %q err = %v (code %q), want %q", name, err, errorCode(err), ErrCodeValidationFailed)
 		}
 	}
@@ -124,11 +124,11 @@ func TestCreateRejectsBlankAndOverlongNames(t *testing.T) {
 	if utf8.RuneCountInString(atLimit) != MaxNameLen {
 		t.Fatal("test fixture length mismatch")
 	}
-	if _, err := Create(rail, db, atLimit); err != nil {
+	if _, err := Create(rail, db, CreateParam{Name: atLimit}); err != nil {
 		t.Fatalf("Create at %d characters: %v", MaxNameLen, err)
 	}
 	tooLong := strings.Repeat("x", MaxNameLen+1)
-	if _, err := Create(rail, db, tooLong); errorCode(err) != ErrCodeValidationFailed {
+	if _, err := Create(rail, db, CreateParam{Name: tooLong}); errorCode(err) != ErrCodeValidationFailed {
 		t.Fatalf("long name err = %v (code %q), want %q", err, errorCode(err), ErrCodeValidationFailed)
 	}
 
@@ -145,11 +145,11 @@ func TestCreateRejectsDuplicateActiveNameIgnoringCaseAndWhitespace(t *testing.T)
 	db := newDB(t)
 	rail := miso.EmptyRail()
 
-	if _, err := Create(rail, db, "dtc"); err != nil {
+	if _, err := Create(rail, db, CreateParam{Name: "dtc"}); err != nil {
 		t.Fatalf("Create dtc: %v", err)
 	}
 	for _, name := range []string{"dtc", "DTC", "  DtC  "} {
-		if _, err := Create(rail, db, name); errorCode(err) != ErrCodeValidationFailed {
+		if _, err := Create(rail, db, CreateParam{Name: name}); errorCode(err) != ErrCodeValidationFailed {
 			t.Fatalf("Create duplicate %q err = %v (code %q), want %q", name, err, errorCode(err), ErrCodeValidationFailed)
 		}
 	}
@@ -159,11 +159,11 @@ func TestCreateRejectsDuplicateActiveNameIgnoringUnicodeCase(t *testing.T) {
 	db := newDB(t)
 	rail := miso.EmptyRail()
 
-	if _, err := Create(rail, db, "Ärger"); err != nil {
+	if _, err := Create(rail, db, CreateParam{Name: "Ärger"}); err != nil {
 		t.Fatalf("Create Ärger: %v", err)
 	}
 	for _, name := range []string{"ärger", "ÄRGER", "  äRger  "} {
-		if _, err := Create(rail, db, name); errorCode(err) != ErrCodeValidationFailed {
+		if _, err := Create(rail, db, CreateParam{Name: name}); errorCode(err) != ErrCodeValidationFailed {
 			t.Fatalf("Create duplicate %q err = %v (code %q), want %q", name, err, errorCode(err), ErrCodeValidationFailed)
 		}
 	}
@@ -174,7 +174,7 @@ func createOptions(t *testing.T, db *gorm.DB, names ...string) []Entry {
 	rail := miso.EmptyRail()
 	entries := make([]Entry, 0, len(names))
 	for _, name := range names {
-		entry, err := Create(rail, db, name)
+		entry, err := Create(rail, db, CreateParam{Name: name})
 		if err != nil {
 			t.Fatalf("Create %q: %v", name, err)
 		}
@@ -352,6 +352,52 @@ func TestUpdateRenamesActiveOptionAndAllowsOwnCaseChange(t *testing.T) {
 	}
 }
 
+func TestUpdateReplacesOptionalFieldsAndClearsWhenOmitted(t *testing.T) {
+	db := newDB(t)
+	rail := miso.EmptyRail()
+
+	created, err := Create(rail, db, CreateParam{
+		Name:         "dtc",
+		AbsolutePath: "  /Users/me/dtc  ",
+		ExtraPrompt:  "  Load skill\nFollow steps  ",
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if created.AbsolutePath != "/Users/me/dtc" || created.ExtraPrompt != "Load skill\nFollow steps" {
+		t.Fatalf("created fields = %q / %q, want trimmed with newline", created.AbsolutePath, created.ExtraPrompt)
+	}
+
+	updated, err := Update(rail, db, UpdateParam{
+		RecordId:     created.RecordId,
+		Name:         "dtc",
+		AbsolutePath: "  /new/path  ",
+		ExtraPrompt:  "  prompt A\nprompt B  ",
+	})
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if updated.AbsolutePath != "/new/path" || updated.ExtraPrompt != "prompt A\nprompt B" {
+		t.Fatalf("updated fields = %q / %q, want trimmed values with newline", updated.AbsolutePath, updated.ExtraPrompt)
+	}
+
+	cleared, err := Update(rail, db, UpdateParam{RecordId: created.RecordId, Name: "dtc"})
+	if err != nil {
+		t.Fatalf("Update clear: %v", err)
+	}
+	if cleared.AbsolutePath != "" || cleared.ExtraPrompt != "" {
+		t.Fatalf("cleared fields = %q / %q, want empty strings", cleared.AbsolutePath, cleared.ExtraPrompt)
+	}
+
+	res, err := List(rail, db, ListParam{})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if res.Total != 1 || res.HomeOptions[0].AbsolutePath != "" || res.HomeOptions[0].ExtraPrompt != "" {
+		t.Fatalf("list after clear = %+v, want cleared fields", res.HomeOptions)
+	}
+}
+
 func TestUpdateRejectsInvalidNamesDuplicatesAndMissingIds(t *testing.T) {
 	db := newDB(t)
 	rail := miso.EmptyRail()
@@ -441,7 +487,7 @@ func TestDeleteHidesOptionIsIdempotentAndAllowsReAddWithNewId(t *testing.T) {
 		t.Fatalf("Update deleted err = %v (code %q), want %q", err, errorCode(err), ErrCodeHomeOptionNotFound)
 	}
 
-	reAdded, err := Create(rail, db, "DTC")
+	reAdded, err := Create(rail, db, CreateParam{Name: "DTC"})
 	if err != nil {
 		t.Fatalf("re-add deleted name: %v", err)
 	}
@@ -457,6 +503,54 @@ func TestDeleteHidesOptionIsIdempotentAndAllowsReAddWithNewId(t *testing.T) {
 	}
 	if res.Total != 2 || res.HomeOptions[0].RecordId != reAdded.RecordId {
 		t.Fatalf("list after re-add = %+v, want new DTC newest first plus portal", res.HomeOptions)
+	}
+}
+
+func TestFindActiveByNameMatchesActiveOptionIgnoringCaseAndWhitespace(t *testing.T) {
+	db := newDB(t)
+	rail := miso.EmptyRail()
+	created, err := Create(rail, db, CreateParam{
+		Name:         "Ärger",
+		AbsolutePath: "/work/ärger",
+		ExtraPrompt:  "load skill",
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	for _, name := range []string{"Ärger", "ärger", "ÄRGER", "  äRGER  "} {
+		t.Run(name, func(t *testing.T) {
+			got, found, err := FindActiveByName(rail, db, name)
+			if err != nil {
+				t.Fatalf("FindActiveByName: %v", err)
+			}
+			if !found {
+				t.Fatalf("FindActiveByName(%q) found = false, want active option", name)
+			}
+			if got.RecordId != created.RecordId || got.Name != created.Name ||
+				got.AbsolutePath != created.AbsolutePath || got.ExtraPrompt != created.ExtraPrompt {
+				t.Fatalf("FindActiveByName(%q) = %+v, want %+v", name, got, created)
+			}
+		})
+	}
+
+	missing, found, err := FindActiveByName(rail, db, "nowhere")
+	if err != nil {
+		t.Fatalf("FindActiveByName missing: %v", err)
+	}
+	if found || missing.RecordId != "" {
+		t.Fatalf("FindActiveByName missing = %+v found %v, want not found cleanly", missing, found)
+	}
+
+	if _, err := Delete(rail, db, created.RecordId); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	deleted, found, err := FindActiveByName(rail, db, "ärger")
+	if err != nil {
+		t.Fatalf("FindActiveByName deleted: %v", err)
+	}
+	if found || deleted.RecordId != "" {
+		t.Fatalf("FindActiveByName deleted = %+v found %v, want deleted excluded", deleted, found)
 	}
 }
 
@@ -520,7 +614,7 @@ func TestConcurrentCreatesOfSameNameAllowOnlyOne(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, err := Create(rail, db, "Race")
+			_, err := Create(rail, db, CreateParam{Name: "Race"})
 			results <- errorCode(err)
 		}()
 	}

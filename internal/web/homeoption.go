@@ -7,7 +7,9 @@ import (
 )
 
 type CreateHomeOptionReq struct {
-	Name string `json:"name"`
+	Name         string `json:"name"`
+	AbsolutePath string `json:"absolutePath"`
+	ExtraPrompt  string `json:"extraPrompt"`
 }
 
 type ListHomeOptionReq struct {
@@ -25,8 +27,10 @@ type ListHomeOptionRes struct {
 }
 
 type UpdateHomeOptionReq struct {
-	RecordId string `json:"id"`
-	Name     string `json:"name"`
+	RecordId     string `json:"id"`
+	Name         string `json:"name"`
+	AbsolutePath string `json:"absolutePath"`
+	ExtraPrompt  string `json:"extraPrompt"`
 }
 
 type HomeOptionIDReq struct {
@@ -56,15 +60,21 @@ func ListHomeOptions(inb *miso.Inbound, req ListHomeOptionReq) (ListHomeOptionRe
 // misoapi-http: POST /home-option/create
 // misoapi-desc: Create a Home Option
 func CreateHomeOption(inb *miso.Inbound, req CreateHomeOptionReq) (homeoption.Entry, error) {
-	return homeoption.Create(inb.Rail(), sqlite.GetDB(), req.Name)
+	return homeoption.Create(inb.Rail(), sqlite.GetDB(), homeoption.CreateParam{
+		Name:         req.Name,
+		AbsolutePath: req.AbsolutePath,
+		ExtraPrompt:  req.ExtraPrompt,
+	})
 }
 
 // misoapi-http: POST /home-option/update
-// misoapi-desc: Rename an active Home Option
+// misoapi-desc: Update an active Home Option
 func UpdateHomeOption(inb *miso.Inbound, req UpdateHomeOptionReq) (homeoption.Entry, error) {
 	return homeoption.Update(inb.Rail(), sqlite.GetDB(), homeoption.UpdateParam{
-		RecordId: req.RecordId,
-		Name:     req.Name,
+		RecordId:     req.RecordId,
+		Name:         req.Name,
+		AbsolutePath: req.AbsolutePath,
+		ExtraPrompt:  req.ExtraPrompt,
 	})
 }
 

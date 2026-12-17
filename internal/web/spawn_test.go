@@ -1,0 +1,610 @@
+// Seam: web HTTP handlers — POST /ticket/spawn through the miso gin router with a fake launcher
+// seam for login-shell binary lookup, tmux session listing and tmux window creation.
+package web
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/CurtisNewbie/dtc/internal/spawn"
+	"github.com/CurtisNewbie/dtc/internal/ticket"
+	"github.com/curtisnewbie/miso/miso"
+	"github.com/gin-gonic/gin"
+)
+
+type fakeLauncher struct {
+	tmuxPath     string
+	tmuxErr      error
+	opencodePath string
+	opencodeErr  error
+	resolveCalls []string
+	sessions     []spawn.Session
+	listErr      error
+	listCalls    []string
+	windowErr    error
+	windows      []spawn.WindowRequest
+}
+
+func newFakeLauncher() *fakeLauncher {
+	return &fakeLauncher{
+		tmuxPath:     "/fake/bin/tmux",
+		opencodePath: "/fake/bin/opencode",
+	}
+}
+
+func (f *fakeLauncher) ResolveBinary(tool string) (string, error) {
+	f.resolveCalls = append(f.resolveCalls, tool)
+	switch tool {
+	case "tmux":
+		if f.tmuxErr != nil {
+			return "", f.tmuxErr
+		}
+		return f.tmuxPath, nil
+	case "opencode":
+		if f.opencodeErr != nil {
+			return "", f.opencodeErr
+		}
+		return f.opencodePath, nil
+	default:
+		return "", errors.New("unknown tool: " + tool)
+	}
+}
+
+func (f *fakeLauncher) ListSessions(tmuxPath string) ([]spawn.Session, error) {
+	f.listCalls = append(f.listCalls, tmuxPath)
+	if f.listErr != nil {
+		return nil, f.listErr
+	}
+	return append([]spawn.Session(nil), f.sessions...), nil
+}
+
+func (f *fakeLauncher) NewWindow(req spawn.WindowRequest) error {
+	f.windows = append(f.windows, req)
+	return f.windowErr
+}
+
+func withSpawnLauncher(t *testing.T, l spawn.Launcher) {
+	t.Helper()
+	prev := spawnLauncher
+	spawnLauncher = l
+	t.Cleanup(func() { spawnLauncher = prev })
+}
+
+func createSpawnTicket(t *testing.T, engine *gin.Engine, home, status string) ticket.Entry {
+	t.Helper()
+	body := fmt.Sprintf(`{"title":"t","home":%q,"description":"d","status":%q}`, home, status)
+	resp := decodeResp[ticket.Entry](t, serve(t, engine, http.MethodPost, "/ticket/create", body))
+	if resp.Error {
+		t.Fatalf("create ticket %q/%q: %+v", home, status, resp)
+	}
+	return resp.Data
+}
+
+func mustPostStatus(t *testing.T, engine *gin.Engine, id, status string) {
+	t.Helper()
+	if resp := postStatus(t, engine, id, status); resp.Error {
+		t.Fatalf("status %q for %s: %+v", status, id, resp)
+	}
+}
+
+func createSpawnHomeOption(t *testing.T, engine *gin.Engine, name, absolutePath, extraPrompt string) homeOptionEntryData {
+	t.Helper()
+	body, err := json.Marshal(map[string]string{
+		"name":         name,
+		"absolutePath": absolutePath,
+		"extraPrompt":  extraPrompt,
+	})
+	if err != nil {
+		t.Fatalf("marshal home option: %v", err)
+	}
+	resp := decodeResp[homeOptionEntryData](t, serve(t, engine, http.MethodPost, "/home-option/create", string(body)))
+	if resp.Error {
+		t.Fatalf("create home option %q: %+v", name, resp)
+	}
+	return resp.Data
+}
+
+func spawnBody(t *testing.T, engine *gin.Engine, id string) miso.GnResp[any] {
+	t.Helper()
+	body, err := json.Marshal(map[string]string{"id": id, "agent": "opencode"})
+	if err != nil {
+		t.Fatalf("marshal spawn request: %v", err)
+	}
+	return decodeResp[any](t, serve(t, engine, http.MethodPost, "/ticket/spawn", string(body)))
+}
+
+func TestSpawnEndpointRejectsInvalidRequest(t *testing.T) {
+	prepare(t)
+	engine := newRouter()
+	launcher := newFakeLauncher()
+	withSpawnLauncher(t, launcher)
+
+	cases := []struct {
+		name string
+		body string
+		code string
+	}{
+		{"missing id", `{"agent":"opencode"}`, spawn.ErrCodeValidationFailed},
+		{"blank id", `{"id":"   ","agent":"opencode"}`, spawn.ErrCodeValidationFailed},
+		{"missing agent", `{"id":"any"}`, spawn.ErrCodeValidationFailed},
+		{"blank agent", `{"id":"any","agent":"  "}`, spawn.ErrCodeValidationFailed},
+		{"unsupported agent", `{"id":"any","agent":"claude"}`, spawn.ErrCodeAgentUnsupported},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			resp := decodeResp[any](t, serve(t, engine, http.MethodPost, "/ticket/spawn", c.body))
+			if !resp.Error || resp.ErrorCode != c.code {
+				t.Fatalf("response = %+v, want %q", resp, c.code)
+			}
+			if resp.Msg == "" {
+				t.Fatal("error response has no msg")
+			}
+			if len(launcher.windows) != 0 {
+				t.Fatalf("windows = %+v, want none", launcher.windows)
+			}
+		})
+	}
+}
+
+func TestSpawnEndpointRejectsMissingAndNotReadyTickets(t *testing.T) {
+	prepare(t)
+	engine := newRouter()
+	launcher := newFakeLauncher()
+	withSpawnLauncher(t, launcher)
+
+	draft := createSpawnTicket(t, engine, "dtc", ticket.StatusDraft)
+	followed := createSpawnTicket(t, engine, "dtc", ticket.StatusReady)
+	mustPostStatus(t, engine, followed.RecordId, ticket.StatusFollowed)
+	done := createSpawnTicket(t, engine, "dtc", ticket.StatusReady)
+	mustPostStatus(t, engine, done.RecordId, ticket.StatusFollowed)
+	mustPostStatus(t, engine, done.RecordId, ticket.StatusDone)
+	closed := createSpawnTicket(t, engine, "dtc", ticket.StatusDraft)
+	mustPostStatus(t, engine, closed.RecordId, ticket.StatusClosed)
+	deleted := createSpawnTicket(t, engine, "dtc", ticket.StatusReady)
+	if resp := postID(t, engine, "/ticket/delete", deleted.RecordId); resp.Error {
+		t.Fatalf("delete ticket: %+v", resp)
+	}
+
+	cases := []struct {
+		name string
+		id   string
+		code string
+	}{
+		{"unknown id", "nosuchid", spawn.ErrCodeTicketNotFound},
+		{"draft ticket", draft.RecordId, spawn.ErrCodeTicketNotReady},
+		{"followed ticket", followed.RecordId, spawn.ErrCodeTicketNotReady},
+		{"done ticket", done.RecordId, spawn.ErrCodeTicketNotReady},
+		{"closed ticket", closed.RecordId, spawn.ErrCodeTicketNotReady},
+		{"deleted ticket", deleted.RecordId, spawn.ErrCodeTicketNotReady},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			body := fmt.Sprintf(`{"id":%q,"agent":"opencode"}`, c.id)
+			resp := decodeResp[any](t, serve(t, engine, http.MethodPost, "/ticket/spawn", body))
+			if !resp.Error || resp.ErrorCode != c.code {
+				t.Fatalf("response = %+v, want %q", resp, c.code)
+			}
+			if resp.Msg == "" {
+				t.Fatal("error response has no msg")
+			}
+			if len(launcher.windows) != 0 {
+				t.Fatalf("windows = %+v, want none", launcher.windows)
+			}
+		})
+	}
+}
+
+func TestSpawnEndpointRejectsHomeAndPathProblems(t *testing.T) {
+	prepare(t)
+	engine := newRouter()
+	launcher := newFakeLauncher()
+	withSpawnLauncher(t, launcher)
+
+	dir := t.TempDir()
+	file := filepath.Join(dir, "file.txt")
+	if err := os.WriteFile(file, []byte("x"), 0o644); err != nil {
+		t.Fatalf("write file: %v", err)
+	}
+	missing := filepath.Join(dir, "missing")
+	_, statErr := os.Stat(missing)
+	if statErr == nil {
+		t.Fatal("missing directory unexpectedly exists")
+	}
+	missingDetail := statErr.Error()
+
+	noMatch := createSpawnTicket(t, engine, "nowhere", ticket.StatusReady)
+	createSpawnHomeOption(t, engine, "other", dir, "")
+
+	gone := createSpawnTicket(t, engine, "gone", ticket.StatusReady)
+	goneOption := createSpawnHomeOption(t, engine, "gone", dir, "")
+	if resp := postHomeOptionDelete(t, engine, goneOption.ID); resp.Error {
+		t.Fatalf("delete home option: %+v", resp)
+	}
+
+	emptyPath := createSpawnTicket(t, engine, "emptypath", ticket.StatusReady)
+	createSpawnHomeOption(t, engine, "EmptyPath", "   ", "")
+
+	relative := createSpawnTicket(t, engine, "RELATIVE", ticket.StatusReady)
+	createSpawnHomeOption(t, engine, "relative", "relative/path", "")
+
+	missingDir := createSpawnTicket(t, engine, "missingdir", ticket.StatusReady)
+	createSpawnHomeOption(t, engine, "missingdir", missing, "")
+
+	fileHome := createSpawnTicket(t, engine, "filehome", ticket.StatusReady)
+	createSpawnHomeOption(t, engine, "filehome", file, "")
+
+	cases := []struct {
+		name        string
+		ticket      ticket.Entry
+		code        string
+		msgContains string
+	}{
+		{"no active home option", noMatch, spawn.ErrCodeHomeNotFound, ""},
+		{"deleted home option ignored", gone, spawn.ErrCodeHomeNotFound, ""},
+		{"empty absolute path", emptyPath, spawn.ErrCodePathMissing, ""},
+		{"relative path", relative, spawn.ErrCodePathInvalid, ""},
+		{"missing directory", missingDir, spawn.ErrCodePathInvalid, missingDetail},
+		{"file instead of directory", fileHome, spawn.ErrCodePathInvalid, "is not a directory"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			resp := spawnBody(t, engine, c.ticket.RecordId)
+			if !resp.Error || resp.ErrorCode != c.code {
+				t.Fatalf("response = %+v, want %q", resp, c.code)
+			}
+			if resp.Msg == "" {
+				t.Fatal("error response has no msg")
+			}
+			if c.msgContains != "" && !strings.Contains(resp.Msg, c.msgContains) {
+				t.Fatalf("response msg = %q, want it to contain %q", resp.Msg, c.msgContains)
+			}
+			if len(launcher.windows) != 0 {
+				t.Fatalf("windows = %+v, want none", launcher.windows)
+			}
+			if len(launcher.resolveCalls) != 0 {
+				t.Fatalf("resolve calls = %v, want none before validation passes", launcher.resolveCalls)
+			}
+		})
+	}
+}
+
+func TestSpawnEndpointRejectsUnavailableTools(t *testing.T) {
+	prepare(t)
+	engine := newRouter()
+	launcher := newFakeLauncher()
+	withSpawnLauncher(t, launcher)
+
+	dir := t.TempDir()
+	createSpawnHomeOption(t, engine, "dtc", dir, "")
+	tk := createSpawnTicket(t, engine, "dtc", ticket.StatusReady)
+
+	launcher.tmuxErr = errors.New("tmux not in login shell PATH")
+	resp := spawnBody(t, engine, tk.RecordId)
+	if !resp.Error || resp.ErrorCode != spawn.ErrCodeTmuxUnavailable {
+		t.Fatalf("tmux missing response = %+v, want %q", resp, spawn.ErrCodeTmuxUnavailable)
+	}
+	if !strings.Contains(resp.Msg, "tmux") {
+		t.Fatalf("tmux missing msg = %q, want it to name tmux", resp.Msg)
+	}
+	if len(launcher.listCalls) != 0 || len(launcher.windows) != 0 {
+		t.Fatalf("calls after tmux failure = list %v windows %+v, want none", launcher.listCalls, launcher.windows)
+	}
+
+	launcher.tmuxErr = nil
+	launcher.opencodeErr = errors.New("opencode not in login shell PATH")
+	resp = spawnBody(t, engine, tk.RecordId)
+	if !resp.Error || resp.ErrorCode != spawn.ErrCodeOpencodeUnavailable {
+		t.Fatalf("opencode missing response = %+v, want %q", resp, spawn.ErrCodeOpencodeUnavailable)
+	}
+	if !strings.Contains(resp.Msg, "opencode") {
+		t.Fatalf("opencode missing msg = %q, want it to name opencode", resp.Msg)
+	}
+	if len(launcher.listCalls) != 0 || len(launcher.windows) != 0 {
+		t.Fatalf("calls after opencode failure = list %v windows %+v, want none", launcher.listCalls, launcher.windows)
+	}
+	if len(launcher.resolveCalls) < 3 || launcher.resolveCalls[len(launcher.resolveCalls)-2] != "tmux" || launcher.resolveCalls[len(launcher.resolveCalls)-1] != "opencode" {
+		t.Fatalf("resolve calls = %v, want tmux then opencode", launcher.resolveCalls)
+	}
+}
+
+func TestSpawnEndpointRejectsMissingTmuxSession(t *testing.T) {
+	prepare(t)
+	engine := newRouter()
+	launcher := newFakeLauncher()
+	withSpawnLauncher(t, launcher)
+
+	dir := t.TempDir()
+	createSpawnHomeOption(t, engine, "dtc", dir, "")
+	tk := createSpawnTicket(t, engine, "dtc", ticket.StatusReady)
+
+	launcher.sessions = nil
+	resp := spawnBody(t, engine, tk.RecordId)
+	if !resp.Error || resp.ErrorCode != spawn.ErrCodeNoTmuxSession {
+		t.Fatalf("empty sessions response = %+v, want %q", resp, spawn.ErrCodeNoTmuxSession)
+	}
+	if resp.Msg == "" {
+		t.Fatal("empty sessions error has no msg")
+	}
+	if len(launcher.listCalls) != 1 || launcher.listCalls[0] != launcher.tmuxPath {
+		t.Fatalf("list calls = %v, want [%q]", launcher.listCalls, launcher.tmuxPath)
+	}
+	if len(launcher.windows) != 0 {
+		t.Fatalf("windows = %+v, want none", launcher.windows)
+	}
+
+	launcher.listErr = errors.New("no server running on /tmp/tmux-501/default")
+	resp = spawnBody(t, engine, tk.RecordId)
+	if !resp.Error || resp.ErrorCode != spawn.ErrCodeNoTmuxSession {
+		t.Fatalf("list failure response = %+v, want %q", resp, spawn.ErrCodeNoTmuxSession)
+	}
+	if len(launcher.windows) != 0 {
+		t.Fatalf("windows after list failure = %+v, want none", launcher.windows)
+	}
+
+	launcher.listErr = errors.Join(spawn.ErrToolUnavailable, errors.New("tmux list-sessions failed: permission denied"))
+	resp = spawnBody(t, engine, tk.RecordId)
+	if !resp.Error || resp.ErrorCode != spawn.ErrCodeTmuxUnavailable {
+		t.Fatalf("tool unavailable list response = %+v, want %q", resp, spawn.ErrCodeTmuxUnavailable)
+	}
+	if resp.Msg == "" {
+		t.Fatal("tool unavailable list error has no msg")
+	}
+	if len(launcher.windows) != 0 {
+		t.Fatalf("windows after tool unavailable list failure = %+v, want none", launcher.windows)
+	}
+}
+
+func spawnResult(t *testing.T, engine *gin.Engine, id string) miso.GnResp[spawn.Result] {
+	t.Helper()
+	body, err := json.Marshal(map[string]string{"id": id, "agent": "opencode"})
+	if err != nil {
+		t.Fatalf("marshal spawn request: %v", err)
+	}
+	return decodeResp[spawn.Result](t, serve(t, engine, http.MethodPost, "/ticket/spawn", string(body)))
+}
+
+func TestSpawnEndpointLaunchesAgentInMostRecentSession(t *testing.T) {
+	db := prepare(t)
+	engine := newRouter()
+	launcher := newFakeLauncher()
+	withSpawnLauncher(t, launcher)
+
+	workDir := t.TempDir()
+	extraPrompt := "Do 'this' \"now\"\nline2 $(echo hi) ; rm -rf /"
+	option := createSpawnHomeOption(t, engine, "dtc", workDir, "")
+	storedExtra := "  " + extraPrompt + "  "
+	if err := db.Exec("UPDATE home_option SET extra_prompt = ? WHERE record_id = ?", storedExtra, option.ID).Error; err != nil {
+		t.Fatalf("store extra prompt: %v", err)
+	}
+	tk := createSpawnTicket(t, engine, "DTC", ticket.StatusReady)
+	before := listTicket(t, engine, tk.RecordId)
+
+	launcher.sessions = []spawn.Session{
+		{Name: "older", Activity: 100, LastAttached: 50, Created: 10},
+		{Name: "newest", Activity: 200, LastAttached: 20, Created: 5},
+		{Name: "middle", Activity: 150, LastAttached: 90, Created: 20},
+	}
+
+	resp := spawnResult(t, engine, tk.RecordId)
+	if resp.Error {
+		t.Fatalf("spawn: %+v", resp)
+	}
+	res := resp.Data
+	if res.TicketId != tk.RecordId {
+		t.Fatalf("ticketId = %q, want %q", res.TicketId, tk.RecordId)
+	}
+	if res.Agent != "opencode" {
+		t.Fatalf("agent = %q, want opencode", res.Agent)
+	}
+	sessionIdPattern := regexp.MustCompile(`^ses_[a-z2-7]{26}$`)
+	if !sessionIdPattern.MatchString(res.SessionId) {
+		t.Fatalf("sessionId = %q, want ses_ plus 26 lowercase base32 chars", res.SessionId)
+	}
+	if res.TmuxSession != "newest" {
+		t.Fatalf("tmuxSession = %q, want newest", res.TmuxSession)
+	}
+	wantWindowName := "dtc-" + tk.RecordId[:8]
+	if res.WindowName != wantWindowName {
+		t.Fatalf("windowName = %q, want %q", res.WindowName, wantWindowName)
+	}
+	if len(launcher.listCalls) != 1 || launcher.listCalls[0] != launcher.tmuxPath {
+		t.Fatalf("list calls = %v, want [%q]", launcher.listCalls, launcher.tmuxPath)
+	}
+	if len(launcher.windows) != 1 {
+		t.Fatalf("windows = %d, want 1", len(launcher.windows))
+	}
+	wantPrompt := "Load ticketbox skill, work on ticket " + tk.RecordId + "\n" +
+		"Update the ticket as \"followed\" with remark.\n" +
+		extraPrompt + "\n" +
+		"Once you are done, set the ticket from ticketbox as done with remark."
+	w := launcher.windows[0]
+	if w.TmuxBinary != launcher.tmuxPath {
+		t.Fatalf("tmux binary = %q, want %q", w.TmuxBinary, launcher.tmuxPath)
+	}
+	if w.Session != "newest" {
+		t.Fatalf("window session = %q, want newest", w.Session)
+	}
+	if w.WindowName != wantWindowName {
+		t.Fatalf("window name = %q, want %q", w.WindowName, wantWindowName)
+	}
+	if w.WorkDir != workDir {
+		t.Fatalf("window workdir = %q, want %q", w.WorkDir, workDir)
+	}
+	wantEnv := []string{
+		"DTC_OPENCODE=" + launcher.opencodePath,
+		"DTC_SESSION_ID=" + res.SessionId,
+		"DTC_PROMPT=" + wantPrompt,
+	}
+	if !slices.Equal(w.Env, wantEnv) {
+		t.Fatalf("window env = %q, want %q", w.Env, wantEnv)
+	}
+	wantCommand := `exec "$DTC_OPENCODE" --session "$DTC_SESSION_ID" --prompt "$DTC_PROMPT"`
+	if w.Command != wantCommand {
+		t.Fatalf("window command = %q, want %q", w.Command, wantCommand)
+	}
+	for _, leaked := range []string{extraPrompt, tk.RecordId, workDir, launcher.opencodePath} {
+		if strings.Contains(w.Command, leaked) {
+			t.Fatalf("window command = %q, must not interpolate %q", w.Command, leaked)
+		}
+	}
+
+	again := spawnResult(t, engine, tk.RecordId)
+	if again.Error {
+		t.Fatalf("repeat spawn: %+v", again)
+	}
+	if again.Data.SessionId == res.SessionId {
+		t.Fatalf("repeat sessionId = %q, want a fresh id", again.Data.SessionId)
+	}
+	if !sessionIdPattern.MatchString(again.Data.SessionId) {
+		t.Fatalf("repeat sessionId = %q, want ses_ plus 26 lowercase base32 chars", again.Data.SessionId)
+	}
+	if len(launcher.windows) != 2 {
+		t.Fatalf("windows after repeat = %d, want 2", len(launcher.windows))
+	}
+	if launcher.windows[1].Env[1] != "DTC_SESSION_ID="+again.Data.SessionId {
+		t.Fatalf("repeat session env = %q, want %q", launcher.windows[1].Env[1], "DTC_SESSION_ID="+again.Data.SessionId)
+	}
+
+	after := listTicket(t, engine, tk.RecordId)
+	if after.Status != ticket.StatusReady || after.Title != before.Title || after.Home != before.Home ||
+		after.Description != before.Description || after.FollowedRemark != before.FollowedRemark ||
+		after.DoneRemark != before.DoneRemark || after.UpdatedAt.Compare(before.UpdatedAt) != 0 {
+		t.Fatalf("ticket changed by spawn: before %+v, after %+v", before, after)
+	}
+	comments := decodeResp[ListTicketCommentsRes](t, serve(t, engine, http.MethodGet, "/ticket/comments?id="+tk.RecordId, ""))
+	if comments.Error || len(comments.Data.Comments) != 0 {
+		t.Fatalf("comments after spawn = %+v, want none", comments)
+	}
+	options := getHomeOptionList(t, engine, "")
+	if options.Error || len(options.Data.HomeOptions) != 1 {
+		t.Fatalf("home options after spawn = %+v, want one", options)
+	}
+	if got := options.Data.HomeOptions[0]; got.ID != option.ID || got.AbsolutePath != workDir || got.ExtraPrompt != storedExtra {
+		t.Fatalf("home option changed by spawn: %+v", got)
+	}
+}
+
+func TestSpawnEndpointMapsWindowCreationFailureToSpawnFailed(t *testing.T) {
+	prepare(t)
+	engine := newRouter()
+	launcher := newFakeLauncher()
+	withSpawnLauncher(t, launcher)
+
+	dir := t.TempDir()
+	createSpawnHomeOption(t, engine, "dtc", dir, "")
+	tk := createSpawnTicket(t, engine, "dtc", ticket.StatusReady)
+	launcher.sessions = []spawn.Session{{Name: "dev", Activity: 1}}
+	launcher.windowErr = errors.New("can't find session")
+
+	resp := spawnResult(t, engine, tk.RecordId)
+	if !resp.Error || resp.ErrorCode != spawn.ErrCodeFailed {
+		t.Fatalf("window failure response = %+v, want %q", resp, spawn.ErrCodeFailed)
+	}
+	if resp.Msg == "" {
+		t.Fatal("window failure error has no msg")
+	}
+	if len(launcher.windows) != 1 {
+		t.Fatalf("window attempts = %d, want 1", len(launcher.windows))
+	}
+}
+
+func TestSpawnEndpointOmitsEmptyExtraPromptLine(t *testing.T) {
+	db := prepare(t)
+	engine := newRouter()
+	launcher := newFakeLauncher()
+	withSpawnLauncher(t, launcher)
+	launcher.sessions = []spawn.Session{{Name: "dev", Activity: 1}}
+
+	dir := t.TempDir()
+	createSpawnHomeOption(t, engine, "empty", dir, "")
+	emptyTicket := createSpawnTicket(t, engine, "empty", ticket.StatusReady)
+
+	opt := createSpawnHomeOption(t, engine, "spaces", dir, "")
+	if err := db.Exec("UPDATE home_option SET extra_prompt = ? WHERE record_id = ?", " \n\t ", opt.ID).Error; err != nil {
+		t.Fatalf("store whitespace extra prompt: %v", err)
+	}
+	spacesTicket := createSpawnTicket(t, engine, "spaces", ticket.StatusReady)
+
+	for _, tk := range []ticket.Entry{emptyTicket, spacesTicket} {
+		t.Run(tk.Home, func(t *testing.T) {
+			resp := spawnResult(t, engine, tk.RecordId)
+			if resp.Error {
+				t.Fatalf("spawn: %+v", resp)
+			}
+			wantPrompt := "Load ticketbox skill, work on ticket " + tk.RecordId + "\n" +
+				"Update the ticket as \"followed\" with remark.\n" +
+				"Once you are done, set the ticket from ticketbox as done with remark."
+			last := launcher.windows[len(launcher.windows)-1]
+			wantPromptEnv := "DTC_PROMPT=" + wantPrompt
+			if len(last.Env) < 3 || last.Env[2] != wantPromptEnv {
+				t.Fatalf("prompt env = %q, want %q", last.Env, wantPromptEnv)
+			}
+		})
+	}
+}
+
+func TestSpawnEndpointBreaksSessionTiesByLastAttachedCreatedAndName(t *testing.T) {
+	prepare(t)
+	engine := newRouter()
+	launcher := newFakeLauncher()
+	withSpawnLauncher(t, launcher)
+
+	dir := t.TempDir()
+	createSpawnHomeOption(t, engine, "dtc", dir, "")
+	tk := createSpawnTicket(t, engine, "dtc", ticket.StatusReady)
+
+	cases := []struct {
+		name     string
+		sessions []spawn.Session
+		want     string
+	}{
+		{
+			"last attached",
+			[]spawn.Session{
+				{Name: "a", Activity: 100, LastAttached: 5, Created: 10},
+				{Name: "b", Activity: 100, LastAttached: 9, Created: 1},
+			},
+			"b",
+		},
+		{
+			"created",
+			[]spawn.Session{
+				{Name: "a", Activity: 100, LastAttached: 5, Created: 10},
+				{Name: "b", Activity: 100, LastAttached: 5, Created: 20},
+			},
+			"b",
+		},
+		{
+			"name",
+			[]spawn.Session{
+				{Name: "alpha", Activity: 100, LastAttached: 5, Created: 10},
+				{Name: "beta", Activity: 100, LastAttached: 5, Created: 10},
+			},
+			"beta",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			launcher.sessions = c.sessions
+			resp := spawnResult(t, engine, tk.RecordId)
+			if resp.Error {
+				t.Fatalf("spawn: %+v", resp)
+			}
+			if resp.Data.TmuxSession != c.want {
+				t.Fatalf("tmuxSession = %q, want %q", resp.Data.TmuxSession, c.want)
+			}
+			last := launcher.windows[len(launcher.windows)-1]
+			if last.Session != c.want {
+				t.Fatalf("window session = %q, want %q", last.Session, c.want)
+			}
+		})
+	}
+}

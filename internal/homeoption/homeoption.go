@@ -28,12 +28,14 @@ const (
 )
 
 type HomeOption struct {
-	RecordId   string    `json:"recordId" gorm:"primaryKey;size:27"`
-	Name       string    `json:"name" gorm:"not null"`
-	NameFolded string    `json:"-" gorm:"not null;default:''"`
-	Deleted    bool      `json:"deleted" gorm:"not null;default:0;index:idx_home_option_deleted_created,priority:1"`
-	CreatedAt  atom.Time `json:"createdAt" gorm:"autoCreateTime;index:idx_home_option_deleted_created,priority:2"`
-	UpdatedAt  atom.Time `json:"updatedAt" gorm:"autoUpdateTime"`
+	RecordId     string    `json:"recordId" gorm:"primaryKey;size:27"`
+	Name         string    `json:"name" gorm:"not null"`
+	NameFolded   string    `json:"-" gorm:"not null;default:''"`
+	AbsolutePath string    `json:"absolutePath" gorm:"not null;default:''"`
+	ExtraPrompt  string    `json:"extraPrompt" gorm:"not null;default:''"`
+	Deleted      bool      `json:"deleted" gorm:"not null;default:0;index:idx_home_option_deleted_created,priority:1"`
+	CreatedAt    atom.Time `json:"createdAt" gorm:"autoCreateTime;index:idx_home_option_deleted_created,priority:2"`
+	UpdatedAt    atom.Time `json:"updatedAt" gorm:"autoUpdateTime"`
 }
 
 func (HomeOption) TableName() string {
@@ -41,10 +43,12 @@ func (HomeOption) TableName() string {
 }
 
 type Entry struct {
-	RecordId  string    `json:"id"`
-	Name      string    `json:"name"`
-	CreatedAt atom.Time `json:"createdAt"`
-	UpdatedAt atom.Time `json:"updatedAt"`
+	RecordId     string    `json:"id"`
+	Name         string    `json:"name"`
+	AbsolutePath string    `json:"absolutePath"`
+	ExtraPrompt  string    `json:"extraPrompt"`
+	CreatedAt    atom.Time `json:"createdAt"`
+	UpdatedAt    atom.Time `json:"updatedAt"`
 }
 
 func AutoMigrate(db *gorm.DB) error {
@@ -56,8 +60,16 @@ func AutoMigrate(db *gorm.DB) error {
 
 var writeLock sync.Mutex
 
-func Create(rail miso.Rail, db *gorm.DB, name string) (Entry, error) {
-	name = strings.TrimSpace(name)
+type CreateParam struct {
+	Name         string
+	AbsolutePath string
+	ExtraPrompt  string
+}
+
+func Create(rail miso.Rail, db *gorm.DB, p CreateParam) (Entry, error) {
+	name := strings.TrimSpace(p.Name)
+	absolutePath := strings.TrimSpace(p.AbsolutePath)
+	extraPrompt := strings.TrimSpace(p.ExtraPrompt)
 	if err := validateName(name); err != nil {
 		return Entry{}, err
 	}
@@ -75,11 +87,13 @@ func Create(rail miso.Rail, db *gorm.DB, name string) (Entry, error) {
 
 	now := atom.Now()
 	row := HomeOption{
-		RecordId:   idutil.New(),
-		Name:       name,
-		NameFolded: foldName(name),
-		CreatedAt:  now,
-		UpdatedAt:  now,
+		RecordId:     idutil.New(),
+		Name:         name,
+		NameFolded:   foldName(name),
+		AbsolutePath: absolutePath,
+		ExtraPrompt:  extraPrompt,
+		CreatedAt:    now,
+		UpdatedAt:    now,
 	}
 	if _, err := dbquery.NewQuery(rail, db).Table(TableHomeOption).Create(&row); err != nil {
 		return Entry{}, errs.Wrapf(err, "failed to create home option")
@@ -88,12 +102,16 @@ func Create(rail miso.Rail, db *gorm.DB, name string) (Entry, error) {
 }
 
 type UpdateParam struct {
-	RecordId string
-	Name     string
+	RecordId     string
+	Name         string
+	AbsolutePath string
+	ExtraPrompt  string
 }
 
 func Update(rail miso.Rail, db *gorm.DB, p UpdateParam) (Entry, error) {
 	name := strings.TrimSpace(p.Name)
+	absolutePath := strings.TrimSpace(p.AbsolutePath)
+	extraPrompt := strings.TrimSpace(p.ExtraPrompt)
 	if err := validateName(name); err != nil {
 		return Entry{}, err
 	}
@@ -120,12 +138,16 @@ func Update(rail miso.Rail, db *gorm.DB, p UpdateParam) (Entry, error) {
 		Eq("record_id", p.RecordId).
 		Set("name", name).
 		Set("name_folded", folded).
+		Set("absolute_path", absolutePath).
+		Set("extra_prompt", extraPrompt).
 		Set("updated_at", now).
 		UpdateAny(); err != nil {
 		return Entry{}, errs.Wrapf(err, "failed to update home option %s", p.RecordId)
 	}
 	row.Name = name
 	row.NameFolded = folded
+	row.AbsolutePath = absolutePath
+	row.ExtraPrompt = extraPrompt
 	row.UpdatedAt = now
 	return toEntry(row), nil
 }
@@ -171,6 +193,23 @@ func load(rail miso.Rail, db *gorm.DB, recordId string, activeOnly bool) (HomeOp
 		return HomeOption{}, errs.NewErrfCode(ErrCodeHomeOptionNotFound, "Home Option %s not found", recordId)
 	}
 	return row, nil
+}
+
+func FindActiveByName(rail miso.Rail, db *gorm.DB, name string) (HomeOption, bool, error) {
+	var row HomeOption
+	found, err := dbquery.NewQuery(rail, db).
+		Table(TableHomeOption).
+		Eq("deleted", false).
+		Eq("name_folded", foldName(strings.TrimSpace(name))).
+		Limit(1).
+		ScanAny(&row)
+	if err != nil {
+		return HomeOption{}, false, errs.Wrapf(err, "failed to find Home Option by name")
+	}
+	if !found {
+		return HomeOption{}, false, nil
+	}
+	return row, true, nil
 }
 
 func activeNameExists(rail miso.Rail, db *gorm.DB, name string, excludeId *string) (bool, error) {
@@ -252,10 +291,12 @@ func List(rail miso.Rail, db *gorm.DB, p ListParam) (ListResult, error) {
 
 func toEntry(row HomeOption) Entry {
 	return Entry{
-		RecordId:  row.RecordId,
-		Name:      row.Name,
-		CreatedAt: row.CreatedAt,
-		UpdatedAt: row.UpdatedAt,
+		RecordId:     row.RecordId,
+		Name:         row.Name,
+		AbsolutePath: row.AbsolutePath,
+		ExtraPrompt:  row.ExtraPrompt,
+		CreatedAt:    row.CreatedAt,
+		UpdatedAt:    row.UpdatedAt,
 	}
 }
 

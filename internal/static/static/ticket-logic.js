@@ -29,6 +29,8 @@
   var CONTEXT_LINES = 3;
   var DEFAULT_LIST_PAGE_SIZE = 15;
   var HOME_AUTOCOMPLETE_PAGE_SIZE = 10;
+  var SPAWN_AGENT_OPTIONS = ['opencode'];
+  var SPAWN_DEFAULT_AGENT = SPAWN_AGENT_OPTIONS[0];
   var IMAGE_PLACEHOLDER_PREFIX = '[image';
   var IMAGE_PLACEHOLDER_SUFFIX = ']';
   var IMAGE_PLACEHOLDER_DIGITS = '[1-9]\\d*';
@@ -225,6 +227,28 @@
       Array.isArray(nextStatuses) && nextStatuses.indexOf('ready') !== -1;
   }
 
+  function spawnControlVisible(status, restorable) {
+    return status === 'ready' && !restorable;
+  }
+
+  function spawnErrorMessage(err) {
+    return err && err.message ? err.message : 'Spawn failed';
+  }
+
+  function spawnRequestAction(ticket, pending) {
+    if (pending || !ticket || !spawnControlVisible(ticket.status, ticket.restorable)) {
+      return 'ignore';
+    }
+    return 'spawn';
+  }
+
+  function spawnPayload(ticketId, agent) {
+    return {
+      id: ticketId,
+      agent: typeof agent === 'string' && agent !== '' ? agent : SPAWN_DEFAULT_AGENT
+    };
+  }
+
   function fieldsMatch(fields, saved) {
     return fields.title === saved.title &&
       fields.home === saved.home &&
@@ -383,6 +407,39 @@
       message: 'Delete "' + name + '"? It is hidden permanently and cannot be restored; existing tickets keep their Home values.',
       okLabel: 'Delete'
     };
+  }
+
+  function homeOptionTrim(value) {
+    return typeof value === 'string' ? value.trim() : '';
+  }
+
+  function homeOptionPayload(id, name, absolutePath, extraPrompt) {
+    var payload = {
+      name: homeOptionTrim(name),
+      absolutePath: homeOptionTrim(absolutePath),
+      extraPrompt: homeOptionTrim(extraPrompt)
+    };
+    if (typeof id === 'string' && id !== '') {
+      payload.id = id;
+    }
+    return payload;
+  }
+
+  function homeOptionFormUnchanged(entry, name, absolutePath, extraPrompt) {
+    if (!entry) {
+      return false;
+    }
+    return homeOptionTrim(name) === homeOptionTrim(entry.name) &&
+      homeOptionTrim(absolutePath) === homeOptionTrim(entry.absolutePath) &&
+      homeOptionTrim(extraPrompt) === homeOptionTrim(entry.extraPrompt);
+  }
+
+  function homeOptionAbsolutePath(entry) {
+    return entry && typeof entry.absolutePath === 'string' ? entry.absolutePath : '';
+  }
+
+  function homeOptionExtraPrompt(entry) {
+    return entry && typeof entry.extraPrompt === 'string' ? entry.extraPrompt : '';
   }
 
   function homeAutocompleteUrl(keyword) {
@@ -811,6 +868,8 @@
     THEME_KEY: THEME_KEY,
     CONTEXT_LINES: CONTEXT_LINES,
     DEFAULT_LIST_PAGE_SIZE: DEFAULT_LIST_PAGE_SIZE,
+    SPAWN_AGENT_OPTIONS: SPAWN_AGENT_OPTIONS,
+    SPAWN_DEFAULT_AGENT: SPAWN_DEFAULT_AGENT,
     CELL_KIND_TEXT: CELL_KIND_TEXT,
     CELL_KIND_STATUS: CELL_KIND_STATUS,
     CELL_KIND_TIME: CELL_KIND_TIME,
@@ -828,6 +887,10 @@
     diffToggleVisible: diffToggleVisible,
     saveButtonVisible: saveButtonVisible,
     readyButtonVisible: readyButtonVisible,
+    spawnControlVisible: spawnControlVisible,
+    spawnErrorMessage: spawnErrorMessage,
+    spawnRequestAction: spawnRequestAction,
+    spawnPayload: spawnPayload,
     fieldsMatch: fieldsMatch,
     statusChangeOutcome: statusChangeOutcome,
     rowActions: rowActions,
@@ -847,6 +910,10 @@
     homeOptionListData: homeOptionListData,
     homeOptionRenameConfirm: homeOptionRenameConfirm,
     homeOptionDeleteConfirm: homeOptionDeleteConfirm,
+    homeOptionPayload: homeOptionPayload,
+    homeOptionFormUnchanged: homeOptionFormUnchanged,
+    homeOptionAbsolutePath: homeOptionAbsolutePath,
+    homeOptionExtraPrompt: homeOptionExtraPrompt,
     homeAutocompleteUrl: homeAutocompleteUrl,
     homeAutocompleteSuggestions: homeAutocompleteSuggestions,
     homeFilterOptions: homeFilterOptions,

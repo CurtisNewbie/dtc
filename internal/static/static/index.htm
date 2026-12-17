@@ -181,10 +181,12 @@
   th:nth-child(5), td:nth-child(5) { width: 16%; }
   #ticket-table { min-width: 0; }
   #home-option-table { min-width: 44rem; }
+  #home-option-table { min-width: 56rem; }
   #home-option-table th:nth-child(1), #home-option-table td:nth-child(1) { width: auto; }
   #home-option-table th:nth-child(2), #home-option-table td:nth-child(2) { width: 12rem; }
   #home-option-table th:nth-child(3), #home-option-table td:nth-child(3) { width: 12rem; }
-  #home-option-table th:nth-child(4), #home-option-table td:nth-child(4) { width: 10.5rem; }
+  #home-option-table th:nth-child(4), #home-option-table td:nth-child(4) { width: 12rem; }
+  #home-option-table th:nth-child(5), #home-option-table td:nth-child(5) { width: 10.5rem; }
   td.cut, td.time { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   td.empty { color: var(--text-muted); text-align: center; }
   .ticket-row { cursor: pointer; }
@@ -266,6 +268,7 @@
   }
   .dialog-footer {
     display: flex;
+    align-items: center;
     justify-content: flex-end;
     gap: 8px;
     border-top: 1px solid var(--border-inner);
@@ -365,6 +368,8 @@
   #confirm-dialog .dialog-body p { margin: 0; }
   #home-option-dialog { width: min(28rem, 92vw); }
   #create-dialog { width: min(46rem, 94vw); }
+  .spawn-controls { display: flex; align-items: center; gap: 8px; margin-right: auto; }
+  .spawn-controls label { flex-direction: row; align-items: center; gap: 8px; white-space: nowrap; }
   #view-dialog { width: min(56rem, 94vw); }
   #view-dialog.t-comments { width: min(72rem, 94vw); }
   .view-details { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
@@ -725,6 +730,7 @@
         <thead>
           <tr>
             <th>Name</th>
+            <th>Absolute Path</th>
             <th>Created At</th>
             <th>Updated At</th>
             <th>Actions</th>
@@ -836,6 +842,12 @@
     </aside>
   </div>
   <footer class="dialog-footer">
+    <div id="v-spawn-controls" class="spawn-controls" hidden>
+      <label>Agent
+        <select id="v-agent" name="agent"></select>
+      </label>
+      <button id="v-spawn" class="primary" type="button">Spawn</button>
+    </div>
     <button id="v-close" type="button">Close</button>
   </footer>
 </dialog>
@@ -923,6 +935,12 @@
     <div class="dialog-body">
       <label>Name
         <input id="home-option-name" name="name" type="text" required autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="off">
+      </label>
+      <label>Absolute Path
+        <input id="home-option-absolute-path" name="absolutePath" type="text" placeholder="Optional" autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="off">
+      </label>
+      <label>Extra Prompt
+        <textarea id="home-option-extra-prompt" name="extraPrompt" rows="4" placeholder="Optional" autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="off"></textarea>
       </label>
       <p id="home-option-form-error" class="error" hidden></p>
     </div>
@@ -1563,7 +1581,7 @@
     if (entries.length === 0) {
       var row = document.createElement('tr');
       var cell = document.createElement('td');
-      cell.colSpan = 4;
+      cell.colSpan = 5;
       cell.className = 'empty';
       cell.textContent = 'No home options yet.';
       row.appendChild(cell);
@@ -1573,6 +1591,7 @@
     entries.forEach(function (entry) {
       var row = document.createElement('tr');
       row.appendChild(cutCell(entry.name));
+      row.appendChild(cutCell(DtcTicketLogic.homeOptionAbsolutePath(entry)));
       row.appendChild(timeCell(entry.createdAt));
       row.appendChild(timeCell(entry.updatedAt));
       row.appendChild(homeOptionActionsCell(entry));
@@ -1642,6 +1661,8 @@
     byId('home-option-dialog-title').textContent = entry ? 'Edit Home' : 'Add Home';
     byId('home-option-save').textContent = entry ? 'Save' : 'Add';
     byId('home-option-name').value = entry ? entry.name : '';
+    byId('home-option-absolute-path').value = entry ? DtcTicketLogic.homeOptionAbsolutePath(entry) : '';
+    byId('home-option-extra-prompt').value = entry ? DtcTicketLogic.homeOptionExtraPrompt(entry) : '';
     if (homeState.maxNameLen > 0) {
       byId('home-option-name').maxLength = homeState.maxNameLen;
     }
@@ -1667,20 +1688,22 @@
     }
     var editing = editingHomeOption;
     var name = byId('home-option-name').value.trim();
-    if (editing && name === editing.name) {
+    var absolutePath = byId('home-option-absolute-path').value.trim();
+    var extraPrompt = byId('home-option-extra-prompt').value.trim();
+    if (editing && DtcTicketLogic.homeOptionFormUnchanged(editing, name, absolutePath, extraPrompt)) {
       closeHomeOptionDialog();
       return;
     }
     setHomeOptionPending(true);
     try {
-      if (editing) {
+      if (editing && name !== editing.name) {
         var confirm = DtcTicketLogic.homeOptionRenameConfirm(editing.name, name);
         if (!(await askConfirm(confirm.title, confirm.message, confirm.okLabel, false, false))) {
           return;
         }
       }
       var url = editing ? '/home-option/update' : '/home-option/create';
-      var payload = editing ? { id: editing.id, name: name } : { name: name };
+      var payload = DtcTicketLogic.homeOptionPayload(editing ? editing.id : '', name, absolutePath, extraPrompt);
       try {
         await postJson(url, payload);
       } catch (err) {
@@ -3391,6 +3414,8 @@
 
   function renderViewTicket(ticket) {
     openedViewTicket = ticket;
+    byId('v-spawn-controls').hidden = !DtcTicketLogic.spawnControlVisible(ticket.status, ticket.restorable);
+    byId('v-agent').value = DtcTicketLogic.SPAWN_DEFAULT_AGENT;
     clearViewCopyFeedback();
     byId('v-deleted-badge').hidden = !ticket.restorable;
     byId('v-record-id').textContent = recordIdText(ticket);
@@ -3523,6 +3548,24 @@
     byId('view-dialog').close();
   }
 
+  async function spawnTicket() {
+    var ticket = openedViewTicket;
+    if (DtcTicketLogic.spawnRequestAction(ticket, viewActionPending) !== 'spawn') {
+      return;
+    }
+    showError('v-error', '');
+    setViewActionPending(true);
+    try {
+      await postJson('/ticket/spawn', DtcTicketLogic.spawnPayload(ticket.id, byId('v-agent').value));
+    } catch (err) {
+      showError('v-error', DtcTicketLogic.spawnErrorMessage(err));
+      return;
+    } finally {
+      setViewActionPending(false);
+    }
+    closeView();
+  }
+
   function closeEdit() {
     byId('edit-dialog').close();
   }
@@ -3537,6 +3580,8 @@
     byId('t-ready').disabled = pending;
     byId('t-close').disabled = pending;
     byId('v-close').disabled = pending;
+    byId('v-agent').disabled = pending;
+    byId('v-spawn').disabled = pending;
     Array.prototype.forEach.call(document.querySelectorAll('#tickets .row-actions button'), function (button) {
       button.disabled = pending;
     });
@@ -4308,7 +4353,16 @@
     });
     byId('t-close').addEventListener('click', closeEdit);
     byId('v-close').addEventListener('click', closeView);
+    byId('v-spawn').addEventListener('click', spawnTicket);
     byId('v-copy-record-id').addEventListener('click', copyViewRecordId);
+    var agentSelect = byId('v-agent');
+    DtcTicketLogic.SPAWN_AGENT_OPTIONS.forEach(function (agent) {
+      var option = document.createElement('option');
+      option.value = agent;
+      option.textContent = agent;
+      agentSelect.appendChild(option);
+    });
+    agentSelect.value = DtcTicketLogic.SPAWN_DEFAULT_AGENT;
     byId('t-delete').addEventListener('click', deleteTicket);
     byId('t-ready').addEventListener('click', function () {
       if (openedTicket) {

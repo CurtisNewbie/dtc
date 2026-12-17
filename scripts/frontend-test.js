@@ -273,6 +273,48 @@ test('homeOptionDeleteConfirm names the target and permanent consequence', () =>
   assert.match(confirm.message, /existing tickets/i);
 });
 
+test('homeOptionPayload trims fields and builds create and update payloads', () => {
+  assert.deepEqual(
+    logic.homeOptionPayload('', '  DTC  ', '  /Users/me/dtc  ', '  line one\nline two  '),
+    { name: 'DTC', absolutePath: '/Users/me/dtc', extraPrompt: 'line one\nline two' }
+  );
+  assert.deepEqual(logic.homeOptionPayload('id1', 'DTC', '', '   '), {
+    id: 'id1',
+    name: 'DTC',
+    absolutePath: '',
+    extraPrompt: ''
+  });
+  assert.deepEqual(logic.homeOptionPayload('', null, null, undefined), {
+    name: '',
+    absolutePath: '',
+    extraPrompt: ''
+  });
+});
+
+test('homeOptionFormUnchanged compares trimmed fields against the stored option', () => {
+  const entry = { name: 'dtc', absolutePath: '/Users/me/dtc', extraPrompt: 'line one\nline two' };
+  assert.equal(logic.homeOptionFormUnchanged(entry, ' dtc ', ' /Users/me/dtc ', ' line one\nline two '), true);
+  assert.equal(logic.homeOptionFormUnchanged(entry, 'portal', '/Users/me/dtc', 'line one\nline two'), false);
+  assert.equal(logic.homeOptionFormUnchanged(entry, 'dtc', '/other', 'line one\nline two'), false);
+  assert.equal(logic.homeOptionFormUnchanged(entry, 'dtc', '/Users/me/dtc', ''), false);
+  assert.equal(logic.homeOptionFormUnchanged(null, 'dtc', '', ''), false);
+  assert.equal(logic.homeOptionFormUnchanged({ name: 'dtc' }, 'dtc', ' ', ''), true);
+});
+
+test('homeOptionAbsolutePath returns the stored path or a blank string', () => {
+  assert.equal(logic.homeOptionAbsolutePath({ absolutePath: '/Users/me/dtc' }), '/Users/me/dtc');
+  assert.equal(logic.homeOptionAbsolutePath({ absolutePath: '' }), '');
+  assert.equal(logic.homeOptionAbsolutePath({}), '');
+  assert.equal(logic.homeOptionAbsolutePath(null), '');
+});
+
+test('homeOptionExtraPrompt returns the stored prompt or a blank string', () => {
+  assert.equal(logic.homeOptionExtraPrompt({ extraPrompt: 'line one\nline two' }), 'line one\nline two');
+  assert.equal(logic.homeOptionExtraPrompt({ extraPrompt: '' }), '');
+  assert.equal(logic.homeOptionExtraPrompt({}), '');
+  assert.equal(logic.homeOptionExtraPrompt(null), '');
+});
+
 test('homeAutocompleteUrl returns no request for empty trimmed input and one bounded page otherwise', () => {
   assert.equal(logic.homeAutocompleteUrl(''), '');
   assert.equal(logic.homeAutocompleteUrl('   '), '');
@@ -922,4 +964,42 @@ test('matchesCtrlJ matches only Control+J without Meta, Alt or Shift', () => {
   assert.equal(logic.matchesCtrlJ({ key: 'j', ctrlKey: false }), false);
   assert.equal(logic.matchesCtrlJ({ key: 'k', ctrlKey: true }), false);
   assert.equal(logic.matchesCtrlJ(null), false);
+});
+
+test('spawnControlVisible shows only for a ready ticket that is not deleted', () => {
+  assert.equal(logic.spawnControlVisible('ready', false), true);
+  assert.equal(logic.spawnControlVisible('draft', false), false);
+  assert.equal(logic.spawnControlVisible('followed', false), false);
+  assert.equal(logic.spawnControlVisible('done', false), false);
+  assert.equal(logic.spawnControlVisible('closed', false), false);
+  assert.equal(logic.spawnControlVisible('ready', true), false);
+  assert.equal(logic.spawnControlVisible(undefined, false), false);
+});
+
+test('spawn agent options list opencode and default to it', () => {
+  assert.deepEqual(logic.SPAWN_AGENT_OPTIONS, ['opencode']);
+  assert.equal(logic.SPAWN_DEFAULT_AGENT, 'opencode');
+});
+
+test('spawnPayload sends ticket id and selected agent with opencode as fallback', () => {
+  assert.deepEqual(logic.spawnPayload('201MA0TN', 'opencode'), { id: '201MA0TN', agent: 'opencode' });
+  assert.deepEqual(logic.spawnPayload('201MA0TN', ''), { id: '201MA0TN', agent: 'opencode' });
+  assert.deepEqual(logic.spawnPayload('201MA0TN', undefined), { id: '201MA0TN', agent: 'opencode' });
+  assert.deepEqual(logic.spawnPayload('201MA0TN', 'future-agent'), { id: '201MA0TN', agent: 'future-agent' });
+});
+
+test('spawnRequestAction ignores pending or non-spawnable tickets and spawns otherwise', () => {
+  assert.equal(logic.spawnRequestAction({ status: 'ready', restorable: false }, false), 'spawn');
+  assert.equal(logic.spawnRequestAction({ status: 'ready', restorable: false }, true), 'ignore');
+  assert.equal(logic.spawnRequestAction({ status: 'draft', restorable: false }, false), 'ignore');
+  assert.equal(logic.spawnRequestAction({ status: 'ready', restorable: true }, false), 'ignore');
+  assert.equal(logic.spawnRequestAction(null, false), 'ignore');
+});
+
+test('spawnErrorMessage keeps the endpoint message and falls back when missing', () => {
+  assert.equal(logic.spawnErrorMessage(new Error('No active tmux session')), 'No active tmux session');
+  assert.equal(logic.spawnErrorMessage({ message: 'SPAWN_HOME_NOT_FOUND' }), 'SPAWN_HOME_NOT_FOUND');
+  assert.equal(logic.spawnErrorMessage({}), 'Spawn failed');
+  assert.equal(logic.spawnErrorMessage(null), 'Spawn failed');
+  assert.equal(logic.spawnErrorMessage(undefined), 'Spawn failed');
 });

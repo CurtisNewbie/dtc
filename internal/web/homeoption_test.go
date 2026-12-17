@@ -14,10 +14,12 @@ import (
 )
 
 type homeOptionEntryData struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	CreatedAt int64  `json:"createdAt"`
-	UpdatedAt int64  `json:"updatedAt"`
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	AbsolutePath string `json:"absolutePath"`
+	ExtraPrompt  string `json:"extraPrompt"`
+	CreatedAt    int64  `json:"createdAt"`
+	UpdatedAt    int64  `json:"updatedAt"`
 }
 
 type homeOptionListData struct {
@@ -128,6 +130,56 @@ func TestHomeOptionCreateEndpointReturnsTrimmedEntry(t *testing.T) {
 	}
 }
 
+func TestHomeOptionCreateAndListEndpointsCarryOptionalFields(t *testing.T) {
+	prepare(t)
+	engine := newRouter()
+
+	created := decodeResp[homeOptionEntryData](t, serve(t, engine, http.MethodPost, "/home-option/create",
+		`{"name":"  DTC  ","absolutePath":"  /Users/me/dtc  ","extraPrompt":"  Load skill\nFollow steps  "}`))
+	if created.Error {
+		t.Fatalf("create: %+v", created)
+	}
+	if created.Data.AbsolutePath != "/Users/me/dtc" {
+		t.Fatalf("absolutePath = %q, want trimmed %q", created.Data.AbsolutePath, "/Users/me/dtc")
+	}
+	if created.Data.ExtraPrompt != "Load skill\nFollow steps" {
+		t.Fatalf("extraPrompt = %q, want trimmed with internal newline", created.Data.ExtraPrompt)
+	}
+
+	plain := postHomeOptionCreate(t, engine, "portal")
+	if plain.Error {
+		t.Fatalf("create plain: %+v", plain)
+	}
+	if plain.Data.AbsolutePath != "" || plain.Data.ExtraPrompt != "" {
+		t.Fatalf("omitted fields = %q / %q, want empty strings", plain.Data.AbsolutePath, plain.Data.ExtraPrompt)
+	}
+
+	blank := decodeResp[homeOptionEntryData](t, serve(t, engine, http.MethodPost, "/home-option/create",
+		`{"name":"blank","absolutePath":"   ","extraPrompt":" \n\t "}`))
+	if blank.Error {
+		t.Fatalf("create blank fields: %+v", blank)
+	}
+	if blank.Data.AbsolutePath != "" || blank.Data.ExtraPrompt != "" {
+		t.Fatalf("whitespace fields = %q / %q, want empty strings", blank.Data.AbsolutePath, blank.Data.ExtraPrompt)
+	}
+
+	list := getHomeOptionList(t, engine, "")
+	if list.Error {
+		t.Fatalf("list: %+v", list)
+	}
+	byId := map[string]homeOptionEntryData{}
+	for _, entry := range list.Data.HomeOptions {
+		byId[entry.ID] = entry
+	}
+	got := byId[created.Data.ID]
+	if got.AbsolutePath != "/Users/me/dtc" || got.ExtraPrompt != "Load skill\nFollow steps" {
+		t.Fatalf("list entry = %+v, want stored optional fields", got)
+	}
+	if byId[plain.Data.ID].AbsolutePath != "" || byId[plain.Data.ID].ExtraPrompt != "" {
+		t.Fatalf("list plain entry = %+v, want empty optional fields", byId[plain.Data.ID])
+	}
+}
+
 func TestHomeOptionCreateEndpointValidation(t *testing.T) {
 	prepare(t)
 	engine := newRouter()
@@ -198,6 +250,61 @@ func TestHomeOptionListEndpointOrdersSearchesAndPages(t *testing.T) {
 				t.Fatalf("response = %+v, want %q", resp, homeoption.ErrCodeValidationFailed)
 			}
 		})
+	}
+}
+
+func TestHomeOptionUpdateReplacesOptionalFieldsAndClearsWhenOmitted(t *testing.T) {
+	prepare(t)
+	engine := newRouter()
+
+	created := decodeResp[homeOptionEntryData](t, serve(t, engine, http.MethodPost, "/home-option/create",
+		`{"name":"dtc","absolutePath":"/old","extraPrompt":"old prompt"}`))
+	if created.Error {
+		t.Fatalf("create: %+v", created)
+	}
+
+	updated := decodeResp[homeOptionEntryData](t, serve(t, engine, http.MethodPost, "/home-option/update",
+		fmt.Sprintf(`{"id":%q,"name":"dtc","absolutePath":"  /new/path  ","extraPrompt":"  prompt A\nprompt B  "}`, created.Data.ID)))
+	if updated.Error {
+		t.Fatalf("update fields: %+v", updated)
+	}
+	if updated.Data.AbsolutePath != "/new/path" || updated.Data.ExtraPrompt != "prompt A\nprompt B" {
+		t.Fatalf("updated fields = %q / %q, want trimmed values with newline", updated.Data.AbsolutePath, updated.Data.ExtraPrompt)
+	}
+
+	cleared := decodeResp[homeOptionEntryData](t, serve(t, engine, http.MethodPost, "/home-option/update",
+		fmt.Sprintf(`{"id":%q,"name":"dtc"}`, created.Data.ID)))
+	if cleared.Error {
+		t.Fatalf("update omitted fields: %+v", cleared)
+	}
+	if cleared.Data.AbsolutePath != "" || cleared.Data.ExtraPrompt != "" {
+		t.Fatalf("omitted update fields = %q / %q, want cleared", cleared.Data.AbsolutePath, cleared.Data.ExtraPrompt)
+	}
+
+	partial := decodeResp[homeOptionEntryData](t, serve(t, engine, http.MethodPost, "/home-option/update",
+		fmt.Sprintf(`{"id":%q,"name":"dtc","absolutePath":"/only"}`, created.Data.ID)))
+	if partial.Error {
+		t.Fatalf("update partial fields: %+v", partial)
+	}
+	if partial.Data.AbsolutePath != "/only" || partial.Data.ExtraPrompt != "" {
+		t.Fatalf("partial update fields = %q / %q, want /only and empty", partial.Data.AbsolutePath, partial.Data.ExtraPrompt)
+	}
+
+	whitespace := decodeResp[homeOptionEntryData](t, serve(t, engine, http.MethodPost, "/home-option/update",
+		fmt.Sprintf(`{"id":%q,"name":"dtc","absolutePath":"   ","extraPrompt":" \n\t "}`, created.Data.ID)))
+	if whitespace.Error {
+		t.Fatalf("update whitespace fields: %+v", whitespace)
+	}
+	if whitespace.Data.AbsolutePath != "" || whitespace.Data.ExtraPrompt != "" {
+		t.Fatalf("whitespace update fields = %q / %q, want cleared", whitespace.Data.AbsolutePath, whitespace.Data.ExtraPrompt)
+	}
+
+	list := getHomeOptionList(t, engine, "")
+	if list.Error || len(list.Data.HomeOptions) != 1 {
+		t.Fatalf("list = %+v, want one entry", list)
+	}
+	if list.Data.HomeOptions[0].AbsolutePath != "" || list.Data.HomeOptions[0].ExtraPrompt != "" {
+		t.Fatalf("list after clear = %+v, want cleared fields", list.Data.HomeOptions[0])
 	}
 }
 

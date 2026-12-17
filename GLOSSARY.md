@@ -48,10 +48,18 @@ repositories to begin with.
 _Avoid_: Project, repo, location, target
 
 **Home Option**:
-A curated, selectable **Home** value saved to speed **Ticket** entry. **Home** stays free text; a
-Home Option never constrains or rewrites **Tickets**. Deleting a Home Option hides it permanently
-and is not the reversible **Delete** used for **Tickets**.
+A curated, selectable **Home** value saved to speed **Ticket** entry, optionally carrying the
+absolute path where work starts and an extra prompt for **Spawn**. **Home** stays free text; a Home
+Option never constrains or rewrites **Tickets**. Deleting a Home Option hides it permanently and is
+not the reversible **Delete** used for **Tickets**.
 _Avoid_: Saved home, frequent home, repo option
+
+**Spawn**:
+Starting an agent on a **Ready** **Ticket** in a new window of the most recently active tmux session
+— or rejecting the request when no tmux session exists — at the matching Home Option's absolute
+path, with that Home Option's extra prompt and the ticket id in the agent's first message. Spawn
+does not change the ticket's **Status**; the spawned agent moves it to **Followed**.
+_Avoid_: Launch, start agent, run ticket
 
 **Delete**:
 Flagging a **Ticket** so it leaves the list while its row and **Status** stay. Reversible.
