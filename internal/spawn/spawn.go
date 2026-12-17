@@ -19,7 +19,7 @@ import (
 const (
 	AgentOpencode = "opencode"
 
-	SessionIdPrefix  = "ses_"
+	SessionIdPrefix = "ses_"
 
 	EnvOpencode  = "DTC_OPENCODE"
 	EnvSessionId = "DTC_SESSION_ID"

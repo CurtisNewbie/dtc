@@ -118,6 +118,45 @@ func TestListSessionsParsesOutputFromFakeTmux(t *testing.T) {
 	}
 }
 
+func TestListSessionsUsesUTF8LocaleForTabOutput(t *testing.T) {
+	t.Setenv("LC_ALL", "")
+	t.Setenv("LC_CTYPE", "")
+	t.Setenv("LANG", "C")
+	tmux := writeFakeExecutable(t, "tmux", `#!/bin/sh
+case "$LC_ALL" in
+  *[Uu][Tt][Ff]-8|*[Uu][Tt][Ff]8) printf '100\t90\t80\tmain\n' ;;
+  *) printf '100_90_80_main\n' ;;
+esac
+`)
+	got, err := SystemLauncher{}.ListSessions(tmux)
+	if err != nil {
+		t.Fatalf("ListSessions: %v", err)
+	}
+	want := []Session{{Name: "main", Activity: 100, LastAttached: 90, Created: 80}}
+	if !slices.Equal(got, want) {
+		t.Fatalf("sessions = %+v, want %+v", got, want)
+	}
+}
+
+func TestEffectiveLocaleIsUTF8(t *testing.T) {
+	cases := []struct {
+		env  []string
+		want bool
+	}{
+		{[]string{"LANG=en_US.UTF-8"}, true},
+		{[]string{"LC_CTYPE=UTF-8"}, true},
+		{[]string{"LANG=C", "LC_ALL=C.utf8"}, true},
+		{[]string{"LANG=C"}, false},
+		{[]string{"LANG=en_US.UTF-8", "LC_ALL=C"}, false},
+		{[]string{}, false},
+	}
+	for _, c := range cases {
+		if got := effectiveLocaleIsUTF8(c.env); got != c.want {
+			t.Fatalf("effectiveLocaleIsUTF8(%q) = %v, want %v", c.env, got, c.want)
+		}
+	}
+}
+
 func TestListSessionsClassifiesNoServerAndSessionErrors(t *testing.T) {
 	cases := []struct {
 		name    string

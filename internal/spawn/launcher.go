@@ -65,6 +65,7 @@ func findExecutable(tool, pathValue string) (string, bool) {
 
 func (SystemLauncher) ListSessions(tmuxPath string) ([]Session, error) {
 	cmd := exec.Command(tmuxPath, "list-sessions", "-F", sessionListFormat)
+	cmd.Env = tmuxEnv()
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		detail := strings.TrimSpace(string(out))
@@ -82,6 +83,39 @@ func (SystemLauncher) ListSessions(tmuxPath string) ([]Session, error) {
 		return nil, errs.WrapErrfCode(err, ErrToolUnavailable.Code(), "tmux list-sessions output could not be parsed")
 	}
 	return sessions, nil
+}
+
+func tmuxEnv() []string {
+	env := os.Environ()
+	if effectiveLocaleIsUTF8(env) {
+		return env
+	}
+	locale := "C.UTF-8"
+	if runtime.GOOS == "darwin" {
+		locale = "en_US.UTF-8"
+	}
+	return append(env, "LC_ALL="+locale)
+}
+
+func effectiveLocaleIsUTF8(env []string) bool {
+	values := make(map[string]string, 3)
+	for _, entry := range env {
+		key, value, ok := strings.Cut(entry, "=")
+		if !ok {
+			continue
+		}
+		switch key {
+		case "LC_ALL", "LC_CTYPE", "LANG":
+			values[key] = value
+		}
+	}
+	for _, key := range []string{"LC_ALL", "LC_CTYPE", "LANG"} {
+		if value := values[key]; value != "" {
+			lower := strings.ToLower(value)
+			return strings.Contains(lower, "utf-8") || strings.Contains(lower, "utf8")
+		}
+	}
+	return false
 }
 
 func isNoTmuxSessionOutput(out string) bool {
