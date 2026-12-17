@@ -57,10 +57,10 @@ _Avoid_: Saved home, frequent home, repo option
 **Spawn**:
 Starting an agent on one or more **Ready** **Tickets** that share one **Home** in a new window of the
 most recently active tmux session — or rejecting the request when no tmux session exists — at the
-matching Home Option's absolute path, with that Home Option's extra prompt and the ticket ids in the
-agent's first message. A batch is worked one ticket at a time in the listed order. Spawn does not
-change any ticket's **Status**; the spawned agent moves each ticket to **Followed** and later
-**Done**.
+matching Home Option's absolute path, with that Home Option's extra prompt and each ticket's id
+and title in the agent's first message. A batch is worked one ticket at a time in the listed order.
+Spawn does not change any ticket's **Status**; the spawned agent moves each ticket to **Followed**
+and later **Done**.
 _Avoid_: Launch, start agent, run ticket
 
 **Delete**:

@@ -57,10 +57,10 @@ func setupBatchSpawn(t *testing.T) (miso.Rail, *gorm.DB, *recordingLauncher, str
 	return rail, db, newRecordingLauncher(), workDir
 }
 
-func createReadyTicket(t *testing.T, rail miso.Rail, db *gorm.DB, home string) ticket.Entry {
+func createReadyTicket(t *testing.T, rail miso.Rail, db *gorm.DB, home, title string) ticket.Entry {
 	t.Helper()
 	created, err := ticket.Create(rail, db, ticket.CreateParam{
-		Title: "t", Home: home, Description: "d", Status: ticket.StatusReady,
+		Title: title, Home: home, Description: "d", Status: ticket.StatusReady,
 	})
 	if err != nil {
 		t.Fatalf("create ticket: %v", err)
@@ -70,9 +70,9 @@ func createReadyTicket(t *testing.T, rail miso.Rail, db *gorm.DB, home string) t
 
 func TestSpawnBatchCreatesOneWindowWithOrderedIdsAndBatchPrompt(t *testing.T) {
 	rail, db, launcher, workDir := setupBatchSpawn(t)
-	first := createReadyTicket(t, rail, db, "Ticketbox")
-	second := createReadyTicket(t, rail, db, "ticketbox")
-	third := createReadyTicket(t, rail, db, "  TICKETBOX  ")
+	first := createReadyTicket(t, rail, db, "Ticketbox", "First title")
+	second := createReadyTicket(t, rail, db, "ticketbox", "Second title")
+	third := createReadyTicket(t, rail, db, "  TICKETBOX  ", "Third title")
 
 	res, err := Spawn(rail, db, Param{
 		TicketIds: []string{" " + second.RecordId + " ", first.RecordId, first.RecordId, third.RecordId},
@@ -98,7 +98,8 @@ func TestSpawnBatchCreatesOneWindowWithOrderedIdsAndBatchPrompt(t *testing.T) {
 	if w.WorkDir != workDir || w.WindowName != "ticketbox-3tickets" || w.Session != "dev" {
 		t.Fatalf("window = %+v, want workdir %q, window ticketbox-3tickets in dev", w, workDir)
 	}
-	wantPrompt := "Load ticketbox skill, work on tickets " + strings.Join(wantIds, ", ") + "\n" +
+	wantPrompt := "Load ticketbox skill, work on tickets " +
+		second.RecordId + " (Second title), " + first.RecordId + " (First title), " + third.RecordId + " (Third title)\n" +
 		"Update all of the tickets as \"followed\" with remark before starting.\n" +
 		"Work through the tickets one at a time in this order; if tickets belong together, you may merge them and work on them together in a single spec. As each ticket's work is verified, set it from ticketbox as done with remark.\n" +
 		"extra line"
@@ -117,14 +118,15 @@ func TestSpawnBatchOmitsEmptyExtraPrompt(t *testing.T) {
 	if err := db.Exec("UPDATE home_option SET extra_prompt = ? WHERE name = ?", "   ", "ticketbox").Error; err != nil {
 		t.Fatalf("clear extra prompt: %v", err)
 	}
-	first := createReadyTicket(t, rail, db, "ticketbox")
-	second := createReadyTicket(t, rail, db, "ticketbox")
+	first := createReadyTicket(t, rail, db, "ticketbox", "Alpha title")
+	second := createReadyTicket(t, rail, db, "ticketbox", "Beta title")
 
 	res, err := Spawn(rail, db, Param{TicketIds: []string{first.RecordId, second.RecordId}, Agent: AgentOpencode}, launcher)
 	if err != nil {
 		t.Fatalf("spawn: %v", err)
 	}
-	wantPrompt := "Load ticketbox skill, work on tickets " + first.RecordId + ", " + second.RecordId + "\n" +
+	wantPrompt := "Load ticketbox skill, work on tickets " +
+		first.RecordId + " (Alpha title), " + second.RecordId + " (Beta title)\n" +
 		"Update all of the tickets as \"followed\" with remark before starting.\n" +
 		"Work through the tickets one at a time in this order; if tickets belong together, you may merge them and work on them together in a single spec. As each ticket's work is verified, set it from ticketbox as done with remark."
 	if got := launcher.windows[0].Env[2]; got != "TICKETBOX_PROMPT="+wantPrompt {
@@ -137,8 +139,8 @@ func TestSpawnBatchOmitsEmptyExtraPrompt(t *testing.T) {
 
 func TestSpawnBatchRejectsMixedHomes(t *testing.T) {
 	rail, db, launcher, _ := setupBatchSpawn(t)
-	first := createReadyTicket(t, rail, db, "ticketbox")
-	second := createReadyTicket(t, rail, db, "other")
+	first := createReadyTicket(t, rail, db, "ticketbox", "t")
+	second := createReadyTicket(t, rail, db, "other", "t")
 
 	_, err := Spawn(rail, db, Param{TicketIds: []string{first.RecordId, second.RecordId}, Agent: AgentOpencode}, launcher)
 	if spawnErrorCode(err) != ErrCodeMixedHomes {
@@ -155,15 +157,15 @@ func TestSpawnBatchRejectsMixedHomes(t *testing.T) {
 
 func TestSpawnBatchRejectsInvalidTicketsBeforeLaunching(t *testing.T) {
 	rail, db, launcher, _ := setupBatchSpawn(t)
-	ready := createReadyTicket(t, rail, db, "ticketbox")
-	otherHome := createReadyTicket(t, rail, db, "other")
+	ready := createReadyTicket(t, rail, db, "ticketbox", "t")
+	otherHome := createReadyTicket(t, rail, db, "other", "t")
 	draft, err := ticket.Create(rail, db, ticket.CreateParam{
 		Title: "d", Home: "ticketbox", Description: "d", Status: ticket.StatusDraft,
 	})
 	if err != nil {
 		t.Fatalf("create draft: %v", err)
 	}
-	deleted := createReadyTicket(t, rail, db, "ticketbox")
+	deleted := createReadyTicket(t, rail, db, "ticketbox", "t")
 	if err := db.Exec("UPDATE ticket SET deleted = ? WHERE record_id = ?", true, deleted.RecordId).Error; err != nil {
 		t.Fatalf("mark deleted: %v", err)
 	}
@@ -200,7 +202,7 @@ func TestSpawnBatchRejectsInvalidTicketsBeforeLaunching(t *testing.T) {
 
 func TestSpawnBatchSingleKeepsSingleWindowNameAndPrompt(t *testing.T) {
 	rail, db, launcher, _ := setupBatchSpawn(t)
-	tk := createReadyTicket(t, rail, db, "ticketbox")
+	tk := createReadyTicket(t, rail, db, "ticketbox", "Single title")
 
 	res, err := Spawn(rail, db, Param{TicketIds: []string{tk.RecordId}, Agent: AgentOpencode}, launcher)
 	if err != nil {
@@ -209,7 +211,7 @@ func TestSpawnBatchSingleKeepsSingleWindowNameAndPrompt(t *testing.T) {
 	if res.WindowName != "ticketbox-"+tk.RecordId[len(tk.RecordId)-8:] {
 		t.Fatalf("windowName = %q, want single-ticket name", res.WindowName)
 	}
-	wantPrompt := "Load ticketbox skill, work on ticket " + tk.RecordId + "\n" +
+	wantPrompt := "Load ticketbox skill, work on ticket " + tk.RecordId + " (Single title)\n" +
 		"Update the ticket as \"followed\" with remark.\n" +
 		"extra line\n" +
 		"Once you are done, set the ticket from ticketbox as done with remark."
@@ -224,8 +226,8 @@ func TestSpawnBatchExtraPromptWithMetacharactersStaysInEnv(t *testing.T) {
 	if err := db.Exec("UPDATE home_option SET extra_prompt = ? WHERE name = ?", "  "+extra+"  ", "ticketbox").Error; err != nil {
 		t.Fatalf("store extra prompt: %v", err)
 	}
-	first := createReadyTicket(t, rail, db, "ticketbox")
-	second := createReadyTicket(t, rail, db, "ticketbox")
+	first := createReadyTicket(t, rail, db, "ticketbox", "t")
+	second := createReadyTicket(t, rail, db, "ticketbox", "t")
 
 	if _, err := Spawn(rail, db, Param{TicketIds: []string{first.RecordId, second.RecordId}, Agent: AgentOpencode}, launcher); err != nil {
 		t.Fatalf("spawn: %v", err)
@@ -236,5 +238,26 @@ func TestSpawnBatchExtraPromptWithMetacharactersStaysInEnv(t *testing.T) {
 	}
 	if strings.Contains(w.Command, extra) {
 		t.Fatalf("window command = %q, must not interpolate extra prompt", w.Command)
+	}
+}
+
+func TestSpawnSingleTitleWithMetacharactersStaysLiteralInEnv(t *testing.T) {
+	rail, db, launcher, _ := setupBatchSpawn(t)
+	title := `fix "quotes" (parens) $(echo hi) ; nl` + "\nsecond line"
+	tk := createReadyTicket(t, rail, db, "ticketbox", title)
+
+	if _, err := Spawn(rail, db, Param{TicketIds: []string{tk.RecordId}, Agent: AgentOpencode}, launcher); err != nil {
+		t.Fatalf("spawn: %v", err)
+	}
+	w := launcher.windows[0]
+	wantPrompt := "Load ticketbox skill, work on ticket " + tk.RecordId + " (" + title + ")\n" +
+		"Update the ticket as \"followed\" with remark.\n" +
+		"extra line\n" +
+		"Once you are done, set the ticket from ticketbox as done with remark."
+	if w.Env[2] != "TICKETBOX_PROMPT="+wantPrompt {
+		t.Fatalf("prompt env = %q, want %q", w.Env[2], "TICKETBOX_PROMPT="+wantPrompt)
+	}
+	if strings.Contains(w.Command, title) {
+		t.Fatalf("window command = %q, must not interpolate title", w.Command)
 	}
 }

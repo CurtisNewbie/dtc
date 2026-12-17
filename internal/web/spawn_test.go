@@ -422,7 +422,7 @@ func TestSpawnEndpointLaunchesAgentInMostRecentSession(t *testing.T) {
 	if len(launcher.windows) != 1 {
 		t.Fatalf("windows = %d, want 1", len(launcher.windows))
 	}
-	wantPrompt := "Load ticketbox skill, work on ticket " + tk.RecordId + "\n" +
+	wantPrompt := "Load ticketbox skill, work on ticket " + tk.RecordId + " (" + tk.Title + ")\n" +
 		"Update the ticket as \"followed\" with remark.\n" +
 		extraPrompt + "\n" +
 		"Once you are done, set the ticket from ticketbox as done with remark."
@@ -540,7 +540,7 @@ func TestSpawnEndpointOmitsEmptyExtraPromptLine(t *testing.T) {
 			if resp.Error {
 				t.Fatalf("spawn: %+v", resp)
 			}
-			wantPrompt := "Load ticketbox skill, work on ticket " + tk.RecordId + "\n" +
+			wantPrompt := "Load ticketbox skill, work on ticket " + tk.RecordId + " (" + tk.Title + ")\n" +
 				"Update the ticket as \"followed\" with remark.\n" +
 				"Once you are done, set the ticket from ticketbox as done with remark."
 			last := launcher.windows[len(launcher.windows)-1]
@@ -651,7 +651,7 @@ func TestSpawnEndpointAcceptsTicketIdsBatch(t *testing.T) {
 	if w.WorkDir != workDir || w.WindowName != res.WindowName || w.Session != "dev" {
 		t.Fatalf("window = %+v, want workdir %q in dev", w, workDir)
 	}
-	wantPrompt := "Load ticketbox skill, work on tickets " + second.RecordId + ", " + first.RecordId + "\n" +
+	wantPrompt := "Load ticketbox skill, work on tickets " + second.RecordId + " (" + second.Title + "), " + first.RecordId + " (" + first.Title + ")\n" +
 		"Update all of the tickets as \"followed\" with remark before starting.\n" +
 		"Work through the tickets one at a time in this order; if tickets belong together, you may merge them and work on them together in a single spec. As each ticket's work is verified, set it from ticketbox as done with remark.\n" +
 		"extra"

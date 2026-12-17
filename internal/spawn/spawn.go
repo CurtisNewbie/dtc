@@ -177,7 +177,7 @@ func Spawn(rail miso.Rail, db *gorm.DB, p Param, launcher Launcher) (Result, err
 	if err != nil {
 		return Result{}, err
 	}
-	prompt := buildPrompt(ticketIds, opt.ExtraPrompt)
+	prompt := buildPrompt(tickets, opt.ExtraPrompt)
 	windowName := windowNameFor(opt.Name, ticketIds)
 	if err := launcher.NewWindow(WindowRequest{
 		TmuxBinary: tmuxPath,
@@ -247,17 +247,21 @@ func newSessionId() (string, error) {
 	return SessionIdPrefix + strings.ToLower(encoded), nil
 }
 
-func buildPrompt(ticketIds []string, extraPrompt string) string {
-	single := len(ticketIds) == 1
+func buildPrompt(tickets []ticket.Ticket, extraPrompt string) string {
+	single := len(tickets) == 1
+	entries := make([]string, len(tickets))
+	for i, t := range tickets {
+		entries[i] = fmt.Sprintf("%s (%s)", t.RecordId, t.Title)
+	}
 	var lines []string
 	if single {
 		lines = append(lines,
-			"Load ticketbox skill, work on ticket "+ticketIds[0],
+			"Load ticketbox skill, work on ticket "+entries[0],
 			`Update the ticket as "followed" with remark.`,
 		)
 	} else {
 		lines = append(lines,
-			"Load ticketbox skill, work on tickets "+strings.Join(ticketIds, ", "),
+			"Load ticketbox skill, work on tickets "+strings.Join(entries, ", "),
 			`Update all of the tickets as "followed" with remark before starting.`,
 			`Work through the tickets one at a time in this order; if tickets belong together, you may merge them and work on them together in a single spec. As each ticket's work is verified, set it from ticketbox as done with remark.`,
 		)
