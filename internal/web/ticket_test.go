@@ -157,7 +157,6 @@ func TestCreateTicketEndpointRejectsInvalidRequest(t *testing.T) {
 		"blank title":         `{"title":"  ","home":"ticketbox","description":"d","status":"draft"}`,
 		"unknown status":      `{"title":"t","home":"ticketbox","description":"d","status":"done"}`,
 		"missing home":        `{"title":"t","description":"d","status":"draft"}`,
-		"missing description": `{"title":"t","home":"ticketbox","status":"draft"}`,
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -172,6 +171,56 @@ func TestCreateTicketEndpointRejectsInvalidRequest(t *testing.T) {
 			}
 			if resp.Msg == "" {
 				t.Fatal("error response has no msg")
+			}
+		})
+	}
+}
+
+
+func TestCreateTicketEndpointAllowsEmptyDescription(t *testing.T) {
+	prepare(t)
+	engine := newRouter()
+
+	for _, body := range []string{
+		`{"title":"t","home":"ticketbox","status":"ready"}`,
+		`{"title":"t","home":"ticketbox","description":"   ","status":"draft"}`,
+	} {
+		resp := decodeResp[ticket.Entry](t, serve(t, engine, http.MethodPost, "/ticket/create", body))
+		if resp.Error {
+			t.Fatalf("create with body %s: %+v", body, resp)
+		}
+		if resp.Data.Description != "" {
+			t.Fatalf("description = %q, want empty", resp.Data.Description)
+		}
+	}
+}
+
+
+func TestTicketListStatusesCarryDefaultFlag(t *testing.T) {
+	prepare(t)
+	engine := newRouter()
+	type statusOptionJSON struct {
+		Value     string `json:"value"`
+		Default   *bool  `json:"default"`
+		Creatable bool   `json:"creatable"`
+	}
+	type statusesRes struct {
+		Statuses []statusOptionJSON `json:"statuses"`
+	}
+	for _, path := range []string{"/ticket/list?page=1&size=1", "/ticket/deleted?page=1&size=1"} {
+		t.Run(path, func(t *testing.T) {
+			resp := decodeResp[statusesRes](t, serve(t, engine, http.MethodGet, path, ""))
+			if resp.Error {
+				t.Fatalf("list: %+v", resp)
+			}
+			for _, status := range resp.Data.Statuses {
+				if status.Default == nil {
+					t.Fatalf("status %q has no default field", status.Value)
+				}
+				want := status.Value == ticket.StatusReady
+				if *status.Default != want {
+					t.Fatalf("status %q default = %v, want %v", status.Value, *status.Default, want)
+				}
 			}
 		})
 	}
@@ -206,7 +255,7 @@ func TestListTicketsEndpoint(t *testing.T) {
 	}
 	wantStatuses := []ticket.Status{
 		{Value: "draft", Label: "Draft", Creatable: true},
-		{Value: "ready", Label: "Ready", Creatable: true},
+		{Value: "ready", Label: "Ready", Creatable: true, Default: true},
 		{Value: "followed", Label: "Followed", Remark: true},
 		{Value: "done", Label: "Done", Remark: true},
 		{Value: "closed", Label: "Closed"},

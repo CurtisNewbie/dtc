@@ -121,7 +121,7 @@ func SaveNewTicketEdit(rail miso.Rail, db *gorm.DB, p NewTicketEditParam) (NewTi
 	home := strings.TrimSpace(p.Home)
 	description := strings.TrimSpace(p.Description)
 	imageIds := normalizeImageIds(p.ImageIds)
-	if err := validateNewTicketEdit(p.RecordId, title, home, description, p.Status, len(imageIds) > 0); err != nil {
+	if err := validateNewTicketEdit(p.RecordId, title, home, p.Status, len(imageIds) > 0); err != nil {
 		return NewTicketEditEntry{}, err
 	}
 	var entry NewTicketEditEntry
@@ -552,17 +552,12 @@ func normalizeImageIds(ids []string) []string {
 	return ids
 }
 
-func validateNewTicketEdit(recordId, title, home, description, status string, hasImages bool) error {
+func validateNewTicketEdit(recordId, title, home, status string, hasImages bool) error {
 	if err := validateRecordId(recordId); err != nil {
 		return err
 	}
-	if !hasImages {
-		if title == "" {
-			return errs.NewErrfCode(ticket.ErrCodeValidationFailed, "Title is required")
-		}
-		if description == "" {
-			return errs.NewErrfCode(ticket.ErrCodeValidationFailed, "Description is required")
-		}
+	if !hasImages && title == "" {
+		return errs.NewErrfCode(ticket.ErrCodeValidationFailed, "Title is required")
 	}
 	if err := validateTitleHomeLengths(title, home); err != nil {
 		return err

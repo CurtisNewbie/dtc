@@ -439,6 +439,25 @@
     return !!dialog && pressTarget === dialog && releaseTarget === dialog;
   }
 
+  function creatableStatusOptions(statuses) {
+    if (!Array.isArray(statuses)) {
+      return [];
+    }
+    return statuses.filter(function (status) {
+      return status && status.creatable;
+    });
+  }
+
+  function defaultNewTicketStatus(statuses) {
+    var options = creatableStatusOptions(statuses);
+    for (var i = 0; i < options.length; i++) {
+      if (options[i].default) {
+        return options[i].value;
+      }
+    }
+    return options.length > 0 && typeof options[0].value === 'string' ? options[0].value : '';
+  }
+
   function statusTone(value) {
     return Object.prototype.hasOwnProperty.call(STATUS_TONES, value) ? STATUS_TONES[value] : 'gray';
   }
@@ -860,8 +879,9 @@
     return !!editable && !imageUploadInFlight(pending);
   }
 
-  function newTicketUnsavedEditEligible(title, description, images) {
-    return (!!title && !!description) || ticketImages(images).length > 0;
+  function newTicketUnsavedEditEligible(title, images) {
+    var trimmedTitle = typeof title === 'string' ? title.trim() : '';
+    return trimmedTitle !== '' || ticketImages(images).length > 0;
   }
 
   function clipboardFiles(dt) {
@@ -1049,6 +1069,8 @@
     imageEditingEligible: imageEditingEligible,
     saveEligible: saveEligible,
     newTicketUnsavedEditEligible: newTicketUnsavedEditEligible,
+    creatableStatusOptions: creatableStatusOptions,
+    defaultNewTicketStatus: defaultNewTicketStatus,
     clipboardFiles: clipboardFiles,
     ticketImagesEqual: ticketImagesEqual,
     imageChanges: imageChanges,

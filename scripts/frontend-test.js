@@ -831,15 +831,13 @@ test('saveEligible blocks while either uploads or a save request are pending', (
   assert.equal(logic.saveEligible(2, true), false);
 });
 
-test('newTicketUnsavedEditEligible persists complete fields or an image-only unsaved edit', () => {
+test('newTicketUnsavedEditEligible persists title-only, image-only, or title-plus-image unsaved edits', () => {
   const image = { id: 'a', filename: 'a.png', contentType: 'image/png', size: 1, url: '/ticket/image?id=a' };
-  assert.equal(logic.newTicketUnsavedEditEligible('Title', 'Description', []), true);
-  assert.equal(logic.newTicketUnsavedEditEligible('', '', []), false);
-  assert.equal(logic.newTicketUnsavedEditEligible('Title', '', []), false);
-  assert.equal(logic.newTicketUnsavedEditEligible('', 'Description', []), false);
-  assert.equal(logic.newTicketUnsavedEditEligible('', '', [image]), true);
-  assert.equal(logic.newTicketUnsavedEditEligible('Title', '', [image]), true);
-  assert.equal(logic.newTicketUnsavedEditEligible('', 'Description', [image]), true);
+  assert.equal(logic.newTicketUnsavedEditEligible('Title', []), true);
+  assert.equal(logic.newTicketUnsavedEditEligible('', []), false);
+  assert.equal(logic.newTicketUnsavedEditEligible('   ', []), false);
+  assert.equal(logic.newTicketUnsavedEditEligible('', [image]), true);
+  assert.equal(logic.newTicketUnsavedEditEligible('Title', [image]), true);
 });
 
 test('clipboardFiles forwards any file item and ignores text items', () => {
@@ -1193,4 +1191,64 @@ test('spawnErrorMessage keeps the endpoint message and falls back when missing',
   assert.equal(logic.spawnErrorMessage({}), 'Spawn failed');
   assert.equal(logic.spawnErrorMessage(null), 'Spawn failed');
   assert.equal(logic.spawnErrorMessage(undefined), 'Spawn failed');
+});
+
+test('creatableStatusOptions keeps only creatable statuses in server order', () => {
+  const statuses = [
+    { value: 'draft', label: 'Draft', creatable: true },
+    { value: 'followed', label: 'Followed', creatable: false },
+    { value: 'ready', label: 'Ready', creatable: true }
+  ];
+  assert.deepEqual(logic.creatableStatusOptions(statuses), [statuses[0], statuses[2]]);
+  assert.deepEqual(logic.creatableStatusOptions(null), []);
+  assert.deepEqual(logic.creatableStatusOptions(undefined), []);
+});
+
+test('defaultNewTicketStatus selects the server-marked default among creatable statuses with first-creatable fallback', () => {
+  const statuses = [
+    { value: 'draft', label: 'Draft', creatable: true, default: false },
+    { value: 'ready', label: 'Ready', creatable: true, default: true },
+    { value: 'followed', label: 'Followed', creatable: false, default: false }
+  ];
+  assert.equal(logic.defaultNewTicketStatus(statuses), 'ready');
+  assert.equal(logic.defaultNewTicketStatus([
+    { value: 'draft', label: 'Draft', creatable: true, default: false },
+    { value: 'ready', label: 'Ready', creatable: true, default: false }
+  ]), 'draft');
+  assert.equal(logic.defaultNewTicketStatus([{ value: 'followed', label: 'Followed', creatable: false, default: false }]), '');
+  assert.equal(logic.defaultNewTicketStatus([]), '');
+  assert.equal(logic.defaultNewTicketStatus(null), '');
+});
+
+test('New Ticket dialog orders Home, Title, Status, Description and leaves Description optional', () => {
+  const index = fs.readFileSync(path.join(__dirname, '..', 'internal/static/static/index.htm'), 'utf8');
+  const dialog = index.match(/<dialog id="create-dialog">([\s\S]*?)<\/dialog>/);
+  assert.ok(dialog, 'missing create-dialog markup');
+  const markup = dialog[1];
+  const home = markup.indexOf('id="f-home"');
+  const title = markup.indexOf('id="f-title"');
+  const status = markup.indexOf('id="f-status-dropdown"');
+  const description = markup.indexOf('id="f-description"');
+  assert.ok(home >= 0 && title >= 0 && status >= 0 && description >= 0, 'missing a New Ticket field');
+  assert.ok(home < title && title < status && status < description,
+    'New Ticket field order should be Home, Title, Status, Description');
+  const descriptionTag = markup.match(/<textarea[^>]*id="f-description"[^>]*>/);
+  assert.ok(descriptionTag, 'missing Description textarea');
+  assert.equal(/\brequired\b/.test(descriptionTag[0]), false, 'Description must not be required');
+});
+
+test('New Ticket uses a custom Status dropdown with a hidden value, while Edit Ticket keeps its native Status select', () => {
+  const index = fs.readFileSync(path.join(__dirname, '..', 'internal/static/static/index.htm'), 'utf8');
+  const createDialog = index.match(/<dialog id="create-dialog">([\s\S]*?)<\/dialog>/)[1];
+  assert.match(createDialog, /id="f-status-dropdown"/);
+  assert.match(createDialog, /id="f-status-trigger"/);
+  assert.match(createDialog, /id="f-status-options"/);
+  assert.match(createDialog, /role="listbox"/);
+  const hiddenStatus = createDialog.match(/<input[^>]*id="f-status"[^>]*>/);
+  assert.ok(hiddenStatus);
+  assert.match(hiddenStatus[0], /type="hidden"/);
+  assert.equal(/\brequired\b/.test(hiddenStatus[0]), false, 'hidden status input must not carry required');
+  assert.equal(/<select[^>]*id="f-status"/.test(createDialog), false);
+  const editDialog = index.match(/<dialog id="edit-dialog">([\s\S]*?)<\/dialog>/)[1];
+  assert.match(editDialog, /<select id="t-status-select"/);
 });

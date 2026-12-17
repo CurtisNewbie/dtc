@@ -24,6 +24,19 @@ func seedTicketEntry(t *testing.T, db *gorm.DB, tk Ticket) Entry {
 	return toEntry(tk, nil)
 }
 
+
+func TestStatusesMarksReadyAsDefault(t *testing.T) {
+	var defaults []string
+	for _, status := range Statuses() {
+		if status.Default {
+			defaults = append(defaults, status.Value)
+		}
+	}
+	if !slices.Equal(defaults, []string{StatusReady}) {
+		t.Fatalf("default statuses = %v, want [%s]", defaults, StatusReady)
+	}
+}
+
 func TestEntryCarriesEditableAndNextStatuses(t *testing.T) {
 	db := newDB(t)
 	rail := miso.EmptyRail()

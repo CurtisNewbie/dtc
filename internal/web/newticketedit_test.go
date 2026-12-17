@@ -82,7 +82,6 @@ func TestSaveNewTicketEditEndpointValidation(t *testing.T) {
 		{"record id lowercase", fmt.Sprintf(`{"recordId":"20123456789abcdefghjkmnpqr0","title":"t","home":"h","description":"d","status":"draft","editedAt":1}`)},
 		{"record id excluded letter", fmt.Sprintf(`{"recordId":"20123456789ABCDEFGHJKMNPQRL","title":"t","home":"h","description":"d","status":"draft","editedAt":1}`)},
 		{"blank title", fmt.Sprintf(`{"recordId":%q,"title":"  ","home":"h","description":"d","status":"draft","editedAt":1}`, newEditRecord1)},
-		{"blank description", fmt.Sprintf(`{"recordId":%q,"title":"t","home":"h","description":"  ","status":"draft","editedAt":1}`, newEditRecord1)},
 		{"long title", fmt.Sprintf(`{"recordId":%q,"title":%q,"home":"h","description":"d","status":"draft","editedAt":1}`, newEditRecord1, long)},
 		{"long home", fmt.Sprintf(`{"recordId":%q,"title":"t","home":%q,"description":"d","status":"draft","editedAt":1}`, newEditRecord1, longHome)},
 		{"non-creatable status", fmt.Sprintf(`{"recordId":%q,"title":"t","home":"h","description":"d","status":"followed","editedAt":1}`, newEditRecord1)},
@@ -102,6 +101,14 @@ func TestSaveNewTicketEditEndpointValidation(t *testing.T) {
 	}
 	if allowed.Data.Home != "" {
 		t.Fatalf("home = %q, want empty", allowed.Data.Home)
+	}
+
+	titleOnly := postNewTicketEditSave(t, engine, newEditRecord3, "title only", "ticketbox", "   ", ticket.StatusReady, 1)
+	if titleOnly.Error {
+		t.Fatalf("blank description save: %+v", titleOnly)
+	}
+	if titleOnly.Data.Title != "title only" || titleOnly.Data.Description != "" {
+		t.Fatalf("title-only save = %+v, want title and empty description", titleOnly.Data)
 	}
 }
 

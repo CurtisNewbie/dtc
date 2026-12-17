@@ -62,6 +62,7 @@ type Status struct {
 	Label     string `json:"label"`
 	Creatable bool   `json:"creatable"`
 	Remark    bool   `json:"remark"`
+	Default   bool   `json:"default"`
 }
 
 // statusSpec is the one place each status's label, its creatable/editable flags, whether a move to
@@ -72,12 +73,13 @@ type statusSpec struct {
 	creatable bool
 	editable  bool
 	remark    bool
+	isDefault bool
 	next      []string
 }
 
 var statusTable = []statusSpec{
 	{value: StatusDraft, label: "Draft", creatable: true, editable: true, next: []string{StatusReady, StatusClosed}},
-	{value: StatusReady, label: "Ready", creatable: true, editable: true, next: []string{StatusFollowed, StatusClosed}},
+	{value: StatusReady, label: "Ready", creatable: true, editable: true, isDefault: true, next: []string{StatusFollowed, StatusClosed}},
 	{value: StatusFollowed, label: "Followed", remark: true, next: []string{StatusDone, StatusReady, StatusClosed}},
 	{value: StatusDone, label: "Done", remark: true},
 	{value: StatusClosed, label: "Closed", next: []string{StatusDraft}},
@@ -95,7 +97,7 @@ func statusSpecOf(status string) (statusSpec, bool) {
 func Statuses() []Status {
 	statuses := make([]Status, 0, len(statusTable))
 	for _, spec := range statusTable {
-		statuses = append(statuses, Status{Value: spec.value, Label: spec.label, Creatable: spec.creatable, Remark: spec.remark})
+		statuses = append(statuses, Status{Value: spec.value, Label: spec.label, Creatable: spec.creatable, Remark: spec.remark, Default: spec.isDefault})
 	}
 	return statuses
 }
@@ -556,9 +558,6 @@ func validStatus(status string) bool {
 func validateNewTicket(t Ticket) error {
 	if err := validateFields(t.Title, t.Home); err != nil {
 		return err
-	}
-	if t.Description == "" {
-		return validationErr("Description is required")
 	}
 	spec, _ := statusSpecOf(t.Status)
 	if !spec.creatable {

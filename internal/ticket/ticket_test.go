@@ -78,14 +78,13 @@ func TestCreateTicket(t *testing.T) {
 	}
 }
 
-func TestCreateTicketRejectsBlankRequiredFields(t *testing.T) {
+func TestCreateTicketRejectsBlankTitleAndHome(t *testing.T) {
 	db := newDB(t)
 	rail := miso.EmptyRail()
 
 	cases := map[string]CreateParam{
-		"title":       {Title: "   ", Home: "ticketbox", Description: "desc", Status: StatusDraft},
-		"home":        {Title: "title", Home: "\t\n", Description: "desc", Status: StatusDraft},
-		"description": {Title: "title", Home: "ticketbox", Description: "  ", Status: StatusDraft},
+		"title": {Title: "   ", Home: "ticketbox", Description: "desc", Status: StatusDraft},
+		"home":  {Title: "title", Home: "\t\n", Description: "desc", Status: StatusDraft},
 	}
 	for field, p := range cases {
 		t.Run(field, func(t *testing.T) {
@@ -93,6 +92,26 @@ func TestCreateTicketRejectsBlankRequiredFields(t *testing.T) {
 				t.Fatalf("Create err = %v (code %q), want %q", err, errorCode(err), ErrCodeValidationFailed)
 			}
 		})
+	}
+}
+
+func TestCreateTicketAllowsBlankDescription(t *testing.T) {
+	db := newDB(t)
+	rail := miso.EmptyRail()
+
+	for _, description := range []string{"", "  ", "\t\n"} {
+		entry, err := Create(rail, db, CreateParam{
+			Title:       "Title",
+			Home:        "ticketbox",
+			Description: description,
+			Status:      StatusReady,
+		})
+		if err != nil {
+			t.Fatalf("Create with description %q: %v", description, err)
+		}
+		if entry.Description != "" {
+			t.Fatalf("description = %q, want empty", entry.Description)
+		}
 	}
 }
 

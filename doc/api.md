@@ -2264,6 +2264,7 @@
         - "label": (string) 
         - "creatable": (bool) 
         - "remark": (bool) 
+        - "default": (bool) 
       - "maxTitleLen": (int) 
       - "maxHomeLen": (int) 
       - "tickets": ([]ticket.Entry) 
@@ -2308,6 +2309,7 @@
   	Label string `json:"label"`
   	Creatable bool `json:"creatable"`
   	Remark bool `json:"remark"`
+  	Default bool `json:"default"`
   }
 
   type Entry struct {
@@ -2378,6 +2380,7 @@
     label?: string;
     creatable?: boolean;
     remark?: boolean;
+    default?: boolean;
   }
 
   export interface Entry {
@@ -2461,6 +2464,7 @@
         - "label": (string) 
         - "creatable": (bool) 
         - "remark": (bool) 
+        - "default": (bool) 
       - "maxTitleLen": (int) 
       - "maxHomeLen": (int) 
       - "tickets": ([]ticket.Entry) 
@@ -2505,6 +2509,7 @@
   	Label string `json:"label"`
   	Creatable bool `json:"creatable"`
   	Remark bool `json:"remark"`
+  	Default bool `json:"default"`
   }
 
   type Entry struct {
@@ -2575,6 +2580,7 @@
     label?: string;
     creatable?: boolean;
     remark?: boolean;
+    default?: boolean;
   }
 
   export interface Entry {

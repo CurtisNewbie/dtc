@@ -173,7 +173,6 @@ func TestSaveNewTicketEditRejectsInvalidFields(t *testing.T) {
 	cases := map[string]func(*NewTicketEditParam){
 		"short record id":   func(p *NewTicketEditParam) { p.RecordId = "abc" },
 		"blank title":       func(p *NewTicketEditParam) { p.Title = "  " },
-		"blank description": func(p *NewTicketEditParam) { p.Description = "  " },
 		"long title":        func(p *NewTicketEditParam) { p.Title = longTitle },
 		"long home":         func(p *NewTicketEditParam) { p.Home = long },
 		"empty status":      func(p *NewTicketEditParam) { p.Status = "" },
@@ -191,6 +190,27 @@ func TestSaveNewTicketEditRejectsInvalidFields(t *testing.T) {
 				t.Fatalf("err = %v (code %q), want %q", err, code, ticket.ErrCodeValidationFailed)
 			}
 		})
+	}
+}
+
+
+func TestSaveNewTicketEditAllowsBlankDescriptionWithTitle(t *testing.T) {
+	db, rail := newDB(t)
+	const recordId = "20123456789ABCDEFGHJKMNPQR2"
+
+	entry, err := SaveNewTicketEdit(rail, db, NewTicketEditParam{
+		RecordId:    recordId,
+		Title:       "Title only",
+		Home:        "",
+		Description: "  ",
+		Status:      ticket.StatusReady,
+		EditedAt:    1,
+	})
+	if err != nil {
+		t.Fatalf("SaveNewTicketEdit: %v", err)
+	}
+	if entry.Title != "Title only" || entry.Description != "" {
+		t.Fatalf("entry = %+v, want title and empty description", entry)
 	}
 }
 

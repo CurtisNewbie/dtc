@@ -367,6 +367,27 @@
   .copy-icon-button.copied { color: var(--status-green-text); border-color: var(--status-green-border); }
   .edit-form { display: flex; flex-direction: column; gap: 12px; }
   #t-status-select { min-width: 9rem; }
+  .status-dropdown { position: relative; display: flex; }
+  .status-dropdown-trigger { display: inline-flex; align-items: center; align-self: flex-start; gap: 6px; }
+  .status-dropdown-trigger .chevron { font-size: 10px; color: var(--text-muted); }
+  .status-dropdown-trigger[aria-expanded="true"] { background: var(--surface-alt); border-color: var(--border-strong); }
+  .status-dropdown-options {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    z-index: 20;
+    min-width: 12rem;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 4px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 8px 24px var(--shadow);
+  }
+  .status-dropdown-option { display: flex; align-items: center; padding: 4px 6px; border: none; border-radius: 6px; background: transparent; text-align: left; }
+  .status-dropdown-option:hover, .status-dropdown-option.active { background: var(--surface-alt); }
   #t-delete { margin-right: auto; }
   #confirm-dialog { width: min(24rem, 92vw); }
   #confirm-dialog .dialog-body p { margin: 0; }
@@ -763,20 +784,27 @@
   <form id="create-form" method="dialog">
     <header class="dialog-header"><h2>New Ticket</h2></header>
     <div class="dialog-body">
-      <label>Title
-        <input id="f-title" name="title" type="text" required autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="off">
-      </label>
       <label>Home
         <span class="home-autocomplete">
           <input id="f-home" name="home" type="text" required autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="off" aria-autocomplete="list" aria-expanded="false" aria-controls="f-home-suggestions">
           <span id="f-home-suggestions" class="home-suggestions" role="listbox" aria-label="Home Options" hidden></span>
         </span>
       </label>
+      <label>Title
+        <input id="f-title" name="title" type="text" required autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="off">
+      </label>
       <label>Status
-        <select id="f-status" name="status" required></select>
+        <div id="f-status-dropdown" class="status-dropdown">
+          <input id="f-status" name="status" type="hidden">
+          <button id="f-status-trigger" class="status-dropdown-trigger" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="f-status-options">
+            <span id="f-status-value" class="status-pill status-tone-gray"></span>
+            <span class="chevron" aria-hidden="true">&#9662;</span>
+          </button>
+          <div id="f-status-options" class="status-dropdown-options" role="listbox" aria-label="Status" hidden></div>
+        </div>
       </label>
       <label>Description
-        <textarea id="f-description" name="description" rows="22" required autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="off"></textarea>
+        <textarea id="f-description" name="description" rows="22" autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="off"></textarea>
       </label>
       <div class="image-attach">
         <div class="image-attach-actions">
@@ -1027,6 +1055,7 @@
   var ticketReviewOn = false;
   var ticketSavePending = false;
   var createSubmitPending = false;
+  var createStatusActiveIndex = -1;
   var viewActionPending = false;
   var ticketSyncRunning = false;
   var newTicketEditTimer = null;
@@ -2054,16 +2083,188 @@
     return instance;
   }
 
-  function renderStatusOptions() {
-    var select = byId('f-status');
-    select.textContent = '';
-    state.statuses.forEach(function (status) {
-      if (!status.creatable) return;
-      var option = document.createElement('option');
-      option.value = status.value;
-      option.textContent = status.label;
-      select.appendChild(option);
+  function createCreatableStatuses() {
+    return TicketboxTicketLogic.creatableStatusOptions(state.statuses);
+  }
+
+  function createStatusIndex(value) {
+    var statuses = createCreatableStatuses();
+    for (var i = 0; i < statuses.length; i++) {
+      if (statuses[i].value === value) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  function ensureCreateStatusValue(value) {
+    return createStatusIndex(value) >= 0 ? value : TicketboxTicketLogic.defaultNewTicketStatus(state.statuses);
+  }
+
+  function renderCreateStatusTrigger() {
+    var value = byId('f-status').value;
+    var pill = byId('f-status-value');
+    pill.className = 'status-pill status-tone-' + TicketboxTicketLogic.statusTone(value);
+    pill.textContent = statusLabel(value);
+  }
+
+  function clearCreateStatusActive() {
+    createStatusActiveIndex = -1;
+    byId('f-status-trigger').removeAttribute('aria-activedescendant');
+    var options = byId('f-status-options').querySelectorAll('.status-dropdown-option');
+    Array.prototype.forEach.call(options, function (option) {
+      option.classList.remove('active');
     });
+  }
+
+  function renderCreateStatusOptions() {
+    var list = byId('f-status-options');
+    var current = byId('f-status').value;
+    list.textContent = '';
+    createCreatableStatuses().forEach(function (status) {
+      var option = document.createElement('button');
+      option.type = 'button';
+      option.id = 'f-status-option-' + status.value;
+      option.className = 'status-dropdown-option';
+      option.tabIndex = -1;
+      option.setAttribute('role', 'option');
+      option.setAttribute('aria-selected', String(status.value === current));
+      option.appendChild(statusPill(status.value, status.label));
+      option.addEventListener('mousedown', function (event) {
+        event.preventDefault();
+      });
+      option.addEventListener('click', function () {
+        selectCreateStatus(status.value);
+      });
+      list.appendChild(option);
+    });
+    clearCreateStatusActive();
+  }
+
+  function setCreateStatusMenu(open) {
+    byId('f-status-options').hidden = !open;
+    byId('f-status-trigger').setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (!open) {
+      clearCreateStatusActive();
+    }
+  }
+
+  function highlightCreateStatusOption(index) {
+    createStatusActiveIndex = index;
+    var trigger = byId('f-status-trigger');
+    var options = byId('f-status-options').querySelectorAll('.status-dropdown-option');
+    Array.prototype.forEach.call(options, function (option, optionIndex) {
+      option.classList.toggle('active', optionIndex === index);
+    });
+    if (index >= 0 && options[index]) {
+      trigger.setAttribute('aria-activedescendant', options[index].id);
+      if (options[index].scrollIntoView) {
+        options[index].scrollIntoView({ block: 'nearest' });
+      }
+    } else {
+      trigger.removeAttribute('aria-activedescendant');
+    }
+  }
+
+  function openCreateStatusMenu() {
+    setCreateStatusMenu(true);
+    highlightCreateStatusOption(createStatusIndex(byId('f-status').value));
+  }
+
+  function moveCreateStatusActive(delta) {
+    var count = createCreatableStatuses().length;
+    if (count === 0) {
+      return;
+    }
+    highlightCreateStatusOption(TicketboxTicketLogic.homeAutocompleteIndex(createStatusActiveIndex, delta, count));
+  }
+
+  function applyCreateStatus(value) {
+    byId('f-status').value = ensureCreateStatusValue(value);
+    renderCreateStatusTrigger();
+    renderCreateStatusOptions();
+    setCreateStatusMenu(false);
+  }
+
+  function selectCreateStatus(value) {
+    applyCreateStatus(value);
+    byId('f-status-trigger').focus();
+    byId('create-form').dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  function selectActiveCreateStatus() {
+    var statuses = createCreatableStatuses();
+    if (createStatusActiveIndex >= 0 && createStatusActiveIndex < statuses.length) {
+      selectCreateStatus(statuses[createStatusActiveIndex].value);
+    }
+  }
+
+  function onCreateStatusTriggerKeydown(event) {
+    if (event.key === 'Escape') {
+      if (byId('f-status-options').hidden) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      setCreateStatusMenu(false);
+      byId('f-status-trigger').focus();
+      return;
+    }
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (byId('f-status-options').hidden) {
+        openCreateStatusMenu();
+        return;
+      }
+      moveCreateStatusActive(event.key === 'ArrowDown' ? 1 : -1);
+      return;
+    }
+    if (event.key === 'Enter') {
+      if (byId('f-status-options').hidden) {
+        event.preventDefault();
+        openCreateStatusMenu();
+        return;
+      }
+      event.preventDefault();
+      selectActiveCreateStatus();
+      return;
+    }
+    if (event.key === ' ' && !byId('f-status-options').hidden) {
+      event.preventDefault();
+      selectActiveCreateStatus();
+    }
+  }
+
+  function setupCreateStatusDropdown() {
+    var trigger = byId('f-status-trigger');
+    trigger.addEventListener('click', function () {
+      if (byId('f-status-options').hidden) {
+        trigger.focus();
+        openCreateStatusMenu();
+      } else {
+        setCreateStatusMenu(false);
+      }
+    });
+    trigger.addEventListener('keydown', onCreateStatusTriggerKeydown);
+    document.addEventListener('keydown', function (event) {
+      if (byId('f-status-options').hidden || event.target === trigger) {
+        return;
+      }
+      onCreateStatusTriggerKeydown(event);
+    });
+    document.addEventListener('click', function (event) {
+      if (byId('f-status-options').hidden || byId('f-status-dropdown').contains(event.target)) {
+        return;
+      }
+      setCreateStatusMenu(false);
+    });
+  }
+
+  function renderStatusOptions() {
+    byId('f-status').value = TicketboxTicketLogic.defaultNewTicketStatus(state.statuses);
+    renderCreateStatusTrigger();
+    renderCreateStatusOptions();
+    setCreateStatusMenu(false);
   }
 
   function openDialog() {
@@ -2081,9 +2282,11 @@
     byId('page-error').hidden = true;
     byId('create-dialog').showModal();
     autoGrowDescription('f-description');
+    byId('f-home').focus();
   }
 
   function closeDialog() {
+    setCreateStatusMenu(false);
     byId('create-dialog').close();
   }
 
@@ -3106,7 +3309,7 @@
     var fields = newTicketEditFields();
     var images = TicketboxTicketLogic.ticketImages(createImages);
     var existing = createNewEditId ? readStoredNewTicketEdit(createNewEditId) : null;
-    if (!TicketboxTicketLogic.newTicketUnsavedEditEligible(fields.title, fields.description, images)) {
+    if (!TicketboxTicketLogic.newTicketUnsavedEditEligible(fields.title, images)) {
       if (existing) {
         discardNewTicketEdit(existing.recordId);
       } else {
@@ -3257,7 +3460,7 @@
     byId('f-home').value = edit.home || '';
     byId('f-description').value = edit.description || '';
     autoGrowDescription('f-description');
-    byId('f-status').value = edit.status;
+    applyCreateStatus(edit.status);
     createImageFlow.reset(TicketboxTicketLogic.unsavedEditImages(edit.images, edit.imageIds));
     closeHomeAutocomplete(homeAutocompletes.create);
     createNewEditId = edit.recordId;
@@ -4266,6 +4469,7 @@
     renderTicketTableHead();
     homeAutocompletes.create = setupHomeAutocomplete('f-home', 'f-home-suggestions');
     homeAutocompletes.edit = setupHomeAutocomplete('t-edit-home', 't-edit-home-suggestions');
+    setupCreateStatusDropdown();
     byId('theme-toggle').addEventListener('click', toggleTheme);
     byId('new-ticket').addEventListener('click', openDialog);
     byId('tab-tickets').addEventListener('click', function () { switchTab('tickets'); });
@@ -4454,6 +4658,7 @@
       syncTicketEditChangeUi();
     });
     byId('create-dialog').addEventListener('close', function () {
+      setCreateStatusMenu(false);
       closeHomeAutocomplete(homeAutocompletes.create);
       flushNewTicketEditSave();
       createImageFlow.reset([]);
