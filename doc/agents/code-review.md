@@ -19,3 +19,7 @@ empty until one finds a mistake here.
   async work reads the caret/selection when it completes, or allows edits that rewrite the text and
   invalidate pending offsets while it is in flight, so the insert lands in the wrong place; capture
   the selection when the action starts and block invalidating mutations until pending work settles.
+- **Row action without table width update**: a fixed-layout table gains or loses a row action
+  without resizing its Actions column and table minimum width, so action buttons clip or paint
+  outside the cell; update the column width and minimum width with the action change, and check the
+  rendered layout at a wide and a minimum viewport.
