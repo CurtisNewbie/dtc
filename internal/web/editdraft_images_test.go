@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/CurtisNewbie/dtc/internal/ticket"
+	"github.com/CurtisNewbie/ticketbox/internal/ticket"
 	"github.com/curtisnewbie/miso/miso"
 	"github.com/gin-gonic/gin"
 )
@@ -31,7 +31,7 @@ func postTicketEditSaveWithImages(t *testing.T, engine *gin.Engine, ticketId, re
 		"recordId":    recordId,
 		"ticketId":    ticketId,
 		"title":       title,
-		"home":        "dtc",
+		"home":        "ticketbox",
 		"description": "desc",
 		"editedAt":    editedAt,
 		"imageIds":    imageIds,
@@ -47,7 +47,7 @@ func postNewTicketEditSaveWithImages(t *testing.T, engine *gin.Engine, recordId,
 	body, err := json.Marshal(map[string]any{
 		"recordId":    recordId,
 		"title":       title,
-		"home":        "dtc",
+		"home":        "ticketbox",
 		"description": "desc",
 		"status":      ticket.StatusDraft,
 		"editedAt":    editedAt,

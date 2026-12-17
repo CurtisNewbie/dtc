@@ -1,7 +1,7 @@
 package web
 
 import (
-	"github.com/CurtisNewbie/dtc/internal/editdraft"
+	"github.com/CurtisNewbie/ticketbox/internal/editdraft"
 	"github.com/curtisnewbie/miso/middleware/sqlite"
 	"github.com/curtisnewbie/miso/miso"
 )

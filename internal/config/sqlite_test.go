@@ -18,7 +18,7 @@ func TestPrepareSqliteCreatesDatabaseUnderHome(t *testing.T) {
 		t.Fatalf("PrepareSqlite: %v", err)
 	}
 
-	want := filepath.Join(home, ".dtc", "dtc.db")
+	want := filepath.Join(home, ".ticketbox", "ticketbox.db")
 	if got := miso.GetPropStr(sqlite.PropSqliteFile); got != want {
 		t.Fatalf("sqlite.file = %q, want %q", got, want)
 	}

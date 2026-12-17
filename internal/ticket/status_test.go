@@ -13,7 +13,7 @@ import (
 
 func seedTicket(t *testing.T, db *gorm.DB, status string) Entry {
 	t.Helper()
-	return seedTicketEntry(t, db, Ticket{RecordId: idutil.New(), Title: "Ticket", Home: "dtc", Description: "desc", Status: status})
+	return seedTicketEntry(t, db, Ticket{RecordId: idutil.New(), Title: "Ticket", Home: "ticketbox", Description: "desc", Status: status})
 }
 
 func seedTicketEntry(t *testing.T, db *gorm.DB, tk Ticket) Entry {

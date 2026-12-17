@@ -68,7 +68,7 @@ func TestUpdateRejectsBlankTitleAndHome(t *testing.T) {
 	seeded := seedTicket(t, db, StatusDraft)
 
 	cases := map[string]UpdateParam{
-		"title": {RecordId: seeded.RecordId, Title: "   ", Home: "dtc", Description: "desc"},
+		"title": {RecordId: seeded.RecordId, Title: "   ", Home: "ticketbox", Description: "desc"},
 		"home":  {RecordId: seeded.RecordId, Title: "title", Home: "\t\n", Description: "desc"},
 	}
 	for field, p := range cases {
@@ -114,7 +114,7 @@ func TestUpdateAcceptsClearedDescription(t *testing.T) {
 	rail := miso.EmptyRail()
 	seeded := seedTicket(t, db, StatusReady)
 
-	entry, err := Update(rail, db, UpdateParam{RecordId: seeded.RecordId, Title: "Title", Home: "dtc", Description: "   "})
+	entry, err := Update(rail, db, UpdateParam{RecordId: seeded.RecordId, Title: "Title", Home: "ticketbox", Description: "   "})
 	if err != nil {
 		t.Fatalf("Update with cleared description: %v", err)
 	}

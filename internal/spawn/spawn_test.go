@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/CurtisNewbie/dtc/internal/homeoption"
-	"github.com/CurtisNewbie/dtc/internal/ticket"
+	"github.com/CurtisNewbie/ticketbox/internal/homeoption"
+	"github.com/CurtisNewbie/ticketbox/internal/ticket"
 	"github.com/curtisnewbie/miso/errs"
 	"github.com/curtisnewbie/miso/middleware/sqlite"
 	"github.com/curtisnewbie/miso/miso"
@@ -33,7 +33,7 @@ func (failLauncher) NewWindow(WindowRequest) error {
 
 func newSpawnTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := sqlite.NewConn(filepath.Join(t.TempDir(), "dtc.db"), false)
+	db, err := sqlite.NewConn(filepath.Join(t.TempDir(), "ticketbox.db"), false)
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
@@ -89,7 +89,7 @@ func TestSpawnChainsHomeOptionLoadFailure(t *testing.T) {
 	db := newSpawnTestDB(t)
 	rail := miso.EmptyRail()
 	created, err := ticket.Create(rail, db, ticket.CreateParam{
-		Title: "t", Home: "dtc", Description: "d", Status: ticket.StatusReady,
+		Title: "t", Home: "ticketbox", Description: "d", Status: ticket.StatusReady,
 	})
 	if err != nil {
 		t.Fatalf("create ticket: %v", err)
@@ -102,7 +102,7 @@ func TestSpawnChainsHomeOptionLoadFailure(t *testing.T) {
 	if spawnErrorCode(err) != ErrCodeFailed {
 		t.Fatalf("error = %v (code %q), want %q", err, spawnErrorCode(err), ErrCodeFailed)
 	}
-	if msg := spawnErrorMessage(t, err); msg != `Failed to load Home Option for "dtc"` {
+	if msg := spawnErrorMessage(t, err); msg != `Failed to load Home Option for "ticketbox"` {
 		t.Fatalf("error msg = %q, want user-readable message without query detail", msg)
 	}
 	if errors.Unwrap(err) == nil {
@@ -137,12 +137,12 @@ func TestSpawnPathInvalidDistinguishesStatErrorFromNotDirectory(t *testing.T) {
 			db := newSpawnTestDB(t)
 			rail := miso.EmptyRail()
 			if _, err := homeoption.Create(rail, db, homeoption.CreateParam{
-				Name: "dtc", AbsolutePath: c.path,
+				Name: "ticketbox", AbsolutePath: c.path,
 			}); err != nil {
 				t.Fatalf("create home option: %v", err)
 			}
 			created, err := ticket.Create(rail, db, ticket.CreateParam{
-				Title: "t", Home: "dtc", Description: "d", Status: ticket.StatusReady,
+				Title: "t", Home: "ticketbox", Description: "d", Status: ticket.StatusReady,
 			})
 			if err != nil {
 				t.Fatalf("create ticket: %v", err)

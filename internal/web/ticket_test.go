@@ -14,9 +14,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/CurtisNewbie/dtc/internal/editdraft"
-	"github.com/CurtisNewbie/dtc/internal/homeoption"
-	"github.com/CurtisNewbie/dtc/internal/ticket"
+	"github.com/CurtisNewbie/ticketbox/internal/editdraft"
+	"github.com/CurtisNewbie/ticketbox/internal/homeoption"
+	"github.com/CurtisNewbie/ticketbox/internal/ticket"
 	"github.com/curtisnewbie/miso/middleware/sqlite"
 	"github.com/curtisnewbie/miso/miso"
 	"github.com/gin-gonic/gin"
@@ -30,12 +30,12 @@ var (
 )
 
 func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "dtc-web-test")
+	dir, err := os.MkdirTemp("", "ticketbox-web-test")
 	if err != nil {
 		os.Stderr.WriteString("temp dir: " + err.Error() + "\n")
 		os.Exit(1)
 	}
-	testDBPath = filepath.Join(dir, "dtc.db")
+	testDBPath = filepath.Join(dir, "ticketbox.db")
 	code := m.Run()
 	_ = os.RemoveAll(dir)
 	os.Exit(code)
@@ -107,7 +107,7 @@ func TestCreateTicketEndpoint(t *testing.T) {
 
 	rec := serve(t, engine, http.MethodPost, "/ticket/create", `{
 		"title": "Ship the box",
-		"home": "dtc",
+		"home": "ticketbox",
 		"description": "The box lists tickets.",
 		"status": "ready"
 	}`)
@@ -122,7 +122,7 @@ func TestCreateTicketEndpoint(t *testing.T) {
 	if len(resp.Data.RecordId) != 27 {
 		t.Fatalf("id = %q, %d characters, want 27", resp.Data.RecordId, len(resp.Data.RecordId))
 	}
-	if resp.Data.Title != "Ship the box" || resp.Data.Home != "dtc" || resp.Data.Description != "The box lists tickets." {
+	if resp.Data.Title != "Ship the box" || resp.Data.Home != "ticketbox" || resp.Data.Description != "The box lists tickets." {
 		t.Fatalf("entry fields = %+v", resp.Data)
 	}
 	if resp.Data.Status != ticket.StatusReady {
@@ -154,10 +154,10 @@ func TestCreateTicketEndpointRejectsInvalidRequest(t *testing.T) {
 	engine := newRouter()
 
 	cases := map[string]string{
-		"blank title":         `{"title":"  ","home":"dtc","description":"d","status":"draft"}`,
-		"unknown status":      `{"title":"t","home":"dtc","description":"d","status":"done"}`,
+		"blank title":         `{"title":"  ","home":"ticketbox","description":"d","status":"draft"}`,
+		"unknown status":      `{"title":"t","home":"ticketbox","description":"d","status":"done"}`,
 		"missing home":        `{"title":"t","description":"d","status":"draft"}`,
-		"missing description": `{"title":"t","home":"dtc","status":"draft"}`,
+		"missing description": `{"title":"t","home":"ticketbox","status":"draft"}`,
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -182,7 +182,7 @@ func TestListTicketsEndpoint(t *testing.T) {
 	engine := newRouter()
 
 	for _, title := range []string{"older", "newer"} {
-		body := `{"title":"` + title + `","home":"dtc","description":"d","status":"draft"}`
+		body := `{"title":"` + title + `","home":"ticketbox","description":"d","status":"draft"}`
 		if rec := serve(t, engine, http.MethodPost, "/ticket/create", body); rec.Code != http.StatusOK {
 			t.Fatalf("create %q: %d %s", title, rec.Code, rec.Body.String())
 		}
@@ -226,7 +226,7 @@ func TestListTicketsEndpoint(t *testing.T) {
 
 func createTicket(t *testing.T, engine *gin.Engine, status string) ticket.Entry {
 	t.Helper()
-	body := `{"title":"t","home":"dtc","description":"d","status":"` + status + `"}`
+	body := `{"title":"t","home":"ticketbox","description":"d","status":"` + status + `"}`
 	resp := decodeResp[ticket.Entry](t, serve(t, engine, http.MethodPost, "/ticket/create", body))
 	if resp.Error {
 		t.Fatalf("create %q: %+v", status, resp)
@@ -414,7 +414,7 @@ func TestUpdateTicketEndpointAcceptsClearedDescription(t *testing.T) {
 
 	created := createTicket(t, engine, ticket.StatusDraft)
 
-	resp := postUpdate(t, engine, created.RecordId, "title", "dtc", "")
+	resp := postUpdate(t, engine, created.RecordId, "title", "ticketbox", "")
 	if resp.Error {
 		t.Fatalf("update: %+v", resp)
 	}
@@ -428,10 +428,10 @@ func TestUpdateTicketEndpointErrorCodes(t *testing.T) {
 	engine := newRouter()
 
 	draft := createTicket(t, engine, ticket.StatusDraft)
-	if resp := postUpdate(t, engine, draft.RecordId, "  ", "dtc", "d"); resp.ErrorCode != ticket.ErrCodeValidationFailed {
+	if resp := postUpdate(t, engine, draft.RecordId, "  ", "ticketbox", "d"); resp.ErrorCode != ticket.ErrCodeValidationFailed {
 		t.Fatalf("blank title errorCode = %q, want %q", resp.ErrorCode, ticket.ErrCodeValidationFailed)
 	}
-	if resp := postUpdate(t, engine, "999999", "t", "dtc", "d"); resp.ErrorCode != ticket.ErrCodeTicketNotFound {
+	if resp := postUpdate(t, engine, "999999", "t", "ticketbox", "d"); resp.ErrorCode != ticket.ErrCodeTicketNotFound {
 		t.Fatalf("unknown id errorCode = %q, want %q", resp.ErrorCode, ticket.ErrCodeTicketNotFound)
 	}
 
@@ -439,7 +439,7 @@ func TestUpdateTicketEndpointErrorCodes(t *testing.T) {
 	if resp := postStatus(t, engine, closed.RecordId, ticket.StatusClosed); resp.Error {
 		t.Fatalf("draft to closed: %+v", resp)
 	}
-	if resp := postUpdate(t, engine, closed.RecordId, "t", "dtc", "d"); resp.ErrorCode != ticket.ErrCodeTicketReadOnly {
+	if resp := postUpdate(t, engine, closed.RecordId, "t", "ticketbox", "d"); resp.ErrorCode != ticket.ErrCodeTicketReadOnly {
 		t.Fatalf("closed errorCode = %q, want %q", resp.ErrorCode, ticket.ErrCodeTicketReadOnly)
 	}
 
@@ -450,7 +450,7 @@ func TestUpdateTicketEndpointErrorCodes(t *testing.T) {
 	if resp := postStatus(t, engine, done.RecordId, ticket.StatusDone); resp.Error {
 		t.Fatalf("followed to done: %+v", resp)
 	}
-	if resp := postUpdate(t, engine, done.RecordId, "t", "dtc", "d"); resp.ErrorCode != ticket.ErrCodeTicketReadOnly {
+	if resp := postUpdate(t, engine, done.RecordId, "t", "ticketbox", "d"); resp.ErrorCode != ticket.ErrCodeTicketReadOnly {
 		t.Fatalf("done errorCode = %q, want %q", resp.ErrorCode, ticket.ErrCodeTicketReadOnly)
 	}
 }
@@ -460,11 +460,11 @@ func TestListTicketsEndpointFilters(t *testing.T) {
 	engine := newRouter()
 
 	bodies := []string{
-		`{"title":"Alpha draft","home":"dtc","description":"d","status":"draft"}`,
-		`{"title":"Alpha ready","home":"dtc","description":"d","status":"ready"}`,
-		`{"title":"Beta ready","home":"dtc","description":"d","status":"ready"}`,
-		`{"title":"Gamma done","home":"dtc","description":"d","status":"ready"}`,
-		`{"title":"Delta followed","home":"dtc","description":"d","status":"ready"}`,
+		`{"title":"Alpha draft","home":"ticketbox","description":"d","status":"draft"}`,
+		`{"title":"Alpha ready","home":"ticketbox","description":"d","status":"ready"}`,
+		`{"title":"Beta ready","home":"ticketbox","description":"d","status":"ready"}`,
+		`{"title":"Gamma done","home":"ticketbox","description":"d","status":"ready"}`,
+		`{"title":"Delta followed","home":"ticketbox","description":"d","status":"ready"}`,
 		`{"title":"Epsilon closed","home":"OtherRepo","description":"d","status":"draft"}`,
 	}
 	for _, body := range bodies {
@@ -493,7 +493,7 @@ func TestListTicketsEndpointFilters(t *testing.T) {
 		{"keyword and status", "?q=%20alpha%20&status=ready", []string{"Alpha ready"}},
 		{"followed only", "?status=followed", []string{"Delta followed"}},
 		{"home substring", "?home=otherrepo", []string{"Epsilon closed"}},
-		{"home and status", "?home=dtc&status=ready", []string{"Beta ready", "Alpha ready"}},
+		{"home and status", "?home=ticketbox&status=ready", []string{"Beta ready", "Alpha ready"}},
 		{"home makes keyword skip home", "?home=other&q=otherrepo", nil},
 		{"home keeps keyword on title", "?home=other&q=epsilon", []string{"Epsilon closed"}},
 	}
@@ -636,7 +636,7 @@ func TestDeletedTicketsEndpointFiltersAndPages(t *testing.T) {
 		{"other ready", ticket.StatusReady},
 		{"live needle", ticket.StatusDraft},
 	} {
-		body := `{"title":"` + spec.title + `","home":"dtc","description":"d","status":"` + spec.status + `"}`
+		body := `{"title":"` + spec.title + `","home":"ticketbox","description":"d","status":"` + spec.status + `"}`
 		resp := decodeResp[ticket.Entry](t, serve(t, engine, http.MethodPost, "/ticket/create", body))
 		if resp.Error {
 			t.Fatalf("create %q: %+v", spec.title, resp)

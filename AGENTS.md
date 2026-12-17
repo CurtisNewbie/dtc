@@ -1,6 +1,6 @@
-# dtc
+# ticketbox
 
-desktop trash can — a local ticket box. It stores, views and lists tickets: one ticket records an
+ticketbox — a local ticket box. It stores, views and lists tickets: one ticket records an
 idea together with the approach already decided for working on it, so the idea is not lost. Later an
 agent, on the user's request, connects to the box, reads tickets and updates them when the work is
 finished.
@@ -9,18 +9,18 @@ Stack:
 
 - Go 1.26.5 + [miso](https://github.com/curtisnewbie/miso) `v0.4.25-0.20261215062930-e49870891249` — web server, config, SQLite.
 - JavaScript frontend, embedded in the binary and served by miso at `/static` (`internal/static`), shown by the macOS desktop app.
-- SQLite, file `~/.dtc/dtc.db`, created on startup.
+- SQLite, file `~/.ticketbox/ticketbox.db`, created on startup.
 
 The app's tickets live in its SQLite database. They are not this repo's workflow tickets: specs and
-implementation tickets for changing dtc itself stay in `.scratch/` (see the agent skills below).
+implementation tickets for changing ticketbox itself stay in `.scratch/` (see the agent skills below).
 
 ## Layout
 
 ```
 main.go                 // miso.BootstrapServer, nothing else
-cmd/dtc-app/            // native macOS desktop app; owns the bundled dtc backend lifecycle
-scripts/build-app.sh    // builds bin/dtc, bin/dtc-app, ad-hoc-signed bin/Dtc.app with bundled dtc
-scripts/install.sh      // builds Dtc.app and installs it into /Applications or an existing destination directory
+cmd/ticketbox-app/      // native macOS desktop app; owns the bundled ticketbox backend lifecycle
+scripts/build-app.sh    // builds bin/ticketbox, bin/ticketbox-app, ad-hoc-signed bin/Ticketbox.app with bundled ticketbox
+scripts/install.sh      // builds Ticketbox.app and installs it into /Applications or an existing destination directory
 conf.yml                // miso config, embedded into the binary; a conf.yml in cwd still overrides it
 internal/server/        // bootstrap wiring, callbacks, version
 internal/config/        // props and defaults; sqlite path
@@ -37,26 +37,26 @@ doc/agents/             // workflow docs
 go build ./...
 go test ./...
 ./scripts/check.sh      # build, test, build-app and install checks, misoapi drift, embedded JS syntax, embedded input attributes, status tone contrast and logic tests; also the pre-commit hook
-go install .            # installs backend ~/go/bin/dtc; restart running dtc to load embedded frontend
+go install .            # installs backend ~/go/bin/ticketbox; restart running ticketbox to load embedded frontend
 go run .                # backend only: http://127.0.0.1:7788, frontend at /static
-./scripts/build-app.sh  # builds bin/dtc, bin/dtc-app, ad-hoc-signed bin/Dtc.app with bundled dtc
-open bin/Dtc.app        # desktop app; starts bundled dtc and stops it on close
+./scripts/build-app.sh  # builds bin/ticketbox, bin/ticketbox-app, ad-hoc-signed bin/Ticketbox.app with bundled ticketbox
+open bin/Ticketbox.app  # desktop app; starts bundled ticketbox and stops it on close
 ```
 
-`Dtc.app` is the desktop app. On launch it starts its bundled dtc backend, which writes output to
-`~/.dtc/dtc.log` with rotation (10 MiB per file, at most 3 backups, backups older than 30 days
+`Ticketbox.app` is the desktop app. On launch it starts its bundled ticketbox backend, which writes output to
+`~/.ticketbox/ticketbox.log` with rotation (10 MiB per file, at most 3 backups, backups older than 30 days
 deleted), and closing the app stops that backend. If `http://127.0.0.1:7788` already responds, the
 app shows a local error page naming the URL instead of starting a second backend.
 
-To check the embedded frontend in a browser against isolated data, build first (`go build -o <tmp>/dtc .`; `go run .`
+To check the embedded frontend in a browser against isolated data, build first (`go build -o <tmp>/ticketbox .`; `go run .`
 with an overridden `HOME` tries to download the Go toolchain there), then run
-`HOME=<tmp> MISO_SERVER_PORT=17788 MISO_DTC_OPEN_URL=false <tmp>/dtc`; its SQLite file is
-`<tmp>/.dtc/dtc.db`. Seed tickets, comments and Home Options over the HTTP API.
+`HOME=<tmp> MISO_SERVER_PORT=17788 MISO_TICKETBOX_OPEN_URL=false <tmp>/ticketbox`; its SQLite file is
+`<tmp>/.ticketbox/ticketbox.db`. Seed tickets, comments and Home Options over the HTTP API.
 
 ## Database
 
-SQLite at `~/.dtc/dtc.db`, connected by the miso sqlite middleware; `internal/config` resolves the
-path and creates `~/.dtc` before the component bootstraps. The schema is defined by the GORM model
+SQLite at `~/.ticketbox/ticketbox.db`, connected by the miso sqlite middleware; `internal/config` resolves the
+path and creates `~/.ticketbox` before the component bootstraps. The schema is defined by the GORM model
 structs and applied by `AutoMigrate` on startup — there is no separate DDL snapshot to maintain.
 
 ## Required skills

@@ -6,16 +6,16 @@ cd "$ROOT"
 
 mkdir -p bin
 
-go build -o bin/dtc .
-CGO_ENABLED=1 go build -o bin/dtc-app ./cmd/dtc-app
+go build -o bin/ticketbox .
+CGO_ENABLED=1 go build -o bin/ticketbox-app ./cmd/ticketbox-app
 
 rm -f bin/appctl
 
-APP=bin/Dtc.app
+APP=bin/Ticketbox.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
-cp bin/dtc-app "$APP/Contents/MacOS/dtc-app"
-cp bin/dtc "$APP/Contents/MacOS/dtc"
+cp bin/ticketbox-app "$APP/Contents/MacOS/ticketbox-app"
+cp bin/ticketbox "$APP/Contents/MacOS/ticketbox"
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -25,11 +25,11 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleExecutable</key>
-	<string>dtc-app</string>
+	<string>ticketbox-app</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.curtisnewbie.dtc</string>
+	<string>com.curtisnewbie.ticketbox</string>
 	<key>CFBundleName</key>
-	<string>dtc</string>
+	<string>Ticketbox</string>
 	<key>CFBundleShortVersionString</key>
 	<string>0.0.0</string>
 	<key>CFBundleVersion</key>

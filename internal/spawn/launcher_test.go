@@ -19,8 +19,8 @@ func TestNewWindowArgsUseExactSessionTarget(t *testing.T) {
 		Session:    "main",
 		WindowName: "myhome-12345678",
 		WorkDir:    "/work",
-		Env:        []string{"DTC_SESSION_ID=ses_test", "DTC_PROMPT=p"},
-		Command:    `exec "$DTC_OPENCODE" --session "$DTC_SESSION_ID" --prompt "$DTC_PROMPT"`,
+		Env:        []string{"TICKETBOX_SESSION_ID=ses_test", "TICKETBOX_PROMPT=p"},
+		Command:    `exec "$TICKETBOX_OPENCODE" --session "$TICKETBOX_SESSION_ID" --prompt "$TICKETBOX_PROMPT"`,
 	}
 	got := newWindowArgs(req)
 	want := []string{
@@ -28,9 +28,9 @@ func TestNewWindowArgsUseExactSessionTarget(t *testing.T) {
 		"-t", "=main:",
 		"-n", "myhome-12345678",
 		"-c", "/work",
-		"-e", "DTC_SESSION_ID=ses_test",
-		"-e", "DTC_PROMPT=p",
-		`exec "$DTC_OPENCODE" --session "$DTC_SESSION_ID" --prompt "$DTC_PROMPT"`,
+		"-e", "TICKETBOX_SESSION_ID=ses_test",
+		"-e", "TICKETBOX_PROMPT=p",
+		`exec "$TICKETBOX_OPENCODE" --session "$TICKETBOX_SESSION_ID" --prompt "$TICKETBOX_PROMPT"`,
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("args = %q, want %q", got, want)

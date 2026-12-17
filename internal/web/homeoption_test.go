@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/CurtisNewbie/dtc/internal/homeoption"
+	"github.com/CurtisNewbie/ticketbox/internal/homeoption"
 	"github.com/curtisnewbie/miso/miso"
 	"github.com/gin-gonic/gin"
 )
@@ -103,7 +103,7 @@ func TestHomeOptionCreateEndpointReturnsTrimmedEntry(t *testing.T) {
 	prepare(t)
 	engine := newRouter()
 
-	rec := serve(t, engine, http.MethodPost, "/home-option/create", `{"name":"  DTC  "}`)
+	rec := serve(t, engine, http.MethodPost, "/home-option/create", `{"name":"  TICKETBOX  "}`)
 	resp := decodeResp[homeOptionEntryData](t, rec)
 	if resp.Error {
 		t.Fatalf("error response: %+v", resp)
@@ -112,8 +112,8 @@ func TestHomeOptionCreateEndpointReturnsTrimmedEntry(t *testing.T) {
 	if len(entry.ID) != 27 {
 		t.Fatalf("id = %q, %d characters, want 27", entry.ID, len(entry.ID))
 	}
-	if entry.Name != "DTC" {
-		t.Fatalf("name = %q, want %q", entry.Name, "DTC")
+	if entry.Name != "TICKETBOX" {
+		t.Fatalf("name = %q, want %q", entry.Name, "TICKETBOX")
 	}
 	if entry.CreatedAt <= 0 || entry.UpdatedAt <= 0 {
 		t.Fatalf("timestamps = %d/%d, want positive", entry.CreatedAt, entry.UpdatedAt)
@@ -135,12 +135,12 @@ func TestHomeOptionCreateAndListEndpointsCarryOptionalFields(t *testing.T) {
 	engine := newRouter()
 
 	created := decodeResp[homeOptionEntryData](t, serve(t, engine, http.MethodPost, "/home-option/create",
-		`{"name":"  DTC  ","absolutePath":"  /Users/me/dtc  ","extraPrompt":"  Load skill\nFollow steps  "}`))
+		`{"name":"  TICKETBOX  ","absolutePath":"  /Users/me/ticketbox  ","extraPrompt":"  Load skill\nFollow steps  "}`))
 	if created.Error {
 		t.Fatalf("create: %+v", created)
 	}
-	if created.Data.AbsolutePath != "/Users/me/dtc" {
-		t.Fatalf("absolutePath = %q, want trimmed %q", created.Data.AbsolutePath, "/Users/me/dtc")
+	if created.Data.AbsolutePath != "/Users/me/ticketbox" {
+		t.Fatalf("absolutePath = %q, want trimmed %q", created.Data.AbsolutePath, "/Users/me/ticketbox")
 	}
 	if created.Data.ExtraPrompt != "Load skill\nFollow steps" {
 		t.Fatalf("extraPrompt = %q, want trimmed with internal newline", created.Data.ExtraPrompt)
@@ -172,7 +172,7 @@ func TestHomeOptionCreateAndListEndpointsCarryOptionalFields(t *testing.T) {
 		byId[entry.ID] = entry
 	}
 	got := byId[created.Data.ID]
-	if got.AbsolutePath != "/Users/me/dtc" || got.ExtraPrompt != "Load skill\nFollow steps" {
+	if got.AbsolutePath != "/Users/me/ticketbox" || got.ExtraPrompt != "Load skill\nFollow steps" {
 		t.Fatalf("list entry = %+v, want stored optional fields", got)
 	}
 	if byId[plain.Data.ID].AbsolutePath != "" || byId[plain.Data.ID].ExtraPrompt != "" {
@@ -184,15 +184,15 @@ func TestHomeOptionCreateEndpointValidation(t *testing.T) {
 	prepare(t)
 	engine := newRouter()
 
-	created := postHomeOptionCreate(t, engine, "dtc")
+	created := postHomeOptionCreate(t, engine, "ticketbox")
 	if created.Error {
-		t.Fatalf("create dtc: %+v", created)
+		t.Fatalf("create ticketbox: %+v", created)
 	}
 	tooLong := strings.Repeat("x", homeoption.MaxNameLen+1)
 	cases := map[string]string{
 		"blank name":     `{"name":"   "}`,
 		"overlong name":  fmt.Sprintf(`{"name":%q}`, tooLong),
-		"duplicate name": `{"name":"  DTC  "}`,
+		"duplicate name": `{"name":"  TICKETBOX  "}`,
 		"missing name":   `{}`,
 	}
 	for name, body := range cases {
@@ -212,7 +212,7 @@ func TestHomeOptionListEndpointOrdersSearchesAndPages(t *testing.T) {
 	prepare(t)
 	engine := newRouter()
 
-	first := postHomeOptionCreate(t, engine, "Alpha DTC")
+	first := postHomeOptionCreate(t, engine, "Alpha TICKETBOX")
 	second := postHomeOptionCreate(t, engine, "Beta portal")
 	if first.Error || second.Error {
 		t.Fatalf("create: %+v / %+v", first, second)
@@ -229,12 +229,12 @@ func TestHomeOptionListEndpointOrdersSearchesAndPages(t *testing.T) {
 		t.Fatalf("name = %q, want %q", pageOne.Data.HomeOptions[0].Name, "Beta portal")
 	}
 
-	search := getHomeOptionList(t, engine, "?q=%20dtc%20")
+	search := getHomeOptionList(t, engine, "?q=%20ticketbox%20")
 	if search.Error {
 		t.Fatalf("search: %+v", search)
 	}
 	if search.Data.Total != 1 || len(search.Data.HomeOptions) != 1 || search.Data.HomeOptions[0].ID != first.Data.ID {
-		t.Fatalf("search dtc = %+v, want only %q", search.Data, first.Data.ID)
+		t.Fatalf("search ticketbox = %+v, want only %q", search.Data, first.Data.ID)
 	}
 	if search.Data.MaxNameLen != homeoption.MaxNameLen {
 		t.Fatalf("maxNameLen = %d, want %d", search.Data.MaxNameLen, homeoption.MaxNameLen)
@@ -258,13 +258,13 @@ func TestHomeOptionUpdateReplacesOptionalFieldsAndClearsWhenOmitted(t *testing.T
 	engine := newRouter()
 
 	created := decodeResp[homeOptionEntryData](t, serve(t, engine, http.MethodPost, "/home-option/create",
-		`{"name":"dtc","absolutePath":"/old","extraPrompt":"old prompt"}`))
+		`{"name":"ticketbox","absolutePath":"/old","extraPrompt":"old prompt"}`))
 	if created.Error {
 		t.Fatalf("create: %+v", created)
 	}
 
 	updated := decodeResp[homeOptionEntryData](t, serve(t, engine, http.MethodPost, "/home-option/update",
-		fmt.Sprintf(`{"id":%q,"name":"dtc","absolutePath":"  /new/path  ","extraPrompt":"  prompt A\nprompt B  "}`, created.Data.ID)))
+		fmt.Sprintf(`{"id":%q,"name":"ticketbox","absolutePath":"  /new/path  ","extraPrompt":"  prompt A\nprompt B  "}`, created.Data.ID)))
 	if updated.Error {
 		t.Fatalf("update fields: %+v", updated)
 	}
@@ -273,7 +273,7 @@ func TestHomeOptionUpdateReplacesOptionalFieldsAndClearsWhenOmitted(t *testing.T
 	}
 
 	cleared := decodeResp[homeOptionEntryData](t, serve(t, engine, http.MethodPost, "/home-option/update",
-		fmt.Sprintf(`{"id":%q,"name":"dtc"}`, created.Data.ID)))
+		fmt.Sprintf(`{"id":%q,"name":"ticketbox"}`, created.Data.ID)))
 	if cleared.Error {
 		t.Fatalf("update omitted fields: %+v", cleared)
 	}
@@ -282,7 +282,7 @@ func TestHomeOptionUpdateReplacesOptionalFieldsAndClearsWhenOmitted(t *testing.T
 	}
 
 	partial := decodeResp[homeOptionEntryData](t, serve(t, engine, http.MethodPost, "/home-option/update",
-		fmt.Sprintf(`{"id":%q,"name":"dtc","absolutePath":"/only"}`, created.Data.ID)))
+		fmt.Sprintf(`{"id":%q,"name":"ticketbox","absolutePath":"/only"}`, created.Data.ID)))
 	if partial.Error {
 		t.Fatalf("update partial fields: %+v", partial)
 	}
@@ -291,7 +291,7 @@ func TestHomeOptionUpdateReplacesOptionalFieldsAndClearsWhenOmitted(t *testing.T
 	}
 
 	whitespace := decodeResp[homeOptionEntryData](t, serve(t, engine, http.MethodPost, "/home-option/update",
-		fmt.Sprintf(`{"id":%q,"name":"dtc","absolutePath":"   ","extraPrompt":" \n\t "}`, created.Data.ID)))
+		fmt.Sprintf(`{"id":%q,"name":"ticketbox","absolutePath":"   ","extraPrompt":" \n\t "}`, created.Data.ID)))
 	if whitespace.Error {
 		t.Fatalf("update whitespace fields: %+v", whitespace)
 	}
@@ -324,27 +324,27 @@ func TestHomeOptionUpdateEndpointRenamesAndValidates(t *testing.T) {
 	prepare(t)
 	engine := newRouter()
 
-	dtc := postHomeOptionCreate(t, engine, "dtc")
-	if dtc.Error {
-		t.Fatalf("create dtc: %+v", dtc)
+	ticketbox := postHomeOptionCreate(t, engine, "ticketbox")
+	if ticketbox.Error {
+		t.Fatalf("create ticketbox: %+v", ticketbox)
 	}
 	portal := postHomeOptionCreate(t, engine, "portal")
 	if portal.Error {
 		t.Fatalf("create portal: %+v", portal)
 	}
 
-	renamed := postHomeOptionUpdate(t, engine, dtc.Data.ID, "  DTC  ")
+	renamed := postHomeOptionUpdate(t, engine, ticketbox.Data.ID, "  TICKETBOX  ")
 	if renamed.Error {
 		t.Fatalf("rename: %+v", renamed)
 	}
-	if renamed.Data.ID != dtc.Data.ID || renamed.Data.Name != "DTC" {
-		t.Fatalf("renamed = %+v, want id %q named DTC", renamed.Data, dtc.Data.ID)
+	if renamed.Data.ID != ticketbox.Data.ID || renamed.Data.Name != "TICKETBOX" {
+		t.Fatalf("renamed = %+v, want id %q named TICKETBOX", renamed.Data, ticketbox.Data.ID)
 	}
-	if renamed.Data.CreatedAt != dtc.Data.CreatedAt {
-		t.Fatalf("createdAt = %d, want unchanged %d", renamed.Data.CreatedAt, dtc.Data.CreatedAt)
+	if renamed.Data.CreatedAt != ticketbox.Data.CreatedAt {
+		t.Fatalf("createdAt = %d, want unchanged %d", renamed.Data.CreatedAt, ticketbox.Data.CreatedAt)
 	}
-	if renamed.Data.UpdatedAt < dtc.Data.UpdatedAt {
-		t.Fatalf("updatedAt = %d, want not before %d", renamed.Data.UpdatedAt, dtc.Data.UpdatedAt)
+	if renamed.Data.UpdatedAt < ticketbox.Data.UpdatedAt {
+		t.Fatalf("updatedAt = %d, want not before %d", renamed.Data.UpdatedAt, ticketbox.Data.UpdatedAt)
 	}
 
 	cases := []struct {
@@ -352,8 +352,8 @@ func TestHomeOptionUpdateEndpointRenamesAndValidates(t *testing.T) {
 		body string
 		code string
 	}{
-		{"duplicate case-insensitive", fmt.Sprintf(`{"id":%q,"name":"PORTAL"}`, dtc.Data.ID), homeoption.ErrCodeValidationFailed},
-		{"blank name", fmt.Sprintf(`{"id":%q,"name":"  "}`, dtc.Data.ID), homeoption.ErrCodeValidationFailed},
+		{"duplicate case-insensitive", fmt.Sprintf(`{"id":%q,"name":"PORTAL"}`, ticketbox.Data.ID), homeoption.ErrCodeValidationFailed},
+		{"blank name", fmt.Sprintf(`{"id":%q,"name":"  "}`, ticketbox.Data.ID), homeoption.ErrCodeValidationFailed},
 		{"unknown id", `{"id":"nosuchid","name":"valid"}`, homeoption.ErrCodeHomeOptionNotFound},
 	}
 	for _, c := range cases {
@@ -370,7 +370,7 @@ func TestHomeOptionDeleteEndpointHidesAndAllowsReAdd(t *testing.T) {
 	prepare(t)
 	engine := newRouter()
 
-	created := postHomeOptionCreate(t, engine, "dtc")
+	created := postHomeOptionCreate(t, engine, "ticketbox")
 	if created.Error {
 		t.Fatalf("create: %+v", created)
 	}
@@ -378,7 +378,7 @@ func TestHomeOptionDeleteEndpointHidesAndAllowsReAdd(t *testing.T) {
 	if deleted.Error {
 		t.Fatalf("delete: %+v", deleted)
 	}
-	if deleted.Data.ID != created.Data.ID || deleted.Data.Name != "dtc" {
+	if deleted.Data.ID != created.Data.ID || deleted.Data.Name != "ticketbox" {
 		t.Fatalf("deleted = %+v, want original entry", deleted.Data)
 	}
 	again := postHomeOptionDelete(t, engine, created.Data.ID)
@@ -390,7 +390,7 @@ func TestHomeOptionDeleteEndpointHidesAndAllowsReAdd(t *testing.T) {
 	if list.Error || list.Data.Total != 0 || len(list.Data.HomeOptions) != 0 {
 		t.Fatalf("list after delete = %+v, want empty", list.Data)
 	}
-	if search := getHomeOptionList(t, engine, "?q=dtc"); search.Error || search.Data.Total != 0 {
+	if search := getHomeOptionList(t, engine, "?q=ticketbox"); search.Error || search.Data.Total != 0 {
 		t.Fatalf("search after delete = %+v, want no match", search.Data)
 	}
 	if resp := postHomeOptionUpdate(t, engine, created.Data.ID, "renamed"); !resp.Error || resp.ErrorCode != homeoption.ErrCodeHomeOptionNotFound {
@@ -400,7 +400,7 @@ func TestHomeOptionDeleteEndpointHidesAndAllowsReAdd(t *testing.T) {
 		t.Fatalf("delete unknown = %+v, want %q", resp, homeoption.ErrCodeHomeOptionNotFound)
 	}
 
-	reAdded := postHomeOptionCreate(t, engine, "DTC")
+	reAdded := postHomeOptionCreate(t, engine, "TICKETBOX")
 	if reAdded.Error {
 		t.Fatalf("re-add: %+v", reAdded)
 	}
@@ -417,11 +417,11 @@ func TestHomeOptionMutationsLeaveTicketsUnchanged(t *testing.T) {
 	prepare(t)
 	engine := newRouter()
 
-	ticketRec := serve(t, engine, http.MethodPost, "/ticket/create", `{"title":"t","home":"dtc","description":"d","status":"draft"}`)
+	ticketRec := serve(t, engine, http.MethodPost, "/ticket/create", `{"title":"t","home":"ticketbox","description":"d","status":"draft"}`)
 	if ticketRec.Code != http.StatusOK {
 		t.Fatalf("create ticket: %d %s", ticketRec.Code, ticketRec.Body.String())
 	}
-	created := postHomeOptionCreate(t, engine, "dtc")
+	created := postHomeOptionCreate(t, engine, "ticketbox")
 	if created.Error {
 		t.Fatalf("create home option: %+v", created)
 	}
@@ -436,7 +436,7 @@ func TestHomeOptionMutationsLeaveTicketsUnchanged(t *testing.T) {
 	if list.Error {
 		t.Fatalf("ticket list: %+v", list)
 	}
-	if len(list.Data.Tickets) != 1 || list.Data.Tickets[0].Home != "dtc" {
-		t.Fatalf("tickets = %+v, want Home dtc unchanged", list.Data.Tickets)
+	if len(list.Data.Tickets) != 1 || list.Data.Tickets[0].Home != "ticketbox" {
+		t.Fatalf("tickets = %+v, want Home ticketbox unchanged", list.Data.Tickets)
 	}
 }

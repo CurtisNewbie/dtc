@@ -2,7 +2,7 @@
 
 static NSMenu *editMenu;
 
-void dtcInstallMainMenu(void) {
+void ticketboxInstallMainMenu(void) {
 	NSMenu *mainMenu = [[NSMenu alloc] initWithTitle:@"Main"];
 	NSMenuItem *appItem = [[NSMenuItem alloc] init];
 	[appItem setSubmenu:[[NSMenu alloc] initWithTitle:@""]];
@@ -14,7 +14,7 @@ void dtcInstallMainMenu(void) {
 	[NSApp setMainMenu:mainMenu];
 }
 
-void dtcAddEditMenuItem(const char *title, const char *selector, const char *key, unsigned long modifiers) {
+void ticketboxAddEditMenuItem(const char *title, const char *selector, const char *key, unsigned long modifiers) {
 	NSMenuItem *item = [[NSMenuItem alloc]
 		initWithTitle:[NSString stringWithUTF8String:title]
 		action:NSSelectorFromString([NSString stringWithUTF8String:selector])
@@ -24,6 +24,6 @@ void dtcAddEditMenuItem(const char *title, const char *selector, const char *key
 	[editMenu addItem:item];
 }
 
-void dtcAddEditMenuSeparator(void) {
+void ticketboxAddEditMenuSeparator(void) {
 	[editMenu addItem:[NSMenuItem separatorItem]];
 }

@@ -16,7 +16,7 @@ const (
 func main() {
 	opts, err := defaultSupervisorOptions()
 	if err != nil {
-		runWindow(launchResult{errorPage: errorPageHTML("dtc failed to start: " + err.Error() + ".")}, "")
+		runWindow(launchResult{errorPage: errorPageHTML("ticketbox failed to start: " + err.Error() + ".")}, "")
 		return
 	}
 

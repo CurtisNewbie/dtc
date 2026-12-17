@@ -1,4 +1,4 @@
-// Seam: config props and defaults — dtc.open-url default value and explicit override through miso props.
+// Seam: config props and defaults — ticketbox.open-url default value, explicit override and MISO_TICKETBOX_OPEN_URL env override through miso props.
 package config
 
 import (
@@ -8,8 +8,11 @@ import (
 )
 
 func TestOpenUrlDefaultsFalse(t *testing.T) {
+	if PropOpenUrl != "ticketbox.open-url" {
+		t.Fatalf("PropOpenUrl = %q, want %q", PropOpenUrl, "ticketbox.open-url")
+	}
 	if miso.GetPropBool(PropOpenUrl) {
-		t.Fatalf("dtc.open-url default = true, want false")
+		t.Fatalf("%s default = true, want false", PropOpenUrl)
 	}
 }
 
@@ -18,6 +21,16 @@ func TestOpenUrlExplicitTrue(t *testing.T) {
 	miso.SetProp(PropOpenUrl, true)
 	t.Cleanup(func() { miso.SetProp(PropOpenUrl, prev) })
 	if !miso.GetPropBool(PropOpenUrl) {
-		t.Fatalf("dtc.open-url explicit true = false, want true")
+		t.Fatalf("ticketbox.open-url explicit true = false, want true")
+	}
+}
+
+func TestOpenUrlEnvOverride(t *testing.T) {
+	t.Setenv("MISO_TICKETBOX_OPEN_URL", "true")
+	prev := miso.GetPropBool(PropOpenUrl)
+	t.Cleanup(func() { miso.SetProp(PropOpenUrl, prev) })
+	miso.PrepareTestEnv(t)
+	if !miso.GetPropBool(PropOpenUrl) {
+		t.Fatalf("MISO_TICKETBOX_OPEN_URL=true ignored: %s = false, want true", PropOpenUrl)
 	}
 }

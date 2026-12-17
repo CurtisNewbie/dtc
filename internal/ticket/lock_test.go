@@ -12,7 +12,7 @@ import (
 func TestConcurrentTransitionsOnOneTicketApplyOnce(t *testing.T) {
 	db := newDB(t)
 	rail := miso.EmptyRail()
-	entry, err := Create(rail, db, CreateParam{Title: "Racy", Home: "dtc", Description: "d", Status: StatusDraft})
+	entry, err := Create(rail, db, CreateParam{Title: "Racy", Home: "ticketbox", Description: "d", Status: StatusDraft})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -106,7 +106,7 @@ func TestImageMutationsWaitForImageLifecycleLock(t *testing.T) {
 func TestLockingOneTicketDoesNotBlockNonCollidingTicket(t *testing.T) {
 	db := newDB(t)
 	rail := miso.EmptyRail()
-	held, err := Create(rail, db, CreateParam{Title: "Held", Home: "dtc", Description: "d", Status: StatusDraft})
+	held, err := Create(rail, db, CreateParam{Title: "Held", Home: "ticketbox", Description: "d", Status: StatusDraft})
 	if err != nil {
 		t.Fatalf("Create held: %v", err)
 	}
@@ -117,7 +117,7 @@ func TestLockingOneTicketDoesNotBlockNonCollidingTicket(t *testing.T) {
 	const maxAttempts = 100
 	var other Entry
 	for attempt := 0; attempt < maxAttempts; attempt++ {
-		candidate, err := Create(rail, db, CreateParam{Title: "Other", Home: "dtc", Description: "d", Status: StatusDraft})
+		candidate, err := Create(rail, db, CreateParam{Title: "Other", Home: "ticketbox", Description: "d", Status: StatusDraft})
 		if err != nil {
 			t.Fatalf("Create other: %v", err)
 		}

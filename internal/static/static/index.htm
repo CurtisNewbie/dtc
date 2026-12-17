@@ -658,13 +658,13 @@
 (function () {
   var stored = null;
   try {
-    stored = window.localStorage.getItem(DtcTicketLogic.THEME_KEY);
+    stored = window.localStorage.getItem(TicketboxTicketLogic.THEME_KEY);
   } catch (e) {
-    console.warn('Failed to read localStorage key ' + DtcTicketLogic.THEME_KEY, e);
+    console.warn('Failed to read localStorage key ' + TicketboxTicketLogic.THEME_KEY, e);
   }
-  var theme = DtcTicketLogic.resolveTheme(stored);
+  var theme = TicketboxTicketLogic.resolveTheme(stored);
   document.documentElement.setAttribute('data-theme', theme);
-  document.documentElement.style.setProperty('--theme-label', '"' + DtcTicketLogic.themeLabel(theme) + '"');
+  document.documentElement.style.setProperty('--theme-label', '"' + TicketboxTicketLogic.themeLabel(theme) + '"');
 })();
 </script>
 </head>
@@ -977,7 +977,7 @@
   var state = {
     tab: 'tickets',
     page: 1,
-    size: DtcTicketLogic.DEFAULT_LIST_PAGE_SIZE,
+    size: TicketboxTicketLogic.DEFAULT_LIST_PAGE_SIZE,
     total: 0,
     statusesLoaded: false,
     statuses: [],
@@ -987,7 +987,7 @@
 
   var homeState = {
     page: 1,
-    size: DtcTicketLogic.DEFAULT_LIST_PAGE_SIZE,
+    size: TicketboxTicketLogic.DEFAULT_LIST_PAGE_SIZE,
     total: 0,
     maxNameLen: 0
   };
@@ -1035,7 +1035,7 @@
       return;
     }
     var batch = task && task.batch;
-    var result = DtcTicketLogic.insertImagePlaceholders(
+    var result = TicketboxTicketLogic.insertImagePlaceholders(
       textarea.value,
       batch ? batch.insertion : null,
       [number]
@@ -1051,13 +1051,13 @@
   }
 
   function makeImageFlow(config) {
-    return DtcTicketLogic.imageFlow(config, {
+    return TicketboxTicketLogic.imageFlow(config, {
       captureInsertion: function () {
         var textarea = byId(config.textareaId);
         if (!textarea) {
           return null;
         }
-        return DtcTicketLogic.imageSelectionInsertion(textarea.selectionStart, textarea.selectionEnd);
+        return TicketboxTicketLogic.imageSelectionInsertion(textarea.selectionStart, textarea.selectionEnd);
       },
       resetFileInput: function () {
         var fileInput = byId(config.fileInputId);
@@ -1107,20 +1107,20 @@
       syncTicketEditChangeUi();
     }
   });
-  var TICKET_EDIT_PREFIX = 'dtc.ticket-edit.';
-  var TICKET_EDIT_DELETIONS_KEY = 'dtc.ticket-edit-del';
-  var NEW_EDIT_PREFIX = 'dtc.new-ticket-edit.';
-  var NEW_EDIT_DELETIONS_KEY = 'dtc.new-ticket-edit-del';
+  var TICKET_EDIT_PREFIX = 'ticketbox.ticket-edit.';
+  var TICKET_EDIT_DELETIONS_KEY = 'ticketbox.ticket-edit-del';
+  var NEW_EDIT_PREFIX = 'ticketbox.new-ticket-edit.';
+  var NEW_EDIT_DELETIONS_KEY = 'ticketbox.new-ticket-edit-del';
   var EDIT_SYNC_TICK_MS = 3000;
   var TICKET_DIFF_DEBOUNCE_MS = 300;
   var HOME_OPTION_DEBOUNCE_MS = 300;
   var VIEW_COPY_FEEDBACK_MS = 1500;
-  var TICKET_DIFF_OP_EQ = DtcTicketLogic.OP_EQ;
-  var TICKET_DIFF_OP_DEL = DtcTicketLogic.OP_DEL;
-  var TICKET_DIFF_OP_INS = DtcTicketLogic.OP_INS;
-  var TICKET_DIFF_FIELDS = DtcTicketLogic.FIELDS;
-  var ACTION_EDIT = DtcTicketLogic.ACTION_EDIT;
-  var ACTION_RESTORE = DtcTicketLogic.ACTION_RESTORE;
+  var TICKET_DIFF_OP_EQ = TicketboxTicketLogic.OP_EQ;
+  var TICKET_DIFF_OP_DEL = TicketboxTicketLogic.OP_DEL;
+  var TICKET_DIFF_OP_INS = TicketboxTicketLogic.OP_INS;
+  var TICKET_DIFF_FIELDS = TicketboxTicketLogic.FIELDS;
+  var ACTION_EDIT = TicketboxTicketLogic.ACTION_EDIT;
+  var ACTION_RESTORE = TicketboxTicketLogic.ACTION_RESTORE;
 
   function byId(id) {
     return document.getElementById(id);
@@ -1189,7 +1189,7 @@
 
   function statusPill(status, text) {
     var pill = document.createElement('span');
-    pill.className = 'status-pill status-tone-' + DtcTicketLogic.statusTone(status);
+    pill.className = 'status-pill status-tone-' + TicketboxTicketLogic.statusTone(status);
     pill.textContent = text;
     return pill;
   }
@@ -1226,7 +1226,7 @@
   }
 
   function listUrl(page) {
-    return DtcTicketLogic.ticketListUrl(
+    return TicketboxTicketLogic.ticketListUrl(
       state.tab,
       page,
       state.size,
@@ -1257,7 +1257,7 @@
     try {
       await loadList(page);
     } catch (err) {
-      if (DtcTicketLogic.refreshErrorVisible(quiet)) {
+      if (TicketboxTicketLogic.refreshErrorVisible(quiet)) {
         showError('page-error', err.message);
       }
     }
@@ -1312,7 +1312,7 @@
   function renderTicketTableHead() {
     var head = byId('ticket-table-head');
     head.textContent = '';
-    DtcTicketLogic.TICKET_TABLE_COLUMNS.forEach(function (column) {
+    TicketboxTicketLogic.TICKET_TABLE_COLUMNS.forEach(function (column) {
       var th = document.createElement('th');
       th.textContent = column.label;
       head.appendChild(th);
@@ -1326,7 +1326,7 @@
     if (tickets.length === 0) {
       var row = document.createElement('tr');
       var cell = document.createElement('td');
-      cell.colSpan = DtcTicketLogic.TICKET_TABLE_COLUMNS.length;
+      cell.colSpan = TicketboxTicketLogic.TICKET_TABLE_COLUMNS.length;
       cell.className = 'empty';
       cell.textContent = deleted ? 'No deleted tickets.' : 'No tickets yet.';
       row.appendChild(cell);
@@ -1342,7 +1342,7 @@
         }
         openView(ticket);
       });
-      DtcTicketLogic.ticketTableRow(ticket).forEach(function (item) {
+      TicketboxTicketLogic.ticketTableRow(ticket).forEach(function (item) {
         row.appendChild(ticketTableCell(item, ticket, deleted));
       });
       tbody.appendChild(row);
@@ -1350,16 +1350,16 @@
   }
 
   function ticketTableCell(item, ticket, deleted) {
-    if (item.kind === DtcTicketLogic.CELL_KIND_TEXT) {
+    if (item.kind === TicketboxTicketLogic.CELL_KIND_TEXT) {
       return cutCell(item.value);
     }
-    if (item.kind === DtcTicketLogic.CELL_KIND_STATUS) {
+    if (item.kind === TicketboxTicketLogic.CELL_KIND_STATUS) {
       return statusCell(item.value);
     }
-    if (item.kind === DtcTicketLogic.CELL_KIND_TIME) {
+    if (item.kind === TicketboxTicketLogic.CELL_KIND_TIME) {
       return timeCell(item.value);
     }
-    if (item.kind === DtcTicketLogic.CELL_KIND_ACTIONS) {
+    if (item.kind === TicketboxTicketLogic.CELL_KIND_ACTIONS) {
       return actionsCell(ticket, deleted);
     }
     throw new Error('Unknown ticket table cell kind: ' + item.kind);
@@ -1369,7 +1369,7 @@
     var cell = document.createElement('td');
     var wrap = document.createElement('div');
     wrap.className = 'row-actions';
-    DtcTicketLogic.rowActions(ticket, deleted).forEach(function (action) {
+    TicketboxTicketLogic.rowActions(ticket, deleted).forEach(function (action) {
       var button = document.createElement('button');
       button.type = 'button';
       if (action === ACTION_EDIT) {
@@ -1401,7 +1401,7 @@
 
   function timeCell(value) {
     var cell = document.createElement('td');
-    var text = DtcTicketLogic.formatTime(value);
+    var text = TicketboxTicketLogic.formatTime(value);
     cell.className = 'time';
     cell.textContent = text;
     cell.title = text;
@@ -1462,7 +1462,7 @@
   }
 
   function filtersActive() {
-    return DtcTicketLogic.ticketFiltersActive(
+    return TicketboxTicketLogic.ticketFiltersActive(
       byId('filter-q').value,
       selectedStatuses(),
       byId('filter-home').value
@@ -1474,11 +1474,11 @@
   }
 
   function renderHomeFilterPlaceholder() {
-    byId('filter-q').placeholder = DtcTicketLogic.ticketSearchPlaceholder(byId('filter-home').value);
+    byId('filter-q').placeholder = TicketboxTicketLogic.ticketSearchPlaceholder(byId('filter-home').value);
   }
 
   function renderHomeFilterOptions(raw) {
-    var options = DtcTicketLogic.homeFilterOptions(raw);
+    var options = TicketboxTicketLogic.homeFilterOptions(raw);
     var select = byId('filter-home');
     var current = select.value;
     select.textContent = '';
@@ -1496,7 +1496,7 @@
     var seq = ++homeFilterSeq;
     var data;
     try {
-      data = await requestData(DtcTicketLogic.homeOptionListUrl(1, 200, ''));
+      data = await requestData(TicketboxTicketLogic.homeOptionListUrl(1, 200, ''));
     } catch (err) {
       console.warn('Failed to load Home filter options', err);
       return;
@@ -1507,7 +1507,7 @@
     var select = byId('filter-home');
     var previous = select.value;
     var options = renderHomeFilterOptions(data);
-    var next = DtcTicketLogic.reconcileHomeFilter(previous, options);
+    var next = TicketboxTicketLogic.reconcileHomeFilter(previous, options);
     select.value = next;
     renderHomeFilterPlaceholder();
     if (next !== previous) {
@@ -1517,7 +1517,7 @@
   }
 
   function resetFilters() {
-    var cleared = DtcTicketLogic.resetTicketFilters();
+    var cleared = TicketboxTicketLogic.resetTicketFilters();
     byId('filter-q').value = cleared.keyword;
     byId('filter-home').value = cleared.home;
     renderHomeFilterPlaceholder();
@@ -1531,7 +1531,7 @@
   }
 
   function homeOptionUrl(page) {
-    return DtcTicketLogic.homeOptionListUrl(page, homeState.size, byId('home-option-q').value);
+    return TicketboxTicketLogic.homeOptionListUrl(page, homeState.size, byId('home-option-q').value);
   }
 
   async function loadHomeOptions(page) {
@@ -1560,7 +1560,7 @@
   }
 
   function renderHomeOptions(raw) {
-    var data = DtcTicketLogic.homeOptionListData(raw);
+    var data = TicketboxTicketLogic.homeOptionListData(raw);
     homeState.page = data.page;
     homeState.size = data.size;
     homeState.total = data.total;
@@ -1624,7 +1624,7 @@
   }
 
   function renderHomeOptionReset() {
-    var keyword = DtcTicketLogic.homeOptionSearchKeyword(byId('home-option-q').value);
+    var keyword = TicketboxTicketLogic.homeOptionSearchKeyword(byId('home-option-q').value);
     byId('home-option-reset').hidden = keyword === '';
   }
 
@@ -1656,11 +1656,11 @@
     byId('home-option-dialog-title').textContent = entry ? 'Edit Home' : 'Add Home';
     byId('home-option-save').textContent = entry ? 'Save' : 'Add';
     var prefill = copySource
-      ? DtcTicketLogic.homeOptionCopyPrefill(copySource)
+      ? TicketboxTicketLogic.homeOptionCopyPrefill(copySource)
       : {
           name: entry ? entry.name : '',
-          absolutePath: entry ? DtcTicketLogic.homeOptionAbsolutePath(entry) : '',
-          extraPrompt: entry ? DtcTicketLogic.homeOptionExtraPrompt(entry) : ''
+          absolutePath: entry ? TicketboxTicketLogic.homeOptionAbsolutePath(entry) : '',
+          extraPrompt: entry ? TicketboxTicketLogic.homeOptionExtraPrompt(entry) : ''
         };
     byId('home-option-name').value = prefill.name;
     byId('home-option-absolute-path').value = prefill.absolutePath;
@@ -1692,20 +1692,20 @@
     var name = byId('home-option-name').value.trim();
     var absolutePath = byId('home-option-absolute-path').value.trim();
     var extraPrompt = byId('home-option-extra-prompt').value.trim();
-    if (editing && DtcTicketLogic.homeOptionFormUnchanged(editing, name, absolutePath, extraPrompt)) {
+    if (editing && TicketboxTicketLogic.homeOptionFormUnchanged(editing, name, absolutePath, extraPrompt)) {
       closeHomeOptionDialog();
       return;
     }
     setHomeOptionPending(true);
     try {
       if (editing && name !== editing.name) {
-        var confirm = DtcTicketLogic.homeOptionRenameConfirm(editing.name, name);
+        var confirm = TicketboxTicketLogic.homeOptionRenameConfirm(editing.name, name);
         if (!(await askConfirm(confirm.title, confirm.message, confirm.okLabel, false, false))) {
           return;
         }
       }
       var url = editing ? '/home-option/update' : '/home-option/create';
-      var payload = DtcTicketLogic.homeOptionPayload(editing ? editing.id : '', name, absolutePath, extraPrompt);
+      var payload = TicketboxTicketLogic.homeOptionPayload(editing ? editing.id : '', name, absolutePath, extraPrompt);
       try {
         await postJson(url, payload);
       } catch (err) {
@@ -1726,7 +1726,7 @@
     }
     setHomeOptionPending(true);
     try {
-      var confirm = DtcTicketLogic.homeOptionDeleteConfirm(entry.name);
+      var confirm = TicketboxTicketLogic.homeOptionDeleteConfirm(entry.name);
       if (!(await askConfirm(confirm.title, confirm.message, confirm.okLabel, true, false))) {
         return;
       }
@@ -1782,7 +1782,7 @@
   }
 
   function renderHomeAutocompleteSuggestions(instance, data) {
-    var names = DtcTicketLogic.homeAutocompleteSuggestions(data);
+    var names = TicketboxTicketLogic.homeAutocompleteSuggestions(data);
     if (names.length === 0) {
       showHomeAutocompleteNote(instance, 'No matching Home Options.');
       return;
@@ -1824,7 +1824,7 @@
   }
 
   function selectHomeAutocomplete(instance, index) {
-    var name = DtcTicketLogic.homeAutocompleteSelected(instance.suggestions, index);
+    var name = TicketboxTicketLogic.homeAutocompleteSelected(instance.suggestions, index);
     if (name === '') {
       return;
     }
@@ -1840,7 +1840,7 @@
   }
 
   async function loadHomeAutocomplete(instance, keyword, seq) {
-    var url = DtcTicketLogic.homeAutocompleteUrl(keyword);
+    var url = TicketboxTicketLogic.homeAutocompleteUrl(keyword);
     if (!url) {
       return;
     }
@@ -1864,7 +1864,7 @@
     window.clearTimeout(instance.timer);
     instance.timer = null;
     var keyword = instance.input.value;
-    if (!DtcTicketLogic.homeOptionSearchEligible(keyword)) {
+    if (!TicketboxTicketLogic.homeOptionSearchEligible(keyword)) {
       showHomeAutocompleteHint(instance);
       return;
     }
@@ -1893,7 +1893,7 @@
   }
 
   function onHomeAutocompleteKeydown(instance, event) {
-    var action = DtcTicketLogic.homeAutocompleteKeyAction(
+    var action = TicketboxTicketLogic.homeAutocompleteKeyAction(
       event.key,
       instance.activeIndex,
       instance.list.hidden ? 0 : instance.suggestions.length
@@ -1919,7 +1919,7 @@
       return;
     }
     var delta = action === 'next' ? 1 : -1;
-    var next = DtcTicketLogic.homeAutocompleteIndex(
+    var next = TicketboxTicketLogic.homeAutocompleteIndex(
       instance.activeIndex,
       delta,
       instance.suggestions.length
@@ -1998,7 +1998,7 @@
       pressTarget = event.target;
     }, true);
     dialog.addEventListener('pointerup', function (event) {
-      var eligible = DtcTicketLogic.backdropCloseEligible(pressTarget, event.target, dialog);
+      var eligible = TicketboxTicketLogic.backdropCloseEligible(pressTarget, event.target, dialog);
       pressTarget = null;
       if (eligible && (!guard || guard())) {
         close();
@@ -2033,17 +2033,17 @@
   }
 
   function ticketEditImageBaseline() {
-    return openedTicket ? DtcTicketLogic.ticketImages(openedTicket.images) : [];
+    return openedTicket ? TicketboxTicketLogic.ticketImages(openedTicket.images) : [];
   }
 
   // The status is part of an unsaved edit but never makes one: the text fields and images carry the work.
   function ticketEditHasChanges() {
     var fields = ticketEditFields();
     var base = ticketEditBaseline();
-    if (!DtcTicketLogic.fieldsMatch(fields, base)) {
+    if (!TicketboxTicketLogic.fieldsMatch(fields, base)) {
       return true;
     }
-    return !DtcTicketLogic.ticketImagesEqual(editImages, ticketEditImageBaseline());
+    return !TicketboxTicketLogic.ticketImagesEqual(editImages, ticketEditImageBaseline());
   }
 
   function syncTicketEditChangeUi() {
@@ -2063,7 +2063,7 @@
   function syncSaveVisibility() {
     var editable = !!openedTicket && openedTicket.editable;
     var visible = !!openedTicket &&
-      DtcTicketLogic.saveButtonVisible(editable, ticketEditHasChanges(), ticketReviewOn);
+      TicketboxTicketLogic.saveButtonVisible(editable, ticketEditHasChanges(), ticketReviewOn);
     byId('t-save').hidden = !visible;
   }
 
@@ -2073,7 +2073,7 @@
     if (!hasChanges && ticketDiffOn) {
       setTicketDiff(false);
     }
-    byId('t-diff-toggle').hidden = !DtcTicketLogic.diffToggleVisible(editable, hasChanges, ticketReviewOn);
+    byId('t-diff-toggle').hidden = !TicketboxTicketLogic.diffToggleVisible(editable, hasChanges, ticketReviewOn);
   }
 
   function ticketDiffRow(op) {
@@ -2146,7 +2146,7 @@
       section.appendChild(unchanged);
       return section;
     }
-    var rows = DtcTicketLogic.fieldRows(field, oldText, newText);
+    var rows = TicketboxTicketLogic.fieldRows(field, oldText, newText);
     section.appendChild(ticketDiffTable(rows));
     return section;
   }
@@ -2176,7 +2176,7 @@
     TICKET_DIFF_FIELDS.forEach(function (field) {
       pane.appendChild(ticketFieldDiffNode(field, base[field.key], fields[field.key]));
     });
-    var imageChanges = DtcTicketLogic.imageChanges(ticketEditImageBaseline(), editImages);
+    var imageChanges = TicketboxTicketLogic.imageChanges(ticketEditImageBaseline(), editImages);
     if (imageChanges.added.length > 0 || imageChanges.removed.length > 0) {
       pane.appendChild(ticketImageDiffNode(imageChanges));
     }
@@ -2233,7 +2233,7 @@
 
   function syncReadyVisibility() {
     var visible = !!openedTicket &&
-      DtcTicketLogic.readyButtonVisible(
+      TicketboxTicketLogic.readyButtonVisible(
         !!openedTicket.editable,
         openedTicket.status,
         ticketReviewOn,
@@ -2330,21 +2330,21 @@
   }
 
   function currentTheme() {
-    return DtcTicketLogic.resolveTheme(document.documentElement.getAttribute('data-theme'));
+    return TicketboxTicketLogic.resolveTheme(document.documentElement.getAttribute('data-theme'));
   }
 
   function applyTheme(theme) {
-    var resolved = DtcTicketLogic.resolveTheme(theme);
-    var label = DtcTicketLogic.themeLabel(resolved);
+    var resolved = TicketboxTicketLogic.resolveTheme(theme);
+    var label = TicketboxTicketLogic.themeLabel(resolved);
     document.documentElement.setAttribute('data-theme', resolved);
     document.documentElement.style.setProperty('--theme-label', '"' + label + '"');
     byId('theme-toggle').setAttribute('aria-label', label);
   }
 
   function toggleTheme() {
-    var next = DtcTicketLogic.toggleTheme(currentTheme());
+    var next = TicketboxTicketLogic.toggleTheme(currentTheme());
     applyTheme(next);
-    storageSet(DtcTicketLogic.THEME_KEY, next);
+    storageSet(TicketboxTicketLogic.THEME_KEY, next);
   }
 
   function readStoredTicketEdit(recordId) {
@@ -2370,14 +2370,14 @@
       storageRemove(key);
       return null;
     }
-    edit.images = DtcTicketLogic.unsavedEditImages(edit.images, edit.imageIds);
-    edit.imageIds = DtcTicketLogic.stagedImageIds(edit.images);
+    edit.images = TicketboxTicketLogic.unsavedEditImages(edit.images, edit.imageIds);
+    edit.imageIds = TicketboxTicketLogic.stagedImageIds(edit.images);
     edit.dirty = !!edit.dirty;
     return edit;
   }
 
   function writeStoredTicketEdit(edit) {
-    var imageData = DtcTicketLogic.unsavedEditImageData(edit.images);
+    var imageData = TicketboxTicketLogic.unsavedEditImageData(edit.images);
     storageSet(ticketEditKey(edit.recordId), JSON.stringify({
       recordId: edit.recordId,
       ticketId: edit.ticketId,
@@ -2541,9 +2541,9 @@
     }
     var fields = ticketEditFields();
     var baseline = ticketEditBaseline();
-    var images = DtcTicketLogic.ticketImages(editImages);
-    var changed = !DtcTicketLogic.fieldsMatch(fields, baseline) ||
-      !DtcTicketLogic.ticketImagesEqual(images, ticketEditImageBaseline());
+    var images = TicketboxTicketLogic.ticketImages(editImages);
+    var changed = !TicketboxTicketLogic.fieldsMatch(fields, baseline) ||
+      !TicketboxTicketLogic.ticketImagesEqual(images, ticketEditImageBaseline());
     var existing = findStoredTicketEditByTicket(openedTicket.id);
     if (!changed) {
       if (existing) {
@@ -2555,7 +2555,7 @@
       renderUnsavedBadge();
       return;
     }
-    var imageData = DtcTicketLogic.unsavedEditImageData(images);
+    var imageData = TicketboxTicketLogic.unsavedEditImageData(images);
     if (existing) {
       existing.title = fields.title;
       existing.home = fields.home;
@@ -2619,7 +2619,7 @@
     byId('t-edit-home').value = edit.home || '';
     byId('t-edit-description').value = edit.description || '';
     autoGrowDescription('t-edit-description');
-    editImageFlow.reset(DtcTicketLogic.unsavedEditImages(edit.images, edit.imageIds));
+    editImageFlow.reset(TicketboxTicketLogic.unsavedEditImages(edit.images, edit.imageIds));
     closeHomeAutocomplete(homeAutocompletes.edit);
     syncTicketDiffAvailability();
     syncSaveVisibility();
@@ -2681,7 +2681,7 @@
     }
     if (body && body.error) {
       var code = body.errorCode || '';
-      return { ok: false, errorCode: code, terminal: DtcTicketLogic.terminalEditError(code) };
+      return { ok: false, errorCode: code, terminal: TicketboxTicketLogic.terminalEditError(code) };
     }
     if (!res.ok) {
       return { ok: false, terminal: false };
@@ -2698,8 +2698,8 @@
         dropStoredTicketEdit(edit.recordId);
       }
     });
-    var images = DtcTicketLogic.unsavedEditImages(server.images, null);
-    var imageData = DtcTicketLogic.unsavedEditImageData(images);
+    var images = TicketboxTicketLogic.unsavedEditImages(server.images, null);
+    var imageData = TicketboxTicketLogic.unsavedEditImageData(images);
     writeStoredTicketEdit({
       recordId: server.recordId,
       ticketId: server.ticketId,
@@ -2724,12 +2724,12 @@
         home: sent.home,
         description: sent.description,
         editedAt: sent.editedAt,
-        imageIds: DtcTicketLogic.stagedImageIds(sent.images)
+        imageIds: TicketboxTicketLogic.stagedImageIds(sent.images)
       })
     });
     if (result.ok) {
       var current = readStoredTicketEdit(sent.recordId);
-      if (!DtcTicketLogic.editResponseApplies(sent.editedAt, current ? current.editedAt : null)) {
+      if (!TicketboxTicketLogic.editResponseApplies(sent.editedAt, current ? current.editedAt : null)) {
         return;
       }
       var stored = result.data;
@@ -2740,7 +2740,7 @@
     }
     if (result.terminal) {
       var currentTerminal = readStoredTicketEdit(sent.recordId);
-      if (DtcTicketLogic.editResponseApplies(sent.editedAt, currentTerminal ? currentTerminal.editedAt : null)) {
+      if (TicketboxTicketLogic.editResponseApplies(sent.editedAt, currentTerminal ? currentTerminal.editedAt : null)) {
         dropStoredTicketEdit(sent.recordId);
       }
     }
@@ -2752,7 +2752,7 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ recordId: recordId })
     });
-    if (DtcTicketLogic.editRequestResolvesPending(result)) {
+    if (TicketboxTicketLogic.editRequestResolvesPending(result)) {
       removePendingDeletion(recordId);
     }
   }
@@ -2866,7 +2866,7 @@
       var remove = [];
       for (var i = 0; i < window.localStorage.length; i++) {
         var key = window.localStorage.key(i);
-        if (key === 'dtc.draft.new' || (key && key.indexOf('dtc.draft.ticket.') === 0)) {
+        if (key === 'ticketbox.draft.new' || (key && key.indexOf('ticketbox.draft.ticket.') === 0)) {
           remove.push(key);
         }
       }
@@ -2924,14 +2924,14 @@
       storageRemove(key);
       return null;
     }
-    edit.images = DtcTicketLogic.unsavedEditImages(edit.images, edit.imageIds);
-    edit.imageIds = DtcTicketLogic.stagedImageIds(edit.images);
+    edit.images = TicketboxTicketLogic.unsavedEditImages(edit.images, edit.imageIds);
+    edit.imageIds = TicketboxTicketLogic.stagedImageIds(edit.images);
     edit.dirty = !!edit.dirty;
     return edit;
   }
 
   function writeStoredNewTicketEdit(edit) {
-    var imageData = DtcTicketLogic.unsavedEditImageData(edit.images);
+    var imageData = TicketboxTicketLogic.unsavedEditImageData(edit.images);
     storageSet(newEditKey(edit.recordId), JSON.stringify({
       recordId: edit.recordId,
       title: edit.title,
@@ -3008,9 +3008,9 @@
 
   function saveNewTicketEditLocal() {
     var fields = newTicketEditFields();
-    var images = DtcTicketLogic.ticketImages(createImages);
+    var images = TicketboxTicketLogic.ticketImages(createImages);
     var existing = createNewEditId ? readStoredNewTicketEdit(createNewEditId) : null;
-    if (!DtcTicketLogic.newTicketUnsavedEditEligible(fields.title, fields.description, images)) {
+    if (!TicketboxTicketLogic.newTicketUnsavedEditEligible(fields.title, fields.description, images)) {
       if (existing) {
         discardNewTicketEdit(existing.recordId);
       } else {
@@ -3021,11 +3021,11 @@
     }
     if (existing && existing.title === fields.title && existing.home === fields.home &&
         existing.description === fields.description && existing.status === fields.status &&
-        DtcTicketLogic.ticketImagesEqual(existing.images, images)) {
+        TicketboxTicketLogic.ticketImagesEqual(existing.images, images)) {
       renderNewTicketChip();
       return;
     }
-    var imageData = DtcTicketLogic.unsavedEditImageData(images);
+    var imageData = TicketboxTicketLogic.unsavedEditImageData(images);
     if (existing) {
       existing.title = fields.title;
       existing.home = fields.home;
@@ -3162,7 +3162,7 @@
     byId('f-description').value = edit.description || '';
     autoGrowDescription('f-description');
     byId('f-status').value = edit.status;
-    createImageFlow.reset(DtcTicketLogic.unsavedEditImages(edit.images, edit.imageIds));
+    createImageFlow.reset(TicketboxTicketLogic.unsavedEditImages(edit.images, edit.imageIds));
     closeHomeAutocomplete(homeAutocompletes.create);
     createNewEditId = edit.recordId;
     byId('form-error').hidden = true;
@@ -3201,8 +3201,8 @@
     if (!server || !server.recordId) {
       return;
     }
-    var images = DtcTicketLogic.unsavedEditImages(server.images, null);
-    var imageData = DtcTicketLogic.unsavedEditImageData(images);
+    var images = TicketboxTicketLogic.unsavedEditImages(server.images, null);
+    var imageData = TicketboxTicketLogic.unsavedEditImageData(images);
     writeStoredNewTicketEdit({
       recordId: server.recordId,
       title: server.title || '',
@@ -3227,12 +3227,12 @@
         description: sent.description,
         status: sent.status,
         editedAt: sent.editedAt,
-        imageIds: DtcTicketLogic.stagedImageIds(sent.images)
+        imageIds: TicketboxTicketLogic.stagedImageIds(sent.images)
       })
     });
     if (result.ok) {
       var current = readStoredNewTicketEdit(sent.recordId);
-      if (!DtcTicketLogic.editResponseApplies(sent.editedAt, current ? current.editedAt : null)) {
+      if (!TicketboxTicketLogic.editResponseApplies(sent.editedAt, current ? current.editedAt : null)) {
         return;
       }
       var stored = result.data;
@@ -3243,7 +3243,7 @@
     }
     if (result.terminal) {
       var currentTerminal = readStoredNewTicketEdit(sent.recordId);
-      if (DtcTicketLogic.editResponseApplies(sent.editedAt, currentTerminal ? currentTerminal.editedAt : null)) {
+      if (TicketboxTicketLogic.editResponseApplies(sent.editedAt, currentTerminal ? currentTerminal.editedAt : null)) {
         dropStoredNewTicketEdit(sent.recordId);
         if (createNewEditId === sent.recordId) {
           createNewEditId = null;
@@ -3258,7 +3258,7 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ recordId: recordId })
     });
-    if (DtcTicketLogic.editRequestResolvesPending(result)) {
+    if (TicketboxTicketLogic.editRequestResolvesPending(result)) {
       removeNewPendingDeletion(recordId);
     }
   }
@@ -3387,7 +3387,7 @@
   }
 
   function renderViewComments(comments) {
-    var panel = DtcTicketLogic.commentPanel(comments);
+    var panel = TicketboxTicketLogic.commentPanel(comments);
     var list = byId('v-comments-list');
     list.textContent = '';
     panel.items.forEach(function (item) {
@@ -3416,18 +3416,18 @@
 
   function renderViewTicket(ticket) {
     openedViewTicket = ticket;
-    byId('v-spawn-controls').hidden = !DtcTicketLogic.spawnControlVisible(ticket.status, ticket.restorable);
-    byId('v-agent').value = DtcTicketLogic.SPAWN_DEFAULT_AGENT;
+    byId('v-spawn-controls').hidden = !TicketboxTicketLogic.spawnControlVisible(ticket.status, ticket.restorable);
+    byId('v-agent').value = TicketboxTicketLogic.SPAWN_DEFAULT_AGENT;
     clearViewCopyFeedback();
     byId('v-deleted-badge').hidden = !ticket.restorable;
     byId('v-record-id').textContent = recordIdText(ticket);
-    byId('v-status').className = 'status-tone-' + DtcTicketLogic.statusTone(ticket.status);
+    byId('v-status').className = 'status-tone-' + TicketboxTicketLogic.statusTone(ticket.status);
     byId('v-status').value = statusLabel(ticket.status);
     byId('v-title').value = ticket.title || '';
     byId('v-home').value = ticket.home || '';
     byId('v-description').value = ticket.description || '';
-    byId('v-created').textContent = DtcTicketLogic.formatTime(ticket.createdAt);
-    byId('v-updated').textContent = DtcTicketLogic.formatTime(ticket.updatedAt);
+    byId('v-created').textContent = TicketboxTicketLogic.formatTime(ticket.createdAt);
+    byId('v-updated').textContent = TicketboxTicketLogic.formatTime(ticket.updatedAt);
     byId('v-followed-remark').textContent = ticket.followedRemark || '';
     setDetailRow('v-followed-remark', !!ticket.followedRemark);
     byId('v-done-remark').textContent = ticket.doneRemark || '';
@@ -3503,7 +3503,7 @@
     var editable = !!ticket.editable;
     byId('t-edit-title').disabled = !editable;
     byId('t-edit-home').disabled = !editable;
-    byId('t-edit-description').disabled = !DtcTicketLogic.imageEditingEligible(editable, editImageState.pending);
+    byId('t-edit-description').disabled = !TicketboxTicketLogic.imageEditingEligible(editable, editImageState.pending);
     if (!preserveFields) {
       byId('t-edit-title').value = ticket.title;
       byId('t-edit-home').value = ticket.home;
@@ -3552,15 +3552,15 @@
 
   async function spawnTicket() {
     var ticket = openedViewTicket;
-    if (DtcTicketLogic.spawnRequestAction(ticket, viewActionPending) !== 'spawn') {
+    if (TicketboxTicketLogic.spawnRequestAction(ticket, viewActionPending) !== 'spawn') {
       return;
     }
     showError('v-error', '');
     setViewActionPending(true);
     try {
-      await postJson('/ticket/spawn', DtcTicketLogic.spawnPayload(ticket.id, byId('v-agent').value));
+      await postJson('/ticket/spawn', TicketboxTicketLogic.spawnPayload(ticket.id, byId('v-agent').value));
     } catch (err) {
-      showError('v-error', DtcTicketLogic.spawnErrorMessage(err));
+      showError('v-error', TicketboxTicketLogic.spawnErrorMessage(err));
       return;
     } finally {
       setViewActionPending(false);
@@ -3701,7 +3701,7 @@
       }
       showError('t-error', '');
       await refresh(state.page);
-      if (DtcTicketLogic.statusChangeOutcome(fields, updated) === 'close') {
+      if (TicketboxTicketLogic.statusChangeOutcome(fields, updated) === 'close') {
         openedTicket = updated;
         closeEdit();
         return;
@@ -3716,11 +3716,11 @@
     if (!ticket || !ticket.editable) {
       return;
     }
-    if (!DtcTicketLogic.saveEligible(editImageState.pending, false)) {
+    if (!TicketboxTicketLogic.saveEligible(editImageState.pending, false)) {
       showError('t-error', 'Wait for image uploads to finish.');
       return;
     }
-    var action = DtcTicketLogic.saveAction(ticketReviewOn, ticketEditHasChanges(), ticketSavePending);
+    var action = TicketboxTicketLogic.saveAction(ticketReviewOn, ticketEditHasChanges(), ticketSavePending);
     if (action === 'noop' || action === 'ignore') {
       return;
     }
@@ -3739,7 +3739,7 @@
         title: byId('t-edit-title').value,
         home: byId('t-edit-home').value,
         description: byId('t-edit-description').value,
-        imageIds: DtcTicketLogic.stagedImageIds(editImages)
+        imageIds: TicketboxTicketLogic.stagedImageIds(editImages)
       };
       var updated;
       try {
@@ -3836,8 +3836,8 @@
     if (!container) {
       return;
     }
-    var list = DtcTicketLogic.ticketImages(images);
-    var labels = DtcTicketLogic.imagePlaceholderLabels(list);
+    var list = TicketboxTicketLogic.ticketImages(images);
+    var labels = TicketboxTicketLogic.imagePlaceholderLabels(list);
     container.textContent = '';
     list.forEach(function (image, index) {
       container.appendChild(imageThumbNode(image, labels[index], null));
@@ -3850,15 +3850,15 @@
     if (!container) {
       return;
     }
-    var images = DtcTicketLogic.ticketImages(config.getImages());
+    var images = TicketboxTicketLogic.ticketImages(config.getImages());
     config.setImages(images);
-    var labels = DtcTicketLogic.imagePlaceholderLabels(images);
+    var labels = TicketboxTicketLogic.imagePlaceholderLabels(images);
     var canRemove = config.canRemove ? config.canRemove() : true;
     container.textContent = '';
     images.forEach(function (image, index) {
       container.appendChild(imageThumbNode(image, labels[index], canRemove ? function () {
         var textarea = config.textareaId ? byId(config.textareaId) : null;
-        var updated = DtcTicketLogic.removeStagedImageWithPlaceholder(
+        var updated = TicketboxTicketLogic.removeStagedImageWithPlaceholder(
           textarea ? textarea.value : '',
           config.getImages(),
           image.id
@@ -3892,7 +3892,7 @@
 
   function syncEditImageControls() {
     var editable = canAddEditImages();
-    var eligible = DtcTicketLogic.imageEditingEligible(editable, editImageState.pending);
+    var eligible = TicketboxTicketLogic.imageEditingEligible(editable, editImageState.pending);
     var actions = byId('t-image-actions');
     if (actions) {
       actions.hidden = !editable;
@@ -3909,7 +3909,7 @@
       containerId: 't-images',
       textareaId: 't-edit-description',
       canRemove: function () {
-        return DtcTicketLogic.imageEditingEligible(canAddEditImages(), editImageState.pending);
+        return TicketboxTicketLogic.imageEditingEligible(canAddEditImages(), editImageState.pending);
       },
       getImages: function () { return editImages; },
       setImages: function (images) { editImages = images; },
@@ -3925,7 +3925,7 @@
 
   function syncEditSaveState() {
     syncEditImageControls();
-    var allowed = DtcTicketLogic.saveEligible(editImageState.pending, ticketSavePending);
+    var allowed = TicketboxTicketLogic.saveEligible(editImageState.pending, ticketSavePending);
     var save = byId('t-save');
     if (save) {
       save.disabled = !allowed;
@@ -3937,7 +3937,7 @@
   }
 
   function syncCreateImageControls() {
-    var eligible = DtcTicketLogic.imageEditingEligible(true, createImageState.pending);
+    var eligible = TicketboxTicketLogic.imageEditingEligible(true, createImageState.pending);
     setImageInputsDisabled('f-description', 'f-image-pick', 'f-image-file', !eligible);
   }
 
@@ -3946,7 +3946,7 @@
       containerId: 'f-images',
       textareaId: 'f-description',
       canRemove: function () {
-        return DtcTicketLogic.imageEditingEligible(true, createImageState.pending);
+        return TicketboxTicketLogic.imageEditingEligible(true, createImageState.pending);
       },
       getImages: function () { return createImages; },
       setImages: function (images) { createImages = images; },
@@ -3963,7 +3963,7 @@
     syncCreateImageControls();
     var button = byId('create-submit');
     if (button) {
-      button.disabled = !DtcTicketLogic.saveEligible(createImageState.pending, createSubmitPending);
+      button.disabled = !TicketboxTicketLogic.saveEligible(createImageState.pending, createSubmitPending);
     }
   }
 
@@ -4026,7 +4026,7 @@
   }
 
   function clipboardImageFiles(event) {
-    return DtcTicketLogic.clipboardFiles(event && event.clipboardData);
+    return TicketboxTicketLogic.clipboardFiles(event && event.clipboardData);
   }
 
   function onImagePaste(event, flow) {
@@ -4086,7 +4086,7 @@
     if (createSubmitPending) {
       return;
     }
-    if (!DtcTicketLogic.saveEligible(createImageState.pending, false)) {
+    if (!TicketboxTicketLogic.saveEligible(createImageState.pending, false)) {
       showError('form-error', 'Wait for image uploads to finish.');
       return;
     }
@@ -4102,7 +4102,7 @@
         home: byId('f-home').value,
         description: byId('f-description').value,
         status: byId('f-status').value,
-        imageIds: DtcTicketLogic.stagedImageIds(createImages)
+        imageIds: TicketboxTicketLogic.stagedImageIds(createImages)
       };
       try {
         await requestData('/ticket/create', {
@@ -4199,7 +4199,7 @@
       byId('status-toggle').focus();
     });
     document.addEventListener('keydown', function (event) {
-      if (!DtcTicketLogic.matchesCtrlJ(event)) {
+      if (!TicketboxTicketLogic.matchesCtrlJ(event)) {
         return;
       }
       var target = event.target;
@@ -4207,7 +4207,7 @@
         return;
       }
       event.preventDefault();
-      var result = DtcTicketLogic.insertNewline(target.value, target.selectionStart, target.selectionEnd);
+      var result = TicketboxTicketLogic.insertNewline(target.value, target.selectionStart, target.selectionEnd);
       target.value = result.text;
       if (typeof target.setSelectionRange === 'function') {
         target.setSelectionRange(result.start, result.end);
@@ -4358,13 +4358,13 @@
     byId('v-spawn').addEventListener('click', spawnTicket);
     byId('v-copy-record-id').addEventListener('click', copyViewRecordId);
     var agentSelect = byId('v-agent');
-    DtcTicketLogic.SPAWN_AGENT_OPTIONS.forEach(function (agent) {
+    TicketboxTicketLogic.SPAWN_AGENT_OPTIONS.forEach(function (agent) {
       var option = document.createElement('option');
       option.value = agent;
       option.textContent = agent;
       agentSelect.appendChild(option);
     });
-    agentSelect.value = DtcTicketLogic.SPAWN_DEFAULT_AGENT;
+    agentSelect.value = TicketboxTicketLogic.SPAWN_DEFAULT_AGENT;
     byId('t-delete').addEventListener('click', deleteTicket);
     byId('t-ready').addEventListener('click', function () {
       if (openedTicket) {
@@ -4398,14 +4398,14 @@
     loadHomeFilterOptions();
     ticketEvents = new EventSource('/ticket/events');
     ticketEvents.addEventListener('tickets-changed', function () {
-      if (DtcTicketLogic.autoRefreshEligible(state.tab, DtcTicketLogic.TRIGGER_EVENT)) {
+      if (TicketboxTicketLogic.autoRefreshEligible(state.tab, TicketboxTicketLogic.TRIGGER_EVENT)) {
         refresh(state.page, true);
       }
     });
     ticketEvents.addEventListener('open', function () {
       var quiet = ticketEventsOpened;
       ticketEventsOpened = true;
-      if (quiet && DtcTicketLogic.autoRefreshEligible(state.tab, DtcTicketLogic.TRIGGER_OPEN)) {
+      if (quiet && TicketboxTicketLogic.autoRefreshEligible(state.tab, TicketboxTicketLogic.TRIGGER_OPEN)) {
         refresh(state.page, true);
       }
     });

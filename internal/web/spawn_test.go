@@ -14,8 +14,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/CurtisNewbie/dtc/internal/spawn"
-	"github.com/CurtisNewbie/dtc/internal/ticket"
+	"github.com/CurtisNewbie/ticketbox/internal/spawn"
+	"github.com/CurtisNewbie/ticketbox/internal/ticket"
 	"github.com/curtisnewbie/miso/miso"
 	"github.com/gin-gonic/gin"
 )
@@ -160,15 +160,15 @@ func TestSpawnEndpointRejectsMissingAndNotReadyTickets(t *testing.T) {
 	launcher := newFakeLauncher()
 	withSpawnLauncher(t, launcher)
 
-	draft := createSpawnTicket(t, engine, "dtc", ticket.StatusDraft)
-	followed := createSpawnTicket(t, engine, "dtc", ticket.StatusReady)
+	draft := createSpawnTicket(t, engine, "ticketbox", ticket.StatusDraft)
+	followed := createSpawnTicket(t, engine, "ticketbox", ticket.StatusReady)
 	mustPostStatus(t, engine, followed.RecordId, ticket.StatusFollowed)
-	done := createSpawnTicket(t, engine, "dtc", ticket.StatusReady)
+	done := createSpawnTicket(t, engine, "ticketbox", ticket.StatusReady)
 	mustPostStatus(t, engine, done.RecordId, ticket.StatusFollowed)
 	mustPostStatus(t, engine, done.RecordId, ticket.StatusDone)
-	closed := createSpawnTicket(t, engine, "dtc", ticket.StatusDraft)
+	closed := createSpawnTicket(t, engine, "ticketbox", ticket.StatusDraft)
 	mustPostStatus(t, engine, closed.RecordId, ticket.StatusClosed)
-	deleted := createSpawnTicket(t, engine, "dtc", ticket.StatusReady)
+	deleted := createSpawnTicket(t, engine, "ticketbox", ticket.StatusReady)
 	if resp := postID(t, engine, "/ticket/delete", deleted.RecordId); resp.Error {
 		t.Fatalf("delete ticket: %+v", resp)
 	}
@@ -283,8 +283,8 @@ func TestSpawnEndpointRejectsUnavailableTools(t *testing.T) {
 	withSpawnLauncher(t, launcher)
 
 	dir := t.TempDir()
-	createSpawnHomeOption(t, engine, "dtc", dir, "")
-	tk := createSpawnTicket(t, engine, "dtc", ticket.StatusReady)
+	createSpawnHomeOption(t, engine, "ticketbox", dir, "")
+	tk := createSpawnTicket(t, engine, "ticketbox", ticket.StatusReady)
 
 	launcher.tmuxErr = errors.New("tmux not in login shell PATH")
 	resp := spawnBody(t, engine, tk.RecordId)
@@ -322,8 +322,8 @@ func TestSpawnEndpointRejectsMissingTmuxSession(t *testing.T) {
 	withSpawnLauncher(t, launcher)
 
 	dir := t.TempDir()
-	createSpawnHomeOption(t, engine, "dtc", dir, "")
-	tk := createSpawnTicket(t, engine, "dtc", ticket.StatusReady)
+	createSpawnHomeOption(t, engine, "ticketbox", dir, "")
+	tk := createSpawnTicket(t, engine, "ticketbox", ticket.StatusReady)
 
 	launcher.sessions = nil
 	resp := spawnBody(t, engine, tk.RecordId)
@@ -379,12 +379,12 @@ func TestSpawnEndpointLaunchesAgentInMostRecentSession(t *testing.T) {
 
 	workDir := t.TempDir()
 	extraPrompt := "Do 'this' \"now\"\nline2 $(echo hi) ; rm -rf /"
-	option := createSpawnHomeOption(t, engine, "Dtc", workDir, "")
+	option := createSpawnHomeOption(t, engine, "Ticketbox", workDir, "")
 	storedExtra := "  " + extraPrompt + "  "
 	if err := db.Exec("UPDATE home_option SET extra_prompt = ? WHERE record_id = ?", storedExtra, option.ID).Error; err != nil {
 		t.Fatalf("store extra prompt: %v", err)
 	}
-	tk := createSpawnTicket(t, engine, "DTC", ticket.StatusReady)
+	tk := createSpawnTicket(t, engine, "TICKETBOX", ticket.StatusReady)
 	before := listTicket(t, engine, tk.RecordId)
 
 	launcher.sessions = []spawn.Session{
@@ -411,7 +411,7 @@ func TestSpawnEndpointLaunchesAgentInMostRecentSession(t *testing.T) {
 	if res.TmuxSession != "newest" {
 		t.Fatalf("tmuxSession = %q, want newest", res.TmuxSession)
 	}
-	wantWindowName := "Dtc-" + tk.RecordId[len(tk.RecordId)-8:]
+	wantWindowName := "Ticketbox-" + tk.RecordId[len(tk.RecordId)-8:]
 	if res.WindowName != wantWindowName {
 		t.Fatalf("windowName = %q, want %q", res.WindowName, wantWindowName)
 	}
@@ -439,14 +439,14 @@ func TestSpawnEndpointLaunchesAgentInMostRecentSession(t *testing.T) {
 		t.Fatalf("window workdir = %q, want %q", w.WorkDir, workDir)
 	}
 	wantEnv := []string{
-		"DTC_OPENCODE=" + launcher.opencodePath,
-		"DTC_SESSION_ID=" + res.SessionId,
-		"DTC_PROMPT=" + wantPrompt,
+		"TICKETBOX_OPENCODE=" + launcher.opencodePath,
+		"TICKETBOX_SESSION_ID=" + res.SessionId,
+		"TICKETBOX_PROMPT=" + wantPrompt,
 	}
 	if !slices.Equal(w.Env, wantEnv) {
 		t.Fatalf("window env = %q, want %q", w.Env, wantEnv)
 	}
-	wantCommand := `exec "$DTC_OPENCODE" --session "$DTC_SESSION_ID" --prompt "$DTC_PROMPT"`
+	wantCommand := `exec "$TICKETBOX_OPENCODE" --session "$TICKETBOX_SESSION_ID" --prompt "$TICKETBOX_PROMPT"`
 	if w.Command != wantCommand {
 		t.Fatalf("window command = %q, want %q", w.Command, wantCommand)
 	}
@@ -469,8 +469,8 @@ func TestSpawnEndpointLaunchesAgentInMostRecentSession(t *testing.T) {
 	if len(launcher.windows) != 2 {
 		t.Fatalf("windows after repeat = %d, want 2", len(launcher.windows))
 	}
-	if launcher.windows[1].Env[1] != "DTC_SESSION_ID="+again.Data.SessionId {
-		t.Fatalf("repeat session env = %q, want %q", launcher.windows[1].Env[1], "DTC_SESSION_ID="+again.Data.SessionId)
+	if launcher.windows[1].Env[1] != "TICKETBOX_SESSION_ID="+again.Data.SessionId {
+		t.Fatalf("repeat session env = %q, want %q", launcher.windows[1].Env[1], "TICKETBOX_SESSION_ID="+again.Data.SessionId)
 	}
 
 	after := listTicket(t, engine, tk.RecordId)
@@ -499,8 +499,8 @@ func TestSpawnEndpointMapsWindowCreationFailureToSpawnFailed(t *testing.T) {
 	withSpawnLauncher(t, launcher)
 
 	dir := t.TempDir()
-	createSpawnHomeOption(t, engine, "dtc", dir, "")
-	tk := createSpawnTicket(t, engine, "dtc", ticket.StatusReady)
+	createSpawnHomeOption(t, engine, "ticketbox", dir, "")
+	tk := createSpawnTicket(t, engine, "ticketbox", ticket.StatusReady)
 	launcher.sessions = []spawn.Session{{Name: "dev", Activity: 1}}
 	launcher.windowErr = errors.New("can't find session")
 
@@ -543,7 +543,7 @@ func TestSpawnEndpointOmitsEmptyExtraPromptLine(t *testing.T) {
 				"Update the ticket as \"followed\" with remark.\n" +
 				"Once you are done, set the ticket from ticketbox as done with remark."
 			last := launcher.windows[len(launcher.windows)-1]
-			wantPromptEnv := "DTC_PROMPT=" + wantPrompt
+			wantPromptEnv := "TICKETBOX_PROMPT=" + wantPrompt
 			if len(last.Env) < 3 || last.Env[2] != wantPromptEnv {
 				t.Fatalf("prompt env = %q, want %q", last.Env, wantPromptEnv)
 			}
@@ -558,8 +558,8 @@ func TestSpawnEndpointBreaksSessionTiesByLastAttachedCreatedAndName(t *testing.T
 	withSpawnLauncher(t, launcher)
 
 	dir := t.TempDir()
-	createSpawnHomeOption(t, engine, "dtc", dir, "")
-	tk := createSpawnTicket(t, engine, "dtc", ticket.StatusReady)
+	createSpawnHomeOption(t, engine, "ticketbox", dir, "")
+	tk := createSpawnTicket(t, engine, "ticketbox", ticket.StatusReady)
 
 	cases := []struct {
 		name     string

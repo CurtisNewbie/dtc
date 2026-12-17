@@ -95,7 +95,7 @@
   // Save an existing ticket's unsaved edit
   func SaveTicketEdit(rail miso.Rail, req SaveTicketEditReq) (TicketEditEntry, error) {
   	var res miso.GnResp[TicketEditEntry]
-  	err := miso.NewDynClient(rail, "/edit-draft/ticket/save", "dtc").
+  	err := miso.NewDynClient(rail, "/edit-draft/ticket/save", "ticketbox").
   		PostJson(req).
   		Json(&res)
   	if err != nil {
@@ -156,7 +156,7 @@
 
   saveTicketEdit() {
     let req: SaveTicketEditReq | null = null;
-    this.http.post<any>(`/dtc/edit-draft/ticket/save`, req)
+    this.http.post<any>(`/ticketbox/edit-draft/ticket/save`, req)
       .subscribe({
         next: (resp) => {
           if (resp.error) {
@@ -223,7 +223,7 @@
   // Get an existing ticket's unsaved edit
   func GetTicketEdit(rail miso.Rail, ticketId string) (*TicketEditEntry, error) {
   	var res miso.GnResp[*TicketEditEntry]
-  	err := miso.NewDynClient(rail, "/edit-draft/ticket", "dtc").
+  	err := miso.NewDynClient(rail, "/edit-draft/ticket", "ticketbox").
   		AddQuery("ticketId", ticketId).
   		Get().
   		Json(&res)
@@ -274,7 +274,7 @@
 
   getTicketEdit() {
     let ticketId: any | null = null;
-    this.http.get<any>(`/dtc/edit-draft/ticket?ticketId=${ticketId}`)
+    this.http.get<any>(`/ticketbox/edit-draft/ticket?ticketId=${ticketId}`)
       .subscribe({
         next: (resp) => {
           if (resp.error) {
@@ -320,7 +320,7 @@
   // Discard an existing ticket's unsaved edit
   func DiscardTicketEdit(rail miso.Rail, req DiscardTicketEditReq) (EmptyRes, error) {
   	var res miso.GnResp[EmptyRes]
-  	err := miso.NewDynClient(rail, "/edit-draft/ticket/discard", "dtc").
+  	err := miso.NewDynClient(rail, "/edit-draft/ticket/discard", "ticketbox").
   		PostJson(req).
   		Json(&res)
   	if err != nil {
@@ -357,7 +357,7 @@
 
   discardTicketEdit() {
     let req: DiscardTicketEditReq | null = null;
-    this.http.post<any>(`/dtc/edit-draft/ticket/discard`, req)
+    this.http.post<any>(`/ticketbox/edit-draft/ticket/discard`, req)
       .subscribe({
         next: (resp) => {
           if (resp.error) {
@@ -427,7 +427,7 @@
   // List existing ticket unsaved edits
   func ListTicketEdits(rail miso.Rail) (ListTicketEditsRes, error) {
   	var res miso.GnResp[ListTicketEditsRes]
-  	err := miso.NewDynClient(rail, "/edit-draft/ticket/list", "dtc").
+  	err := miso.NewDynClient(rail, "/edit-draft/ticket/list", "ticketbox").
   		Get().
   		Json(&res)
   	if err != nil {
@@ -481,7 +481,7 @@
   ) {}
 
   listTicketEdits() {
-    this.http.get<any>(`/dtc/edit-draft/ticket/list`)
+    this.http.get<any>(`/ticketbox/edit-draft/ticket/list`)
       .subscribe({
         next: (resp) => {
           if (resp.error) {
@@ -566,7 +566,7 @@
   // Save a new ticket's unsaved edit
   func SaveNewTicketEdit(rail miso.Rail, req SaveNewTicketEditReq) (NewTicketEditEntry, error) {
   	var res miso.GnResp[NewTicketEditEntry]
-  	err := miso.NewDynClient(rail, "/edit-draft/new/save", "dtc").
+  	err := miso.NewDynClient(rail, "/edit-draft/new/save", "ticketbox").
   		PostJson(req).
   		Json(&res)
   	if err != nil {
@@ -627,7 +627,7 @@
 
   saveNewTicketEdit() {
     let req: SaveNewTicketEditReq | null = null;
-    this.http.post<any>(`/dtc/edit-draft/new/save`, req)
+    this.http.post<any>(`/ticketbox/edit-draft/new/save`, req)
       .subscribe({
         next: (resp) => {
           if (resp.error) {
@@ -697,7 +697,7 @@
   // List new ticket unsaved edits
   func ListNewTicketEdits(rail miso.Rail) (ListNewTicketEditsRes, error) {
   	var res miso.GnResp[ListNewTicketEditsRes]
-  	err := miso.NewDynClient(rail, "/edit-draft/new/list", "dtc").
+  	err := miso.NewDynClient(rail, "/edit-draft/new/list", "ticketbox").
   		Get().
   		Json(&res)
   	if err != nil {
@@ -751,7 +751,7 @@
   ) {}
 
   listNewTicketEdits() {
-    this.http.get<any>(`/dtc/edit-draft/new/list`)
+    this.http.get<any>(`/ticketbox/edit-draft/new/list`)
       .subscribe({
         next: (resp) => {
           if (resp.error) {
@@ -797,7 +797,7 @@
   // Discard a new ticket's unsaved edit
   func DiscardNewTicketEdit(rail miso.Rail, req DiscardNewTicketEditReq) (EmptyRes, error) {
   	var res miso.GnResp[EmptyRes]
-  	err := miso.NewDynClient(rail, "/edit-draft/new/discard", "dtc").
+  	err := miso.NewDynClient(rail, "/edit-draft/new/discard", "ticketbox").
   		PostJson(req).
   		Json(&res)
   	if err != nil {
@@ -834,7 +834,7 @@
 
   discardNewTicketEdit() {
     let req: DiscardNewTicketEditReq | null = null;
-    this.http.post<any>(`/dtc/edit-draft/new/discard`, req)
+    this.http.post<any>(`/ticketbox/edit-draft/new/discard`, req)
       .subscribe({
         next: (resp) => {
           if (resp.error) {
@@ -901,7 +901,7 @@
   // List active Home Options, paged and searched
   func ListHomeOptions(rail miso.Rail, page string, size string, q string) (ListHomeOptionRes, error) {
   	var res miso.GnResp[ListHomeOptionRes]
-  	err := miso.NewDynClient(rail, "/home-option/list", "dtc").
+  	err := miso.NewDynClient(rail, "/home-option/list", "ticketbox").
   		AddQuery("page", page).
   		AddQuery("size", size).
   		AddQuery("q", q).
@@ -956,7 +956,7 @@
     let page: any | null = null;
     let size: any | null = null;
     let q: any | null = null;
-    this.http.get<any>(`/dtc/home-option/list?page=${page}&size=${size}&q=${q}`)
+    this.http.get<any>(`/ticketbox/home-option/list?page=${page}&size=${size}&q=${q}`)
       .subscribe({
         next: (resp) => {
           if (resp.error) {
@@ -1018,7 +1018,7 @@
   // Create a Home Option
   func CreateHomeOption(rail miso.Rail, req CreateHomeOptionReq) (Entry, error) {
   	var res miso.GnResp[Entry]
-  	err := miso.NewDynClient(rail, "/home-option/create", "dtc").
+  	err := miso.NewDynClient(rail, "/home-option/create", "ticketbox").
   		PostJson(req).
   		Json(&res)
   	if err != nil {
@@ -1066,7 +1066,7 @@
 
   createHomeOption() {
     let req: CreateHomeOptionReq | null = null;
-    this.http.post<any>(`/dtc/home-option/create`, req)
+    this.http.post<any>(`/ticketbox/home-option/create`, req)
       .subscribe({
         next: (resp) => {
           if (resp.error) {
@@ -1130,7 +1130,7 @@
   // Update an active Home Option
   func UpdateHomeOption(rail miso.Rail, req UpdateHomeOptionReq) (Entry, error) {
   	var res miso.GnResp[Entry]
-  	err := miso.NewDynClient(rail, "/home-option/update", "dtc").
+  	err := miso.NewDynClient(rail, "/home-option/update", "ticketbox").
   		PostJson(req).
   		Json(&res)
   	if err != nil {
@@ -1179,7 +1179,7 @@
 
   updateHomeOption() {
     let req: UpdateHomeOptionReq | null = null;
-    this.http.post<any>(`/dtc/home-option/update`, req)
+    this.http.post<any>(`/ticketbox/home-option/update`, req)
       .subscribe({
         next: (resp) => {
           if (resp.error) {
@@ -1237,7 +1237,7 @@
   // Delete a Home Option
   func DeleteHomeOption(rail miso.Rail, req HomeOptionIDReq) (Entry, error) {
   	var res miso.GnResp[Entry]
-  	err := miso.NewDynClient(rail, "/home-option/delete", "dtc").
+  	err := miso.NewDynClient(rail, "/home-option/delete", "ticketbox").
   		PostJson(req).
   		Json(&res)
   	if err != nil {
@@ -1283,7 +1283,7 @@
 
   deleteHomeOption() {
     let req: HomeOptionIDReq | null = null;
-    this.http.post<any>(`/dtc/home-option/delete`, req)
+    this.http.post<any>(`/ticketbox/home-option/delete`, req)
       .subscribe({
         next: (resp) => {
           if (resp.error) {
@@ -1330,7 +1330,7 @@
   // Upload a Ticket Image as multipart/form-data with one file part (PNG, JPEG, GIF or WebP up to 10 MiB); returns unbound Ticket Image metadata {id, filename, contentType, size, url} in the standard JSON envelope
   func UploadTicketImage(rail miso.Rail) (TicketImage, error) {
   	var res miso.GnResp[TicketImage]
-  	err := miso.NewDynClient(rail, "/ticket/image", "dtc").
+  	err := miso.NewDynClient(rail, "/ticket/image", "ticketbox").
   		Post(nil).
   		Json(&res)
   	if err != nil {
@@ -1363,7 +1363,7 @@
   ) {}
 
   uploadTicketImage() {
-    this.http.post<TicketImage>(`/dtc/ticket/image`, null)
+    this.http.post<TicketImage>(`/ticketbox/ticket/image`, null)
       .subscribe({
         next: (resp) => {
         },
@@ -1390,7 +1390,7 @@
   // Download a Ticket Image's raw bytes with its stored Content-Type, Content-Length and inline Content-Disposition; failures use the standard JSON envelope. Every Ticket entry lists images[] ordered by position, each with relative url /ticket/image?id=<id>; an agent downloads each image by resolving its url against the box base URL and curling it into a temporary folder, e.g. curl -s 'http://127.0.0.1:7788/ticket/image?id=<id>' -o <tmp>/<filename>.
   func DownloadTicketImage(rail miso.Rail, id string) error {
   	var res miso.GnResp[any]
-  	err := miso.NewDynClient(rail, "/ticket/image", "dtc").
+  	err := miso.NewDynClient(rail, "/ticket/image", "ticketbox").
   		AddQuery("id", id).
   		Get().
   		Json(&res)
@@ -1413,7 +1413,7 @@
 
   downloadTicketImage() {
     let id: any | null = null;
-    this.http.get<any>(`/dtc/ticket/image?id=${id}`)
+    this.http.get<any>(`/ticketbox/ticket/image?id=${id}`)
       .subscribe({
         next: () => {
         },
@@ -1466,7 +1466,7 @@
   // Spawn an agent on a ready ticket
   func SpawnTicket(rail miso.Rail, req SpawnTicketReq) (Result, error) {
   	var res miso.GnResp[Result]
-  	err := miso.NewDynClient(rail, "/ticket/spawn", "dtc").
+  	err := miso.NewDynClient(rail, "/ticket/spawn", "ticketbox").
   		PostJson(req).
   		Json(&res)
   	if err != nil {
@@ -1512,7 +1512,7 @@
 
   spawnTicket() {
     let req: SpawnTicketReq | null = null;
-    this.http.post<any>(`/dtc/ticket/spawn`, req)
+    this.http.post<any>(`/ticketbox/ticket/spawn`, req)
       .subscribe({
         next: (resp) => {
           if (resp.error) {
@@ -1542,7 +1542,7 @@
   // Stream Ticket change signals
   func TicketEvents(rail miso.Rail) error {
   	var res miso.GnResp[any]
-  	err := miso.NewDynClient(rail, "/ticket/events", "dtc").
+  	err := miso.NewDynClient(rail, "/ticket/events", "ticketbox").
   		Get().
   		Json(&res)
   	if err != nil {
@@ -1563,7 +1563,7 @@
   ) {}
 
   ticketEvents() {
-    this.http.get<any>(`/dtc/ticket/events`)
+    this.http.get<any>(`/ticketbox/ticket/events`)
       .subscribe({
         next: () => {
         },
@@ -1653,7 +1653,7 @@
   // Create a ticket in draft or ready
   func CreateTicket(rail miso.Rail, req CreateTicketReq) (Entry, error) {
   	var res miso.GnResp[Entry]
-  	err := miso.NewDynClient(rail, "/ticket/create", "dtc").
+  	err := miso.NewDynClient(rail, "/ticket/create", "ticketbox").
   		PostJson(req).
   		Json(&res)
   	if err != nil {
@@ -1719,7 +1719,7 @@
 
   createTicket() {
     let req: CreateTicketReq | null = null;
-    this.http.post<any>(`/dtc/ticket/create`, req)
+    this.http.post<any>(`/ticketbox/ticket/create`, req)
       .subscribe({
         next: (resp) => {
           if (resp.error) {
@@ -1810,7 +1810,7 @@
   // Move a ticket to another status
   func StatusTicket(rail miso.Rail, req StatusTicketReq) (Entry, error) {
   	var res miso.GnResp[Entry]
-  	err := miso.NewDynClient(rail, "/ticket/status", "dtc").
+  	err := miso.NewDynClient(rail, "/ticket/status", "ticketbox").
   		PostJson(req).
   		Json(&res)
   	if err != nil {
@@ -1874,7 +1874,7 @@
 
   statusTicket() {
     let req: StatusTicketReq | null = null;
-    this.http.post<any>(`/dtc/ticket/status`, req)
+    this.http.post<any>(`/ticketbox/ticket/status`, req)
       .subscribe({
         next: (resp) => {
           if (resp.error) {
@@ -1969,7 +1969,7 @@
   // Edit a ticket title, home and description; omitted or null imageIds keeps attached Ticket Images, [] removes all, a list replaces the ordered set
   func UpdateTicket(rail miso.Rail, req UpdateTicketReq) (Entry, error) {
   	var res miso.GnResp[Entry]
-  	err := miso.NewDynClient(rail, "/ticket/update", "dtc").
+  	err := miso.NewDynClient(rail, "/ticket/update", "ticketbox").
   		PostJson(req).
   		Json(&res)
   	if err != nil {
@@ -2035,7 +2035,7 @@
 
   updateTicket() {
     let req: UpdateTicketReq | null = null;
-    this.http.post<any>(`/dtc/ticket/update`, req)
+    this.http.post<any>(`/ticketbox/ticket/update`, req)
       .subscribe({
         next: (resp) => {
           if (resp.error) {
@@ -2087,7 +2087,7 @@
   // Append a comment to a ticket
   func CommentTicket(rail miso.Rail, req CommentTicketReq) (Comment, error) {
   	var res miso.GnResp[Comment]
-  	err := miso.NewDynClient(rail, "/ticket/comment", "dtc").
+  	err := miso.NewDynClient(rail, "/ticket/comment", "ticketbox").
   		PostJson(req).
   		Json(&res)
   	if err != nil {
@@ -2130,7 +2130,7 @@
 
   commentTicket() {
     let req: CommentTicketReq | null = null;
-    this.http.post<any>(`/dtc/ticket/comment`, req)
+    this.http.post<any>(`/ticketbox/ticket/comment`, req)
       .subscribe({
         next: (resp) => {
           if (resp.error) {
@@ -2179,7 +2179,7 @@
   // List a ticket's comments, newest first
   func ListTicketComments(rail miso.Rail, id string) (ListTicketCommentsRes, error) {
   	var res miso.GnResp[ListTicketCommentsRes]
-  	err := miso.NewDynClient(rail, "/ticket/comments", "dtc").
+  	err := miso.NewDynClient(rail, "/ticket/comments", "ticketbox").
   		AddQuery("id", id).
   		Get().
   		Json(&res)
@@ -2222,7 +2222,7 @@
 
   listTicketComments() {
     let id: any | null = null;
-    this.http.get<any>(`/dtc/ticket/comments?id=${id}`)
+    this.http.get<any>(`/ticketbox/ticket/comments?id=${id}`)
       .subscribe({
         next: (resp) => {
           if (resp.error) {
@@ -2335,7 +2335,7 @@
   // List tickets, paged and filtered
   func ListTickets(rail miso.Rail, page string, size string, q string, home string, status string) (ListTicketRes, error) {
   	var res miso.GnResp[ListTicketRes]
-  	err := miso.NewDynClient(rail, "/ticket/list", "dtc").
+  	err := miso.NewDynClient(rail, "/ticket/list", "ticketbox").
   		AddQuery("page", page).
   		AddQuery("size", size).
   		AddQuery("q", q).
@@ -2419,7 +2419,7 @@
     let q: any | null = null;
     let home: any | null = null;
     let status: any | null = null;
-    this.http.get<any>(`/dtc/ticket/list?page=${page}&size=${size}&q=${q}&home=${home}&status=${status}`)
+    this.http.get<any>(`/ticketbox/ticket/list?page=${page}&size=${size}&q=${q}&home=${home}&status=${status}`)
       .subscribe({
         next: (resp) => {
           if (resp.error) {
@@ -2532,7 +2532,7 @@
   // List deleted tickets, paged and filtered
   func ListDeletedTickets(rail miso.Rail, page string, size string, q string, home string, status string) (ListTicketRes, error) {
   	var res miso.GnResp[ListTicketRes]
-  	err := miso.NewDynClient(rail, "/ticket/deleted", "dtc").
+  	err := miso.NewDynClient(rail, "/ticket/deleted", "ticketbox").
   		AddQuery("page", page).
   		AddQuery("size", size).
   		AddQuery("q", q).
@@ -2616,7 +2616,7 @@
     let q: any | null = null;
     let home: any | null = null;
     let status: any | null = null;
-    this.http.get<any>(`/dtc/ticket/deleted?page=${page}&size=${size}&q=${q}&home=${home}&status=${status}`)
+    this.http.get<any>(`/ticketbox/ticket/deleted?page=${page}&size=${size}&q=${q}&home=${home}&status=${status}`)
       .subscribe({
         next: (resp) => {
           if (resp.error) {
@@ -2703,7 +2703,7 @@
   // Delete a ticket
   func DeleteTicket(rail miso.Rail, req TicketIDReq) (Entry, error) {
   	var res miso.GnResp[Entry]
-  	err := miso.NewDynClient(rail, "/ticket/delete", "dtc").
+  	err := miso.NewDynClient(rail, "/ticket/delete", "ticketbox").
   		PostJson(req).
   		Json(&res)
   	if err != nil {
@@ -2765,7 +2765,7 @@
 
   deleteTicket() {
     let req: TicketIDReq | null = null;
-    this.http.post<any>(`/dtc/ticket/delete`, req)
+    this.http.post<any>(`/ticketbox/ticket/delete`, req)
       .subscribe({
         next: (resp) => {
           if (resp.error) {
@@ -2852,7 +2852,7 @@
   // Restore a deleted ticket
   func RestoreTicket(rail miso.Rail, req TicketIDReq) (Entry, error) {
   	var res miso.GnResp[Entry]
-  	err := miso.NewDynClient(rail, "/ticket/restore", "dtc").
+  	err := miso.NewDynClient(rail, "/ticket/restore", "ticketbox").
   		PostJson(req).
   		Json(&res)
   	if err != nil {
@@ -2914,7 +2914,7 @@
 
   restoreTicket() {
     let req: TicketIDReq | null = null;
-    this.http.post<any>(`/dtc/ticket/restore`, req)
+    this.http.post<any>(`/ticketbox/ticket/restore`, req)
       .subscribe({
         next: (resp) => {
           if (resp.error) {

@@ -1,17 +1,17 @@
 ---
 name: ticketbox
-description: Read and move tickets in the local dtc ticketbox over HTTP — list the ready ones, take one into followed, finish it into done, hand a bad one back to ready, or append comments at key stages. Use this whenever the user mentions the ticketbox, the ticket box or dtc, talks about ready/draft/followed/done tickets, asks what is ready to pick up, asks you to start, take, follow or finish a ticket, asks you to comment on a ticket, or gives a ticket record id, even when they never name the API. Not for remote trackers such as Jira or GitHub issues.
+description: Read and move tickets in the local ticketbox over HTTP — list the ready ones, take one into followed, finish it into done, hand a bad one back to ready, or append comments at key stages. Use this whenever the user mentions ticketbox or the ticket box, talks about ready/draft/followed/done tickets, asks what is ready to pick up, asks you to start, take, follow or finish a ticket, asks you to comment on a ticket, or gives a ticket record id, even when they never name the API. Not for remote trackers such as Jira or GitHub issues.
 ---
 
 # Ticket box
 
-dtc is a local ticket box. One ticket records an idea together with the approach already decided for
+ticketbox is a local ticket box. One ticket records an idea together with the approach already decided for
 working on it: `title`, `home` (the repo it belongs to), `description` (the approach) and `status`.
 Agents read tickets here, move them along and append comments; the user creates them.
 
 Base URL is `http://127.0.0.1:7788` unless `conf.yml` sets another port. There is no auth. Every
 response is `{errorCode, msg, error, data}`, and `error: true` means the call failed. A refused
-connection means the box is not running — ask the user to start it (`go run .` in the dtc repo)
+connection means the box is not running — ask the user to start it (`go run .` in the ticketbox repo)
 instead of starting a server yourself.
 
 Lifecycle:
@@ -119,7 +119,7 @@ Append a stage comment at each key point so the ticket alone shows the work's pr
 - **Review started** — review of the change begins (for example,
   `Review started: branch ticketbox-comments`).
 - **Handover ready** — the change is ready for user review (for example,
-  `Handover ready: branch ticketbox-comments, worktree ../dtc-ticketbox-comments`).
+  `Handover ready: branch ticketbox-comments, worktree ../ticketbox-ticketbox-comments`).
 - **Merged** — the change lands (for example, `Merged: ticketbox-comments into main`).
 
 Write the stage and the most useful reference — a spec or plan path, branch, worktree, or merge
@@ -198,7 +198,7 @@ restore. Ticket Image bytes and metadata are immutable after upload; comments st
 
 `/ticket/create`, `/ticket/update`, `/ticket/delete` and `/ticket/restore` exist but belong to the
 user's side of the box; reach for them only when the user asks for that specific change.
-`doc/api.md` in the dtc repo documents them and the Ticket Image endpoints.
+`doc/api.md` in the ticketbox repo documents them and the Ticket Image endpoints.
 
 ## Failures
 

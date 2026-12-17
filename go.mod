@@ -1,4 +1,4 @@
-module github.com/CurtisNewbie/dtc
+module github.com/CurtisNewbie/ticketbox
 
 go 1.26.5
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Seam: scripts/install.sh CLI — installs Dtc.app into a destination directory.
+# Seam: scripts/install.sh CLI — installs Ticketbox.app into a destination directory.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -19,8 +19,8 @@ assert_exec() {
 
 assert_bundle() {
     local app="$1" label="$2"
-    assert_exec "$app/Contents/MacOS/dtc-app" "$label desktop executable"
-    assert_exec "$app/Contents/MacOS/dtc" "$label backend executable"
+    assert_exec "$app/Contents/MacOS/ticketbox-app" "$label desktop executable"
+    assert_exec "$app/Contents/MacOS/ticketbox" "$label backend executable"
     [ -f "$app/Contents/Info.plist" ] || die "$label Info.plist: missing file $app/Contents/Info.plist"
     codesign --verify --deep --strict "$app" || die "$label codesign --verify failed for $app"
 }
@@ -41,16 +41,16 @@ DEST="$TMP/apps"
 mkdir -p "$DEST"
 out="$(cd "$TMP" && bash "$INSTALL" "$DEST" 2>"$TMP/install.err")" ||
     die "install into temp destination failed: $(cat "$TMP/install.err")"
-[ "$out" = "$DEST/Dtc.app" ] || die "printed installed path: got '$out', want '$DEST/Dtc.app'"
+[ "$out" = "$DEST/Ticketbox.app" ] || die "printed installed path: got '$out', want '$DEST/Ticketbox.app'"
 
-APP="$DEST/Dtc.app"
+APP="$DEST/Ticketbox.app"
 assert_bundle "$APP" "installed bundle"
 
 mkdir -p "$APP/Contents/Resources"
 : > "$APP/Contents/Resources/stale-file"
 out="$(cd "$TMP" && bash "$INSTALL" "$DEST" 2>"$TMP/reinstall.err")" ||
     die "reinstall over existing bundle failed: $(cat "$TMP/reinstall.err")"
-[ "$out" = "$DEST/Dtc.app" ] || die "reinstall printed installed path: got '$out', want '$DEST/Dtc.app'"
+[ "$out" = "$DEST/Ticketbox.app" ] || die "reinstall printed installed path: got '$out', want '$DEST/Ticketbox.app'"
 [ ! -e "$APP/Contents/Resources/stale-file" ] || die "reinstall: stale file remained at $APP/Contents/Resources/stale-file"
 assert_bundle "$APP" "reinstalled bundle"
 
@@ -77,18 +77,18 @@ grep -qi usage "$TMP/args.err" || die "extra arguments: error is not a usage err
 
 FAKE="$TMP/fake-repo"
 FAIL_DEST="$TMP/fail-dest"
-mkdir -p "$FAKE/scripts" "$FAIL_DEST/Dtc.app"
+mkdir -p "$FAKE/scripts" "$FAIL_DEST/Ticketbox.app"
 cp "$INSTALL" "$FAKE/scripts/install.sh"
 cat > "$FAKE/scripts/build-app.sh" <<'STUB'
 #!/usr/bin/env bash
 echo "stub build failure" >&2
 exit 1
 STUB
-: > "$FAIL_DEST/Dtc.app/old-marker"
+: > "$FAIL_DEST/Ticketbox.app/old-marker"
 if out="$(cd "$TMP" && bash "$FAKE/scripts/install.sh" "$FAIL_DEST" 2>"$TMP/build-fail.err")"; then
     die "failed build: expected non-zero exit"
 fi
 [ -z "$out" ] || die "failed build: unexpected stdout '$out'"
-[ -f "$FAIL_DEST/Dtc.app/old-marker" ] || die "failed build: destination modified, missing $FAIL_DEST/Dtc.app/old-marker"
+[ -f "$FAIL_DEST/Ticketbox.app/old-marker" ] || die "failed build: destination modified, missing $FAIL_DEST/Ticketbox.app/old-marker"
 
 echo "install test passed"

@@ -3,7 +3,7 @@ package main
 import (
 	_ "embed"
 
-	"github.com/CurtisNewbie/dtc/internal/server"
+	"github.com/CurtisNewbie/ticketbox/internal/server"
 )
 
 //go:embed conf.yml

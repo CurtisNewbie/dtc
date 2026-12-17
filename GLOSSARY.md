@@ -1,4 +1,4 @@
-# dtc
+# ticketbox
 
 A local ticket box: it keeps ideas that already have a decided way of being worked on, so they are
 not forgotten.

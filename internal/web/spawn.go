@@ -1,7 +1,7 @@
 package web
 
 import (
-	"github.com/CurtisNewbie/dtc/internal/spawn"
+	"github.com/CurtisNewbie/ticketbox/internal/spawn"
 	"github.com/curtisnewbie/miso/middleware/sqlite"
 	"github.com/curtisnewbie/miso/miso"
 )

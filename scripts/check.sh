@@ -7,6 +7,7 @@ go build ./...
 go test ./...
 bash scripts/build-app-test.sh
 bash scripts/install-test.sh
+bash scripts/rename-dtc-to-ticketbox-test.sh
 
 if command -v misoapi >/dev/null 2>&1; then
 	before=$(shasum internal/web/misoapi_generated.go doc/api.md)

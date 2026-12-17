@@ -4,7 +4,48 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
 const logic = require('../internal/static/static/ticket-logic.js');
+
+test('browser global exposes TicketboxTicketLogic and not DtcTicketLogic without CommonJS', () => {
+  const source = fs.readFileSync(
+    path.join(__dirname, '..', 'internal/static/static/ticket-logic.js'),
+    'utf8'
+  );
+  const sandbox = {};
+  vm.runInNewContext(source, sandbox);
+  assert.equal(sandbox.DtcTicketLogic, undefined);
+  assert.equal(typeof sandbox.TicketboxTicketLogic, 'object');
+  assert.equal(typeof sandbox.TicketboxTicketLogic.resolveTheme, 'function');
+  assert.equal(sandbox.TicketboxTicketLogic.THEME_KEY, 'ticketbox.theme');
+});
+
+test('embedded frontend uses ticketbox storage keys and no dtc storage key literals', () => {
+  const indexSource = fs.readFileSync(
+    path.join(__dirname, '..', 'internal/static/static/index.htm'),
+    'utf8'
+  );
+  const logicSource = fs.readFileSync(
+    path.join(__dirname, '..', 'internal/static/static/ticket-logic.js'),
+    'utf8'
+  );
+  const indexKeys = [
+    'ticketbox.ticket-edit.',
+    'ticketbox.ticket-edit-del',
+    'ticketbox.new-ticket-edit.',
+    'ticketbox.new-ticket-edit-del',
+    'ticketbox.draft.new',
+    'ticketbox.draft.ticket.'
+  ];
+  indexKeys.forEach((key) => {
+    assert.ok(indexSource.includes("'" + key + "'"), key);
+  });
+  assert.ok(logicSource.includes("'ticketbox.theme'"));
+  assert.equal(/['"]dtc\./.test(indexSource), false);
+  assert.equal(/['"]dtc\./.test(logicSource), false);
+});
 
 test('default list page size is 15 and URL builders emit it', () => {
   assert.equal(logic.DEFAULT_LIST_PAGE_SIZE, 15);
@@ -208,7 +249,7 @@ test('statusTone maps the five statuses and falls back to gray', () => {
 });
 
 test('homeOptionSearchKeyword trims input and treats missing values as empty', () => {
-  assert.equal(logic.homeOptionSearchKeyword('  DTC  '), 'DTC');
+  assert.equal(logic.homeOptionSearchKeyword('  TICKETBOX  '), 'TICKETBOX');
   assert.equal(logic.homeOptionSearchKeyword('   '), '');
   assert.equal(logic.homeOptionSearchKeyword(''), '');
   assert.equal(logic.homeOptionSearchKeyword(null), '');
@@ -216,8 +257,8 @@ test('homeOptionSearchKeyword trims input and treats missing values as empty', (
 });
 
 test('homeOptionSearchEligible fires only for a non-empty trimmed keyword', () => {
-  assert.equal(logic.homeOptionSearchEligible('dtc'), true);
-  assert.equal(logic.homeOptionSearchEligible('  dtc  '), true);
+  assert.equal(logic.homeOptionSearchEligible('ticketbox'), true);
+  assert.equal(logic.homeOptionSearchEligible('  ticketbox  '), true);
   assert.equal(logic.homeOptionSearchEligible(''), false);
   assert.equal(logic.homeOptionSearchEligible('   '), false);
   assert.equal(logic.homeOptionSearchEligible(null), false);
@@ -227,12 +268,12 @@ test('homeOptionSearchEligible fires only for a non-empty trimmed keyword', () =
 test('homeOptionListUrl encodes paging and only includes a trimmed non-empty keyword', () => {
   assert.equal(logic.homeOptionListUrl(1, 20, ''), '/home-option/list?page=1&size=20');
   assert.equal(logic.homeOptionListUrl(1, 20, '   '), '/home-option/list?page=1&size=20');
-  assert.equal(logic.homeOptionListUrl(2, 50, '  DTC  '), '/home-option/list?page=2&size=50&q=DTC');
+  assert.equal(logic.homeOptionListUrl(2, 50, '  TICKETBOX  '), '/home-option/list?page=2&size=50&q=TICKETBOX');
   assert.equal(logic.homeOptionListUrl(1, 20, '100%_\\'), '/home-option/list?page=1&size=20&q=100%25_%5C');
 });
 
 test('homeOptionListData normalizes the page payload and keeps entries as an array', () => {
-  const entries = [{ id: 'a', name: 'dtc', createdAt: 1, updatedAt: 2 }];
+  const entries = [{ id: 'a', name: 'ticketbox', createdAt: 1, updatedAt: 2 }];
   assert.deepEqual(logic.homeOptionListData({
     page: 2,
     size: 50,
@@ -256,31 +297,31 @@ test('homeOptionListData normalizes the page payload and keeps entries as an arr
 });
 
 test('homeOptionRenameConfirm names the target and consequence', () => {
-  const confirm = logic.homeOptionRenameConfirm('dtc', 'portal');
+  const confirm = logic.homeOptionRenameConfirm('ticketbox', 'portal');
   assert.equal(confirm.title, 'Rename Home Option');
   assert.equal(confirm.okLabel, 'Rename');
-  assert.match(confirm.message, /"dtc"/);
+  assert.match(confirm.message, /"ticketbox"/);
   assert.match(confirm.message, /"portal"/);
   assert.match(confirm.message, /existing tickets/i);
 });
 
 test('homeOptionDeleteConfirm names the target and permanent consequence', () => {
-  const confirm = logic.homeOptionDeleteConfirm('dtc');
+  const confirm = logic.homeOptionDeleteConfirm('ticketbox');
   assert.equal(confirm.title, 'Delete Home Option');
   assert.equal(confirm.okLabel, 'Delete');
-  assert.match(confirm.message, /"dtc"/);
+  assert.match(confirm.message, /"ticketbox"/);
   assert.match(confirm.message, /permanently/i);
   assert.match(confirm.message, /existing tickets/i);
 });
 
 test('homeOptionPayload trims fields and builds create and update payloads', () => {
   assert.deepEqual(
-    logic.homeOptionPayload('', '  DTC  ', '  /Users/me/dtc  ', '  line one\nline two  '),
-    { name: 'DTC', absolutePath: '/Users/me/dtc', extraPrompt: 'line one\nline two' }
+    logic.homeOptionPayload('', '  TICKETBOX  ', '  /Users/me/ticketbox  ', '  line one\nline two  '),
+    { name: 'TICKETBOX', absolutePath: '/Users/me/ticketbox', extraPrompt: 'line one\nline two' }
   );
-  assert.deepEqual(logic.homeOptionPayload('id1', 'DTC', '', '   '), {
+  assert.deepEqual(logic.homeOptionPayload('id1', 'TICKETBOX', '', '   '), {
     id: 'id1',
-    name: 'DTC',
+    name: 'TICKETBOX',
     absolutePath: '',
     extraPrompt: ''
   });
@@ -292,17 +333,17 @@ test('homeOptionPayload trims fields and builds create and update payloads', () 
 });
 
 test('homeOptionFormUnchanged compares trimmed fields against the stored option', () => {
-  const entry = { name: 'dtc', absolutePath: '/Users/me/dtc', extraPrompt: 'line one\nline two' };
-  assert.equal(logic.homeOptionFormUnchanged(entry, ' dtc ', ' /Users/me/dtc ', ' line one\nline two '), true);
-  assert.equal(logic.homeOptionFormUnchanged(entry, 'portal', '/Users/me/dtc', 'line one\nline two'), false);
-  assert.equal(logic.homeOptionFormUnchanged(entry, 'dtc', '/other', 'line one\nline two'), false);
-  assert.equal(logic.homeOptionFormUnchanged(entry, 'dtc', '/Users/me/dtc', ''), false);
-  assert.equal(logic.homeOptionFormUnchanged(null, 'dtc', '', ''), false);
-  assert.equal(logic.homeOptionFormUnchanged({ name: 'dtc' }, 'dtc', ' ', ''), true);
+  const entry = { name: 'ticketbox', absolutePath: '/Users/me/ticketbox', extraPrompt: 'line one\nline two' };
+  assert.equal(logic.homeOptionFormUnchanged(entry, ' ticketbox ', ' /Users/me/ticketbox ', ' line one\nline two '), true);
+  assert.equal(logic.homeOptionFormUnchanged(entry, 'portal', '/Users/me/ticketbox', 'line one\nline two'), false);
+  assert.equal(logic.homeOptionFormUnchanged(entry, 'ticketbox', '/other', 'line one\nline two'), false);
+  assert.equal(logic.homeOptionFormUnchanged(entry, 'ticketbox', '/Users/me/ticketbox', ''), false);
+  assert.equal(logic.homeOptionFormUnchanged(null, 'ticketbox', '', ''), false);
+  assert.equal(logic.homeOptionFormUnchanged({ name: 'ticketbox' }, 'ticketbox', ' ', ''), true);
 });
 
 test('homeOptionAbsolutePath returns the stored path or a blank string', () => {
-  assert.equal(logic.homeOptionAbsolutePath({ absolutePath: '/Users/me/dtc' }), '/Users/me/dtc');
+  assert.equal(logic.homeOptionAbsolutePath({ absolutePath: '/Users/me/ticketbox' }), '/Users/me/ticketbox');
   assert.equal(logic.homeOptionAbsolutePath({ absolutePath: '' }), '');
   assert.equal(logic.homeOptionAbsolutePath({}), '');
   assert.equal(logic.homeOptionAbsolutePath(null), '');
@@ -317,12 +358,12 @@ test('homeOptionExtraPrompt returns the stored prompt or a blank string', () => 
 
 test('homeOptionCopyPrefill clears Name and copies Absolute Path and Extra Prompt', () => {
   assert.deepEqual(logic.homeOptionCopyPrefill({
-    name: 'dtc',
-    absolutePath: '/Users/me/dtc',
+    name: 'ticketbox',
+    absolutePath: '/Users/me/ticketbox',
     extraPrompt: 'line one\nline two'
   }), {
     name: '',
-    absolutePath: '/Users/me/dtc',
+    absolutePath: '/Users/me/ticketbox',
     extraPrompt: 'line one\nline two'
   });
   assert.deepEqual(logic.homeOptionCopyPrefill({ name: 'minimal' }), {
@@ -360,7 +401,7 @@ test('homeAutocompleteUrl returns no request for empty trimmed input and one bou
   assert.equal(logic.homeAutocompleteUrl('   '), '');
   assert.equal(logic.homeAutocompleteUrl(null), '');
   assert.equal(logic.homeAutocompleteUrl(undefined), '');
-  assert.equal(logic.homeAutocompleteUrl('  DTC  '), '/home-option/list?page=1&size=10&q=DTC');
+  assert.equal(logic.homeAutocompleteUrl('  TICKETBOX  '), '/home-option/list?page=1&size=10&q=TICKETBOX');
   assert.equal(logic.homeAutocompleteUrl('100%_\\'), '/home-option/list?page=1&size=10&q=100%25_%5C');
 });
 
@@ -368,16 +409,16 @@ test('homeAutocompleteSuggestions extracts non-empty names in server order', () 
   assert.deepEqual(logic.homeAutocompleteSuggestions({
     homeOptions: [
       { id: 'b', name: 'portal' },
-      { id: 'a', name: 'dtc' }
+      { id: 'a', name: 'ticketbox' }
     ]
-  }), ['portal', 'dtc']);
+  }), ['portal', 'ticketbox']);
   assert.deepEqual(logic.homeAutocompleteSuggestions({
     homeOptions: [
       { id: 'a', name: '' },
-      { id: 'b', name: 'dtc' },
+      { id: 'b', name: 'ticketbox' },
       null
     ]
-  }), ['dtc']);
+  }), ['ticketbox']);
   assert.deepEqual(logic.homeAutocompleteSuggestions(null), []);
   assert.deepEqual(logic.homeAutocompleteSuggestions({}), []);
 });
@@ -404,10 +445,10 @@ test('homeAutocompleteIndex moves through suggestions with wrap-around', () => {
 });
 
 test('homeAutocompleteSelected returns the suggestion name only for an active index', () => {
-  assert.equal(logic.homeAutocompleteSelected(['portal', 'dtc'], 0), 'portal');
-  assert.equal(logic.homeAutocompleteSelected(['portal', 'dtc'], 1), 'dtc');
-  assert.equal(logic.homeAutocompleteSelected(['portal', 'dtc'], -1), '');
-  assert.equal(logic.homeAutocompleteSelected(['portal', 'dtc'], 2), '');
+  assert.equal(logic.homeAutocompleteSelected(['portal', 'ticketbox'], 0), 'portal');
+  assert.equal(logic.homeAutocompleteSelected(['portal', 'ticketbox'], 1), 'ticketbox');
+  assert.equal(logic.homeAutocompleteSelected(['portal', 'ticketbox'], -1), '');
+  assert.equal(logic.homeAutocompleteSelected(['portal', 'ticketbox'], 2), '');
   assert.equal(logic.homeAutocompleteSelected(null, 0), '');
 });
 
@@ -451,14 +492,14 @@ test('ticket table rows map updatedAt to the Updated At cell and omit createdAt'
     id: 't-1',
     title: 'Title',
     status: 'draft',
-    home: 'dtc',
+    home: 'ticketbox',
     createdAt: 1700000000000,
     updatedAt: 1700000060000
   };
   const expected = [
     { key: 'title', kind: logic.CELL_KIND_TEXT, value: 'Title' },
     { key: 'status', kind: logic.CELL_KIND_STATUS, value: 'draft' },
-    { key: 'home', kind: logic.CELL_KIND_TEXT, value: 'dtc' },
+    { key: 'home', kind: logic.CELL_KIND_TEXT, value: 'ticketbox' },
     { key: 'updatedAt', kind: logic.CELL_KIND_TIME, value: 1700000060000 },
     { key: 'actions', kind: logic.CELL_KIND_ACTIONS, value: null }
   ];
@@ -468,12 +509,12 @@ test('ticket table rows map updatedAt to the Updated At cell and omit createdAt'
 
 test('ticketListUrl sends home only when selected for live and deleted lists', () => {
   assert.equal(
-    logic.ticketListUrl('tickets', 2, 20, '  dtc  ', ['ready', 'draft'], ''),
-    '/ticket/list?page=2&size=20&q=dtc&status=ready&status=draft'
+    logic.ticketListUrl('tickets', 2, 20, '  ticketbox  ', ['ready', 'draft'], ''),
+    '/ticket/list?page=2&size=20&q=ticketbox&status=ready&status=draft'
   );
   assert.equal(
-    logic.ticketListUrl('tickets', 3, 20, 'bug', ['ready'], 'dtc'),
-    '/ticket/list?page=3&size=20&q=bug&home=dtc&status=ready'
+    logic.ticketListUrl('tickets', 3, 20, 'bug', ['ready'], 'ticketbox'),
+    '/ticket/list?page=3&size=20&q=bug&home=ticketbox&status=ready'
   );
   assert.equal(
     logic.ticketListUrl('deleted', 1, 20, '', [], ''),
@@ -488,9 +529,9 @@ test('ticketListUrl sends home only when selected for live and deleted lists', (
 test('ticket filters count a home selection as active and reset clears every filter', () => {
   assert.equal(logic.ticketFiltersActive('', [], ''), false);
   assert.equal(logic.ticketFiltersActive('   ', [], ''), false);
-  assert.equal(logic.ticketFiltersActive('dtc', [], ''), true);
+  assert.equal(logic.ticketFiltersActive('ticketbox', [], ''), true);
   assert.equal(logic.ticketFiltersActive('', ['ready'], ''), true);
-  assert.equal(logic.ticketFiltersActive('', [], 'dtc'), true);
+  assert.equal(logic.ticketFiltersActive('', [], 'ticketbox'), true);
   const reset = logic.resetTicketFilters();
   assert.deepEqual(reset, { keyword: '', statuses: [], home: '' });
   assert.equal(logic.ticketFiltersActive(reset.keyword, reset.statuses, reset.home), false);
@@ -500,29 +541,29 @@ test('ticketSearchPlaceholder switches to title and description when a home is s
   assert.equal(logic.ticketSearchPlaceholder(''), 'Search title, home, description');
   assert.equal(logic.ticketSearchPlaceholder(null), 'Search title, home, description');
   assert.equal(logic.ticketSearchPlaceholder('   '), 'Search title, home, description');
-  assert.equal(logic.ticketSearchPlaceholder('dtc'), 'Search title, description');
+  assert.equal(logic.ticketSearchPlaceholder('ticketbox'), 'Search title, description');
 });
 
 test('homeFilterOptions puts All homes first and keeps active Home Option names in response order', () => {
   assert.deepEqual(logic.homeFilterOptions({
     homeOptions: [
       { id: 'b', name: 'portal' },
-      { id: 'a', name: 'dtc' }
+      { id: 'a', name: 'ticketbox' }
     ]
   }), [
     { value: '', label: 'All homes' },
     { value: 'portal', label: 'portal' },
-    { value: 'dtc', label: 'dtc' }
+    { value: 'ticketbox', label: 'ticketbox' }
   ]);
   assert.deepEqual(logic.homeFilterOptions({
     homeOptions: [
       { id: 'a', name: '' },
       null,
-      { id: 'b', name: 'dtc' }
+      { id: 'b', name: 'ticketbox' }
     ]
   }), [
     { value: '', label: 'All homes' },
-    { value: 'dtc', label: 'dtc' }
+    { value: 'ticketbox', label: 'ticketbox' }
   ]);
   assert.deepEqual(logic.homeFilterOptions(null), [
     { value: '', label: 'All homes' }
@@ -533,14 +574,14 @@ test('reconcileHomeFilter clears a selection that disappeared from the options',
   const options = [
     { value: '', label: 'All homes' },
     { value: 'portal', label: 'portal' },
-    { value: 'dtc', label: 'dtc' }
+    { value: 'ticketbox', label: 'ticketbox' }
   ];
-  assert.equal(logic.reconcileHomeFilter('dtc', options), 'dtc');
+  assert.equal(logic.reconcileHomeFilter('ticketbox', options), 'ticketbox');
   assert.equal(logic.reconcileHomeFilter('old', options), '');
   assert.equal(logic.reconcileHomeFilter('', options), '');
-  assert.equal(logic.reconcileHomeFilter('dtc', [{ value: '', label: 'All homes' }]), '');
+  assert.equal(logic.reconcileHomeFilter('ticketbox', [{ value: '', label: 'All homes' }]), '');
   assert.equal(logic.reconcileHomeFilter(null, options), '');
-  assert.equal(logic.reconcileHomeFilter('dtc', null), '');
+  assert.equal(logic.reconcileHomeFilter('ticketbox', null), '');
 });
 
 test('backdropCloseEligible accepts only a press and release that both target the dialog element', () => {

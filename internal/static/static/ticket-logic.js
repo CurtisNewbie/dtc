@@ -3,7 +3,7 @@
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
   } else {
-    root.DtcTicketLogic = api;
+    root.TicketboxTicketLogic = api;
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   var OP_EQ = 'eq';
@@ -16,7 +16,7 @@
   var TAB_HOMES = 'homes';
   var TRIGGER_EVENT = 'event';
   var TRIGGER_OPEN = 'open';
-  var THEME_KEY = 'dtc.theme';
+  var THEME_KEY = 'ticketbox.theme';
   var THEME_LIGHT = 'light';
   var THEME_DARK = 'dark';
   var STATUS_TONES = {

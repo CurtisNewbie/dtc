@@ -1,7 +1,7 @@
 package web
 
 import (
-	"github.com/CurtisNewbie/dtc/internal/homeoption"
+	"github.com/CurtisNewbie/ticketbox/internal/homeoption"
 	"github.com/curtisnewbie/miso/middleware/sqlite"
 	"github.com/curtisnewbie/miso/miso"
 )

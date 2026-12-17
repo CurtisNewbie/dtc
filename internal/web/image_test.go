@@ -278,7 +278,7 @@ func TestTicketEntriesIncludeEmptyImagesArray(t *testing.T) {
 	engine := newRouter()
 
 	created := decodeEntryImages(t, serve(t, engine, http.MethodPost, "/ticket/create", `{
-		"title":"t","home":"dtc","description":"d","status":"ready"
+		"title":"t","home":"ticketbox","description":"d","status":"ready"
 	}`))
 	requireEmptyImages(t, "create", created.Images)
 
@@ -309,7 +309,7 @@ func postUpdateWithImages(t *testing.T, engine *gin.Engine, id string) miso.GnRe
 	body, err := json.Marshal(map[string]any{
 		"id":          id,
 		"title":       "Edited",
-		"home":        "dtc",
+		"home":        "ticketbox",
 		"description": "edited description",
 	})
 	if err != nil {
@@ -345,7 +345,7 @@ func postUpdateImageIds(t *testing.T, engine *gin.Engine, id string, imageIds []
 	body, err := json.Marshal(map[string]any{
 		"id":          id,
 		"title":       "Edited",
-		"home":        "dtc",
+		"home":        "ticketbox",
 		"description": "edited description",
 		"imageIds":    imageIds,
 	})
@@ -467,7 +467,7 @@ func TestUpdateTicketEndpointRejectsInvalidImageIds(t *testing.T) {
 				t.Fatalf("response = %+v, want %s", resp, c.code)
 			}
 			stored := listTicketEntry(t, engine, target.Data.Id)
-			if stored.Title != "Ticket with images" || stored.Home != "dtc" || stored.Description != "describe" {
+			if stored.Title != "Ticket with images" || stored.Home != "ticketbox" || stored.Description != "describe" {
 				t.Fatalf("fields after %s = %q/%q/%q, want original", c.name, stored.Title, stored.Home, stored.Description)
 			}
 			requireImagesEqual(t, "Ticket Images after "+c.name, stored.Images, []imageMetaResp{okImg})
@@ -541,7 +541,7 @@ func createTicketWithImages(t *testing.T, engine *gin.Engine, status string, ima
 	t.Helper()
 	body, err := json.Marshal(map[string]any{
 		"title":       "Ticket with images",
-		"home":        "dtc",
+		"home":        "ticketbox",
 		"description": "describe",
 		"status":      status,
 		"imageIds":    imageIds,

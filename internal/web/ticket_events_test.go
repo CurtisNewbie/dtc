@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/CurtisNewbie/dtc/internal/ticket"
+	"github.com/CurtisNewbie/ticketbox/internal/ticket"
 	"github.com/curtisnewbie/miso/miso"
 )
 
@@ -185,7 +185,7 @@ func newTicketServer(t *testing.T) *httptest.Server {
 
 func createTicketViaHTTP(t *testing.T, baseURL, status string) ticket.Entry {
 	t.Helper()
-	body := fmt.Sprintf(`{"title":"t","home":"dtc","description":"d","status":%q}`, status)
+	body := fmt.Sprintf(`{"title":"t","home":"ticketbox","description":"d","status":%q}`, status)
 	statusCode, raw := postHTTP(t, baseURL, "/ticket/create", body)
 	if statusCode != http.StatusOK {
 		t.Fatalf("POST /ticket/create status = %d, body %q, want 200", statusCode, string(raw))
@@ -208,7 +208,7 @@ func TestTicketEventsOpensStreamAndDeliversOnCreate(t *testing.T) {
 	assertNoTicketEvent(t, sub, 100*time.Millisecond)
 	postExpectError(t, srv.URL, "/ticket/create", `{
 		"title": "Space",
-		"home": "dtc",
+		"home": "ticketbox",
 		"description": "The box lists tickets.",
 		"status": "done"
 	}`)
@@ -216,7 +216,7 @@ func TestTicketEventsOpensStreamAndDeliversOnCreate(t *testing.T) {
 
 	postExpectOK(t, srv.URL, "/ticket/create", `{
 		"title": "Ship the box",
-		"home": "dtc",
+		"home": "ticketbox",
 		"description": "The box lists tickets.",
 		"status": "ready"
 	}`)
@@ -232,7 +232,7 @@ func TestTicketEventsDeliversToEverySubscriber(t *testing.T) {
 	second := openTicketEvents(t, srv.URL)
 	postExpectOK(t, srv.URL, "/ticket/create", `{
 		"title": "Ship the box",
-		"home": "dtc",
+		"home": "ticketbox",
 		"description": "The box lists tickets.",
 		"status": "ready"
 	}`)
@@ -296,7 +296,7 @@ func TestTicketEventsSlowSubscriberDoesNotBlockMutation(t *testing.T) {
 
 	client := srv.Client()
 	client.Timeout = 2 * time.Second
-	body := fmt.Sprintf(`{"id":%q,"title":"t","home":"dtc","description":"d"}`, seeded.RecordId)
+	body := fmt.Sprintf(`{"id":%q,"title":"t","home":"ticketbox","description":"d"}`, seeded.RecordId)
 	for i := 0; i < 600; i++ {
 		res, err := client.Post(srv.URL+"/ticket/update", "application/json", strings.NewReader(body))
 		if err != nil {
@@ -316,7 +316,7 @@ func TestTicketEventsDeliversOnUpdateOnlyWhenSuccessful(t *testing.T) {
 
 	seeded := createTicketViaHTTP(t, srv.URL, ticket.StatusDraft)
 	sub := openTicketEvents(t, srv.URL)
-	postExpectError(t, srv.URL, "/ticket/update", fmt.Sprintf(`{"id":%q,"title":"   ","home":"dtc","description":"d"}`, seeded.RecordId))
+	postExpectError(t, srv.URL, "/ticket/update", fmt.Sprintf(`{"id":%q,"title":"   ","home":"ticketbox","description":"d"}`, seeded.RecordId))
 	assertNoTicketEvent(t, sub, 100*time.Millisecond)
 
 	postExpectOK(t, srv.URL, "/ticket/update", fmt.Sprintf(`{"id":%q,"title":"Edited","home":"portal","description":"d"}`, seeded.RecordId))

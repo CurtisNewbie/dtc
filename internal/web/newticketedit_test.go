@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/CurtisNewbie/dtc/internal/editdraft"
-	"github.com/CurtisNewbie/dtc/internal/ticket"
+	"github.com/CurtisNewbie/ticketbox/internal/editdraft"
+	"github.com/CurtisNewbie/ticketbox/internal/ticket"
 	"github.com/curtisnewbie/miso/miso"
 	"github.com/gin-gonic/gin"
 )
@@ -42,14 +42,14 @@ func TestSaveNewTicketEditEndpointStoresAndReturnsRow(t *testing.T) {
 	prepare(t)
 	engine := newRouter()
 
-	resp := postNewTicketEditSave(t, engine, newEditRecord1, "  New idea  ", "  dtc  ", "  Describe the idea  ", ticket.StatusReady, 1730000000456)
+	resp := postNewTicketEditSave(t, engine, newEditRecord1, "  New idea  ", "  ticketbox  ", "  Describe the idea  ", ticket.StatusReady, 1730000000456)
 	if resp.Error {
 		t.Fatalf("save: %+v", resp)
 	}
 	want := editdraft.NewTicketEditEntry{
 		RecordId:    newEditRecord1,
 		Title:       "New idea",
-		Home:        "dtc",
+		Home:        "ticketbox",
 		Description: "Describe the idea",
 		Status:      ticket.StatusReady,
 		EditedAt:    1730000000456,

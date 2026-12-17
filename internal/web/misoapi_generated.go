@@ -2,10 +2,10 @@
 package web
 
 import (
-	"github.com/CurtisNewbie/dtc/internal/editdraft"
-	"github.com/CurtisNewbie/dtc/internal/homeoption"
-	"github.com/CurtisNewbie/dtc/internal/spawn"
-	"github.com/CurtisNewbie/dtc/internal/ticket"
+	"github.com/CurtisNewbie/ticketbox/internal/editdraft"
+	"github.com/CurtisNewbie/ticketbox/internal/homeoption"
+	"github.com/CurtisNewbie/ticketbox/internal/spawn"
+	"github.com/CurtisNewbie/ticketbox/internal/ticket"
 	"github.com/curtisnewbie/miso/miso"
 )
 

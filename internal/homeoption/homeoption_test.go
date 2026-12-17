@@ -11,7 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/CurtisNewbie/dtc/internal/ticket"
+	"github.com/CurtisNewbie/ticketbox/internal/ticket"
 	"github.com/curtisnewbie/miso/errs"
 	"github.com/curtisnewbie/miso/middleware/sqlite"
 	"github.com/curtisnewbie/miso/miso"
@@ -28,7 +28,7 @@ func errorCode(err error) string {
 
 func newDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := sqlite.NewConn(filepath.Join(t.TempDir(), "dtc.db"), false)
+	db, err := sqlite.NewConn(filepath.Join(t.TempDir(), "ticketbox.db"), false)
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
@@ -58,7 +58,7 @@ func TestFreshTableStartsEmptyAndUsesListDefaults(t *testing.T) {
 }
 
 func TestAutoMigrateDoesNotSeedFromExistingTickets(t *testing.T) {
-	db, err := sqlite.NewConn(filepath.Join(t.TempDir(), "dtc.db"), false)
+	db, err := sqlite.NewConn(filepath.Join(t.TempDir(), "ticketbox.db"), false)
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
@@ -67,7 +67,7 @@ func TestAutoMigrateDoesNotSeedFromExistingTickets(t *testing.T) {
 	}
 	rail := miso.EmptyRail()
 	if _, err := ticket.Create(rail, db, ticket.CreateParam{
-		Title: "Existing", Home: "dtc", Description: "d", Status: ticket.StatusDraft,
+		Title: "Existing", Home: "ticketbox", Description: "d", Status: ticket.StatusDraft,
 	}); err != nil {
 		t.Fatalf("ticket Create: %v", err)
 	}
@@ -87,15 +87,15 @@ func TestCreateTrimsPreservesCasingAndGivesUniqueIds(t *testing.T) {
 	db := newDB(t)
 	rail := miso.EmptyRail()
 
-	first, err := Create(rail, db, CreateParam{Name: "  DTC  "})
+	first, err := Create(rail, db, CreateParam{Name: "  TICKETBOX  "})
 	if err != nil {
 		t.Fatalf("Create first: %v", err)
 	}
 	if first.RecordId == "" || len(first.RecordId) != 27 {
 		t.Fatalf("id = %q, want 27 characters", first.RecordId)
 	}
-	if first.Name != "DTC" {
-		t.Fatalf("name = %q, want trimmed %q", first.Name, "DTC")
+	if first.Name != "TICKETBOX" {
+		t.Fatalf("name = %q, want trimmed %q", first.Name, "TICKETBOX")
 	}
 	if first.CreatedAt.IsZero() || first.UpdatedAt.IsZero() {
 		t.Fatalf("timestamps not set: createdAt=%v updatedAt=%v", first.CreatedAt, first.UpdatedAt)
@@ -145,10 +145,10 @@ func TestCreateRejectsDuplicateActiveNameIgnoringCaseAndWhitespace(t *testing.T)
 	db := newDB(t)
 	rail := miso.EmptyRail()
 
-	if _, err := Create(rail, db, CreateParam{Name: "dtc"}); err != nil {
-		t.Fatalf("Create dtc: %v", err)
+	if _, err := Create(rail, db, CreateParam{Name: "ticketbox"}); err != nil {
+		t.Fatalf("Create ticketbox: %v", err)
 	}
-	for _, name := range []string{"dtc", "DTC", "  DtC  "} {
+	for _, name := range []string{"ticketbox", "TICKETBOX", "  Ticketbox  "} {
 		if _, err := Create(rail, db, CreateParam{Name: name}); errorCode(err) != ErrCodeValidationFailed {
 			t.Fatalf("Create duplicate %q err = %v (code %q), want %q", name, err, errorCode(err), ErrCodeValidationFailed)
 		}
@@ -318,7 +318,7 @@ func TestListRejectsInvalidPagingAndAcceptsMaxSize(t *testing.T) {
 func TestUpdateRenamesActiveOptionAndAllowsOwnCaseChange(t *testing.T) {
 	db := newDB(t)
 	rail := miso.EmptyRail()
-	created := createOptions(t, db, "dtc")[0]
+	created := createOptions(t, db, "ticketbox")[0]
 	time.Sleep(10 * time.Millisecond)
 
 	updated, err := Update(rail, db, UpdateParam{RecordId: created.RecordId, Name: "  Portal  "})
@@ -357,20 +357,20 @@ func TestUpdateReplacesOptionalFieldsAndClearsWhenOmitted(t *testing.T) {
 	rail := miso.EmptyRail()
 
 	created, err := Create(rail, db, CreateParam{
-		Name:         "dtc",
-		AbsolutePath: "  /Users/me/dtc  ",
+		Name:         "ticketbox",
+		AbsolutePath: "  /Users/me/ticketbox  ",
 		ExtraPrompt:  "  Load skill\nFollow steps  ",
 	})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	if created.AbsolutePath != "/Users/me/dtc" || created.ExtraPrompt != "Load skill\nFollow steps" {
+	if created.AbsolutePath != "/Users/me/ticketbox" || created.ExtraPrompt != "Load skill\nFollow steps" {
 		t.Fatalf("created fields = %q / %q, want trimmed with newline", created.AbsolutePath, created.ExtraPrompt)
 	}
 
 	updated, err := Update(rail, db, UpdateParam{
 		RecordId:     created.RecordId,
-		Name:         "dtc",
+		Name:         "ticketbox",
 		AbsolutePath: "  /new/path  ",
 		ExtraPrompt:  "  prompt A\nprompt B  ",
 	})
@@ -381,7 +381,7 @@ func TestUpdateReplacesOptionalFieldsAndClearsWhenOmitted(t *testing.T) {
 		t.Fatalf("updated fields = %q / %q, want trimmed values with newline", updated.AbsolutePath, updated.ExtraPrompt)
 	}
 
-	cleared, err := Update(rail, db, UpdateParam{RecordId: created.RecordId, Name: "dtc"})
+	cleared, err := Update(rail, db, UpdateParam{RecordId: created.RecordId, Name: "ticketbox"})
 	if err != nil {
 		t.Fatalf("Update clear: %v", err)
 	}
@@ -401,7 +401,7 @@ func TestUpdateReplacesOptionalFieldsAndClearsWhenOmitted(t *testing.T) {
 func TestUpdateRejectsInvalidNamesDuplicatesAndMissingIds(t *testing.T) {
 	db := newDB(t)
 	rail := miso.EmptyRail()
-	entries := createOptions(t, db, "dtc", "portal")
+	entries := createOptions(t, db, "ticketbox", "portal")
 	tooLong := strings.Repeat("x", MaxNameLen+1)
 
 	cases := []struct {
@@ -452,13 +452,13 @@ func TestUpdateRejectsDuplicateNameIgnoringUnicodeCase(t *testing.T) {
 func TestDeleteHidesOptionIsIdempotentAndAllowsReAddWithNewId(t *testing.T) {
 	db := newDB(t)
 	rail := miso.EmptyRail()
-	entries := createOptions(t, db, "dtc", "portal")
+	entries := createOptions(t, db, "ticketbox", "portal")
 
 	deleted, err := Delete(rail, db, entries[0].RecordId)
 	if err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
-	if deleted.RecordId != entries[0].RecordId || deleted.Name != "dtc" {
+	if deleted.RecordId != entries[0].RecordId || deleted.Name != "ticketbox" {
 		t.Fatalf("deleted entry = %+v, want original id/name", deleted)
 	}
 	again, err := Delete(rail, db, entries[0].RecordId)
@@ -476,33 +476,33 @@ func TestDeleteHidesOptionIsIdempotentAndAllowsReAddWithNewId(t *testing.T) {
 	if res.Total != 1 || len(res.HomeOptions) != 1 || res.HomeOptions[0].RecordId != entries[1].RecordId {
 		t.Fatalf("list = %+v, want only portal", res.HomeOptions)
 	}
-	search, err := List(rail, db, ListParam{Keyword: "dtc"})
+	search, err := List(rail, db, ListParam{Keyword: "ticketbox"})
 	if err != nil {
 		t.Fatalf("List search: %v", err)
 	}
 	if search.Total != 0 {
-		t.Fatalf("search dtc = %d, want deleted hidden", search.Total)
+		t.Fatalf("search ticketbox = %d, want deleted hidden", search.Total)
 	}
 	if _, err := Update(rail, db, UpdateParam{RecordId: entries[0].RecordId, Name: "renamed"}); errorCode(err) != ErrCodeHomeOptionNotFound {
 		t.Fatalf("Update deleted err = %v (code %q), want %q", err, errorCode(err), ErrCodeHomeOptionNotFound)
 	}
 
-	reAdded, err := Create(rail, db, CreateParam{Name: "DTC"})
+	reAdded, err := Create(rail, db, CreateParam{Name: "TICKETBOX"})
 	if err != nil {
 		t.Fatalf("re-add deleted name: %v", err)
 	}
 	if reAdded.RecordId == entries[0].RecordId {
 		t.Fatalf("re-added id = %q, want a new id", reAdded.RecordId)
 	}
-	if reAdded.Name != "DTC" {
-		t.Fatalf("re-added name = %q, want %q", reAdded.Name, "DTC")
+	if reAdded.Name != "TICKETBOX" {
+		t.Fatalf("re-added name = %q, want %q", reAdded.Name, "TICKETBOX")
 	}
 	res, err = List(rail, db, ListParam{})
 	if err != nil {
 		t.Fatalf("List after re-add: %v", err)
 	}
 	if res.Total != 2 || res.HomeOptions[0].RecordId != reAdded.RecordId {
-		t.Fatalf("list after re-add = %+v, want new DTC newest first plus portal", res.HomeOptions)
+		t.Fatalf("list after re-add = %+v, want new TICKETBOX newest first plus portal", res.HomeOptions)
 	}
 }
 
@@ -571,22 +571,22 @@ func TestRenameAndDeleteLeaveTicketsUnchanged(t *testing.T) {
 	rail := miso.EmptyRail()
 
 	createdTicket, err := ticket.Create(rail, db, ticket.CreateParam{
-		Title: "Ticket", Home: "dtc", Description: "d", Status: ticket.StatusDraft,
+		Title: "Ticket", Home: "ticketbox", Description: "d", Status: ticket.StatusDraft,
 	})
 	if err != nil {
 		t.Fatalf("ticket Create: %v", err)
 	}
-	option := createOptions(t, db, "dtc")[0]
+	option := createOptions(t, db, "ticketbox")[0]
 
 	if _, err := Update(rail, db, UpdateParam{RecordId: option.RecordId, Name: "portal"}); err != nil {
 		t.Fatalf("option Update: %v", err)
 	}
-	assertTicketHome(t, rail, db, createdTicket.RecordId, "dtc")
+	assertTicketHome(t, rail, db, createdTicket.RecordId, "ticketbox")
 
 	if _, err := Delete(rail, db, option.RecordId); err != nil {
 		t.Fatalf("option Delete: %v", err)
 	}
-	assertTicketHome(t, rail, db, createdTicket.RecordId, "dtc")
+	assertTicketHome(t, rail, db, createdTicket.RecordId, "ticketbox")
 }
 
 func assertTicketHome(t *testing.T, rail miso.Rail, db *gorm.DB, ticketId, wantHome string) {

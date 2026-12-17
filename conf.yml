@@ -23,7 +23,7 @@ server:
     path-prefix-app: true
 
 # sqlite configuration
-# file is resolved at startup by internal/config: ~/.dtc/dtc.db
+# file is resolved at startup by internal/config: ~/.ticketbox/ticketbox.db
 sqlite:
   file: ""
 

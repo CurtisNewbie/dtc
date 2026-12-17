@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/CurtisNewbie/dtc/internal/ticket"
+	"github.com/CurtisNewbie/ticketbox/internal/ticket"
 	"github.com/curtisnewbie/miso/errs"
 	"github.com/curtisnewbie/miso/middleware/sqlite"
 	"github.com/curtisnewbie/miso/miso"
@@ -47,7 +47,7 @@ func errorCode(err error) string {
 
 func newDB(t *testing.T) (*gorm.DB, miso.Rail) {
 	t.Helper()
-	db, err := sqlite.NewConn(filepath.Join(t.TempDir(), "dtc.db"), false)
+	db, err := sqlite.NewConn(filepath.Join(t.TempDir(), "ticketbox.db"), false)
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
@@ -62,7 +62,7 @@ func newDB(t *testing.T) (*gorm.DB, miso.Rail) {
 
 func seedTicketInStatus(t *testing.T, db *gorm.DB, status string) ticket.Entry {
 	t.Helper()
-	tk := ticket.Ticket{RecordId: idutil.New(), Title: "Ticket", Home: "dtc", Description: "desc", Status: status}
+	tk := ticket.Ticket{RecordId: idutil.New(), Title: "Ticket", Home: "ticketbox", Description: "desc", Status: status}
 	if err := db.Create(&tk).Error; err != nil {
 		t.Fatalf("seed ticket in status %q: %v", status, err)
 	}
@@ -76,7 +76,7 @@ func TestSaveNewTicketEditStoresRow(t *testing.T) {
 	entry, err := SaveNewTicketEdit(rail, db, NewTicketEditParam{
 		RecordId:    recordId,
 		Title:       "  New idea  ",
-		Home:        "  dtc  ",
+		Home:        "  ticketbox  ",
 		Description: "  Describe the idea  ",
 		Status:      ticket.StatusReady,
 		EditedAt:    1730000000456,
@@ -87,7 +87,7 @@ func TestSaveNewTicketEditStoresRow(t *testing.T) {
 	want := NewTicketEditEntry{
 		RecordId:    recordId,
 		Title:       "New idea",
-		Home:        "dtc",
+		Home:        "ticketbox",
 		Description: "Describe the idea",
 		Status:      ticket.StatusReady,
 		EditedAt:    1730000000456,
@@ -146,7 +146,7 @@ func TestSaveNewTicketEditRejectsInvalidRecordIdFormat(t *testing.T) {
 			_, err := SaveNewTicketEdit(rail, db, NewTicketEditParam{
 				RecordId:    recordId,
 				Title:       "New idea",
-				Home:        "dtc",
+				Home:        "ticketbox",
 				Description: "Describe the idea",
 				Status:      ticket.StatusDraft,
 				EditedAt:    1,
@@ -165,7 +165,7 @@ func TestSaveNewTicketEditRejectsInvalidFields(t *testing.T) {
 	base := NewTicketEditParam{
 		RecordId:    "20123456789ABCDEFGHJKMNPQR0",
 		Title:       "New idea",
-		Home:        "dtc",
+		Home:        "ticketbox",
 		Description: "Describe the idea",
 		Status:      ticket.StatusDraft,
 		EditedAt:    1,

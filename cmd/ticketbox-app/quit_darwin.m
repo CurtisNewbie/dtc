@@ -1,21 +1,21 @@
 #import <AppKit/AppKit.h>
 
-extern void dtcOnWillTerminate(void);
+extern void ticketboxOnWillTerminate(void);
 
-@interface DtcTerminationObserver : NSObject
+@interface TicketboxTerminationObserver : NSObject
 - (void)willTerminate:(NSNotification *)notification;
 @end
 
-@implementation DtcTerminationObserver
+@implementation TicketboxTerminationObserver
 - (void)willTerminate:(NSNotification *)notification {
-	dtcOnWillTerminate();
+	ticketboxOnWillTerminate();
 }
 @end
 
-static DtcTerminationObserver *observer;
+static TicketboxTerminationObserver *observer;
 
 void registerTerminationHook(void) {
-	observer = [[DtcTerminationObserver alloc] init];
+	observer = [[TicketboxTerminationObserver alloc] init];
 	[[NSNotificationCenter defaultCenter]
 		addObserver:observer
 		selector:@selector(willTerminate:)

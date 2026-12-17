@@ -1,4 +1,4 @@
-// Seam: backend supervision — app probes URL, spawns/terminates sibling dtc child, and writes child output to a rotating log; exercised with fake child processes and a local HTTP test server.
+// Seam: backend supervision — app probes URL, spawns/terminates sibling ticketbox child, and writes child output to a rotating log; exercised with fake child processes and a local HTTP test server.
 package main
 
 import (
@@ -47,7 +47,7 @@ func writeFakeChild(t *testing.T, dir string, env map[string]string) string {
 		b.WriteString("export " + k + "=" + shellQuote(v) + "\n")
 	}
 	b.WriteString("exec " + shellQuote(exe) + " -test.run=^TestHelperProcess$\n")
-	binary := filepath.Join(dir, "dtc")
+	binary := filepath.Join(dir, "ticketbox")
 	if err := os.WriteFile(binary, []byte(b.String()), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func serveOK(addr string) {
 func TestDefaultOptionsUseFixedBackendURLAndSiblingBinary(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	t.Setenv("DTC_URL", "http://127.0.0.1:9999")
+	t.Setenv("TICKETBOX_URL", "http://127.0.0.1:9999")
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -112,11 +112,11 @@ func TestDefaultOptionsUseFixedBackendURLAndSiblingBinary(t *testing.T) {
 	if opts.url != "http://127.0.0.1:7788" {
 		t.Fatalf("default url = %q, want http://127.0.0.1:7788", opts.url)
 	}
-	if opts.binaryPath != filepath.Join(filepath.Dir(exe), "dtc") {
-		t.Fatalf("default binaryPath = %q, want sibling dtc next to %q", opts.binaryPath, exe)
+	if opts.binaryPath != filepath.Join(filepath.Dir(exe), "ticketbox") {
+		t.Fatalf("default binaryPath = %q, want sibling ticketbox next to %q", opts.binaryPath, exe)
 	}
-	if opts.logPath != filepath.Join(home, ".dtc", "dtc.log") {
-		t.Fatalf("default logPath = %q, want %q", opts.logPath, filepath.Join(home, ".dtc", "dtc.log"))
+	if opts.logPath != filepath.Join(home, ".ticketbox", "ticketbox.log") {
+		t.Fatalf("default logPath = %q, want %q", opts.logPath, filepath.Join(home, ".ticketbox", "ticketbox.log"))
 	}
 	if opts.readyTimeout != 10*time.Second {
 		t.Fatalf("default readyTimeout = %v, want 10s", opts.readyTimeout)
@@ -141,7 +141,7 @@ func TestLaunchStartFailureNamesLogPath(t *testing.T) {
 		{
 			name: "missing binary",
 			setup: func(t *testing.T, dir string) string {
-				return filepath.Join(dir, "missing-dtc")
+				return filepath.Join(dir, "missing-ticketbox")
 			},
 		},
 		{
@@ -159,7 +159,7 @@ func TestLaunchStartFailureNamesLogPath(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			addr := freeAddr(t)
-			logPath := filepath.Join(dir, ".dtc", "dtc.log")
+			logPath := filepath.Join(dir, ".ticketbox", "ticketbox.log")
 			sup := newSupervisor(supervisorOptions{
 				url:             "http://" + addr,
 				binaryPath:      tc.setup(t, dir),
@@ -175,6 +175,9 @@ func TestLaunchStartFailureNamesLogPath(t *testing.T) {
 			}
 			if !strings.Contains(result.errorPage, logPath) {
 				t.Fatalf("error page does not name log path %q: %s", logPath, result.errorPage)
+			}
+			if !strings.Contains(result.errorPage, "ticketbox failed to start") {
+				t.Fatalf("error page does not report ticketbox failed to start: %s", result.errorPage)
 			}
 			if _, err := os.Stat(filepath.Dir(logPath)); err != nil {
 				t.Fatalf("log directory was not created: %v", err)
@@ -206,10 +209,10 @@ func TestLaunchFailsWhenChildExitsBeforeReady(t *testing.T) {
 	addr := freeAddr(t)
 	pidFile := filepath.Join(dir, "pid")
 	binary := writeFakeChild(t, dir, map[string]string{
-		"DTC_FAKE_CHILD":    "exit-early",
-		"DTC_FAKE_PID_FILE": pidFile,
+		"TICKETBOX_FAKE_CHILD":    "exit-early",
+		"TICKETBOX_FAKE_PID_FILE": pidFile,
 	})
-	logPath := filepath.Join(dir, ".dtc", "dtc.log")
+	logPath := filepath.Join(dir, ".ticketbox", "ticketbox.log")
 	sup := newSupervisor(supervisorOptions{
 		url:             "http://" + addr,
 		binaryPath:      binary,
@@ -227,6 +230,9 @@ func TestLaunchFailsWhenChildExitsBeforeReady(t *testing.T) {
 	if !strings.Contains(result.errorPage, "exited before ready") {
 		t.Fatalf("error page does not report child exit before ready: %s", result.errorPage)
 	}
+	if !strings.Contains(result.errorPage, "ticketbox exited before ready") {
+		t.Fatalf("error page does not name ticketbox child exit: %s", result.errorPage)
+	}
 	if !strings.Contains(result.errorPage, logPath) {
 		t.Fatalf("error page does not name log path %q: %s", logPath, result.errorPage)
 	}
@@ -241,12 +247,12 @@ func TestLaunchTimesOutWhenBackendNeverBecomesReady(t *testing.T) {
 	addr := freeAddr(t)
 	pidFile := filepath.Join(dir, "pid")
 	startFile := filepath.Join(dir, "starts")
-	binary := filepath.Join(dir, "dtc")
+	binary := filepath.Join(dir, "ticketbox")
 	script := "#!/bin/sh\necho $$ > " + shellQuote(pidFile) + "\necho started >> " + shellQuote(startFile) + "\nexec sleep 600\n"
 	if err := os.WriteFile(binary, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	logPath := filepath.Join(dir, ".dtc", "dtc.log")
+	logPath := filepath.Join(dir, ".ticketbox", "ticketbox.log")
 	sup := newSupervisor(supervisorOptions{
 		url:             "http://" + addr,
 		binaryPath:      binary,
@@ -266,6 +272,9 @@ func TestLaunchTimesOutWhenBackendNeverBecomesReady(t *testing.T) {
 	}
 	if !strings.Contains(result.errorPage, "did not become ready") {
 		t.Fatalf("error page does not report readiness timeout: %s", result.errorPage)
+	}
+	if !strings.Contains(result.errorPage, "ticketbox did not become ready in time") {
+		t.Fatalf("error page does not name ticketbox readiness timeout: %s", result.errorPage)
 	}
 	sup.stop()
 	pid := readPid(t, pidFile)
@@ -288,16 +297,16 @@ func TestLaunchTimeoutReturnsBeforeShutdownCleanup(t *testing.T) {
 	pidFile := filepath.Join(dir, "pid")
 	signalFile := filepath.Join(dir, "signal")
 	binary := writeFakeChild(t, dir, map[string]string{
-		"DTC_FAKE_CHILD":       "ignore-term",
-		"DTC_FAKE_ADDR":        childAddr,
-		"DTC_FAKE_PID_FILE":    pidFile,
-		"DTC_FAKE_SIGNAL_FILE": signalFile,
+		"TICKETBOX_FAKE_CHILD":       "ignore-term",
+		"TICKETBOX_FAKE_ADDR":        childAddr,
+		"TICKETBOX_FAKE_PID_FILE":    pidFile,
+		"TICKETBOX_FAKE_SIGNAL_FILE": signalFile,
 	})
 	const shutdownTimeout = 2 * time.Second
 	sup := newSupervisor(supervisorOptions{
 		url:             "http://" + supAddr,
 		binaryPath:      binary,
-		logPath:         filepath.Join(dir, ".dtc", "dtc.log"),
+		logPath:         filepath.Join(dir, ".ticketbox", "ticketbox.log"),
 		probeTimeout:    100 * time.Millisecond,
 		readyTimeout:    time.Second,
 		pollInterval:    20 * time.Millisecond,
@@ -343,15 +352,15 @@ func TestStopEscalatesToSIGKILLWhenChildIgnoresSIGTERM(t *testing.T) {
 	pidFile := filepath.Join(dir, "pid")
 	signalFile := filepath.Join(dir, "signal")
 	binary := writeFakeChild(t, dir, map[string]string{
-		"DTC_FAKE_CHILD":       "ignore-term",
-		"DTC_FAKE_ADDR":        addr,
-		"DTC_FAKE_PID_FILE":    pidFile,
-		"DTC_FAKE_SIGNAL_FILE": signalFile,
+		"TICKETBOX_FAKE_CHILD":       "ignore-term",
+		"TICKETBOX_FAKE_ADDR":        addr,
+		"TICKETBOX_FAKE_PID_FILE":    pidFile,
+		"TICKETBOX_FAKE_SIGNAL_FILE": signalFile,
 	})
 	sup := newSupervisor(supervisorOptions{
 		url:             "http://" + addr,
 		binaryPath:      binary,
-		logPath:         filepath.Join(dir, ".dtc", "dtc.log"),
+		logPath:         filepath.Join(dir, ".ticketbox", "ticketbox.log"),
 		probeTimeout:    time.Second,
 		readyTimeout:    3 * time.Second,
 		pollInterval:    20 * time.Millisecond,
@@ -397,15 +406,15 @@ func TestStopSendsSIGTERMGracefully(t *testing.T) {
 	pidFile := filepath.Join(dir, "pid")
 	signalFile := filepath.Join(dir, "signal")
 	binary := writeFakeChild(t, dir, map[string]string{
-		"DTC_FAKE_CHILD":       "graceful",
-		"DTC_FAKE_ADDR":        addr,
-		"DTC_FAKE_PID_FILE":    pidFile,
-		"DTC_FAKE_SIGNAL_FILE": signalFile,
+		"TICKETBOX_FAKE_CHILD":       "graceful",
+		"TICKETBOX_FAKE_ADDR":        addr,
+		"TICKETBOX_FAKE_PID_FILE":    pidFile,
+		"TICKETBOX_FAKE_SIGNAL_FILE": signalFile,
 	})
 	sup := newSupervisor(supervisorOptions{
 		url:             "http://" + addr,
 		binaryPath:      binary,
-		logPath:         filepath.Join(dir, ".dtc", "dtc.log"),
+		logPath:         filepath.Join(dir, ".ticketbox", "ticketbox.log"),
 		probeTimeout:    time.Second,
 		readyTimeout:    3 * time.Second,
 		pollInterval:    20 * time.Millisecond,
@@ -440,15 +449,15 @@ func TestStopIsIdempotentAndThreadSafe(t *testing.T) {
 	pidFile := filepath.Join(dir, "pid")
 	signalFile := filepath.Join(dir, "signal")
 	binary := writeFakeChild(t, dir, map[string]string{
-		"DTC_FAKE_CHILD":       "graceful",
-		"DTC_FAKE_ADDR":        addr,
-		"DTC_FAKE_PID_FILE":    pidFile,
-		"DTC_FAKE_SIGNAL_FILE": signalFile,
+		"TICKETBOX_FAKE_CHILD":       "graceful",
+		"TICKETBOX_FAKE_ADDR":        addr,
+		"TICKETBOX_FAKE_PID_FILE":    pidFile,
+		"TICKETBOX_FAKE_SIGNAL_FILE": signalFile,
 	})
 	sup := newSupervisor(supervisorOptions{
 		url:             "http://" + addr,
 		binaryPath:      binary,
-		logPath:         filepath.Join(dir, ".dtc", "dtc.log"),
+		logPath:         filepath.Join(dir, ".ticketbox", "ticketbox.log"),
 		probeTimeout:    time.Second,
 		readyTimeout:    3 * time.Second,
 		pollInterval:    20 * time.Millisecond,
@@ -500,18 +509,18 @@ func TestStopIsIdempotentAndThreadSafe(t *testing.T) {
 func TestLogWriterRotatesAndBoundsFiles(t *testing.T) {
 	dir := t.TempDir()
 	addr := freeAddr(t)
-	logDir := filepath.Join(dir, ".dtc")
+	logDir := filepath.Join(dir, ".ticketbox")
 	if err := os.MkdirAll(logDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	logPath := filepath.Join(logDir, "dtc.log")
-	oldBackup := "dtc-2000-01-01T00-00-00.000.log"
+	logPath := filepath.Join(logDir, "ticketbox.log")
+	oldBackup := "ticketbox-2000-01-01T00-00-00.000.log"
 	if err := os.WriteFile(filepath.Join(logDir, oldBackup), []byte("old"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	binary := writeFakeChild(t, dir, map[string]string{
-		"DTC_FAKE_CHILD": "flood",
-		"DTC_FAKE_ADDR":  addr,
+		"TICKETBOX_FAKE_CHILD": "flood",
+		"TICKETBOX_FAKE_ADDR":  addr,
 	})
 	sup := newSupervisor(supervisorOptions{
 		url:             "http://" + addr,
@@ -540,7 +549,7 @@ func TestLogWriterRotatesAndBoundsFiles(t *testing.T) {
 			if e.Name() == oldBackup {
 				oldExists = true
 			}
-			if strings.HasPrefix(e.Name(), "dtc-") {
+			if strings.HasPrefix(e.Name(), "ticketbox-") {
 				backups++
 			}
 			info, err := e.Info()
@@ -564,18 +573,18 @@ func TestLogWriterRotatesAndBoundsFiles(t *testing.T) {
 func TestStaleBackupDeletedOnLaunchWithoutChildOutput(t *testing.T) {
 	dir := t.TempDir()
 	addr := freeAddr(t)
-	logDir := filepath.Join(dir, ".dtc")
+	logDir := filepath.Join(dir, ".ticketbox")
 	if err := os.MkdirAll(logDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	logPath := filepath.Join(logDir, "dtc.log")
-	oldBackup := filepath.Join(logDir, "dtc-2000-01-01T00-00-00.000.log")
+	logPath := filepath.Join(logDir, "ticketbox.log")
+	oldBackup := filepath.Join(logDir, "ticketbox-2000-01-01T00-00-00.000.log")
 	if err := os.WriteFile(oldBackup, []byte("old"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	binary := writeFakeChild(t, dir, map[string]string{
-		"DTC_FAKE_CHILD": "quiet",
-		"DTC_FAKE_ADDR":  addr,
+		"TICKETBOX_FAKE_CHILD": "quiet",
+		"TICKETBOX_FAKE_ADDR":  addr,
 	})
 	sup := newSupervisor(supervisorOptions{
 		url:             "http://" + addr,
@@ -597,18 +606,18 @@ func TestStaleBackupDeletedOnLaunchWithoutChildOutput(t *testing.T) {
 func TestStaleBackupDeletedOnFirstLogUseWithoutRotation(t *testing.T) {
 	dir := t.TempDir()
 	addr := freeAddr(t)
-	logDir := filepath.Join(dir, ".dtc")
+	logDir := filepath.Join(dir, ".ticketbox")
 	if err := os.MkdirAll(logDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	logPath := filepath.Join(logDir, "dtc.log")
-	oldBackup := filepath.Join(logDir, "dtc-2000-01-01T00-00-00.000.log")
+	logPath := filepath.Join(logDir, "ticketbox.log")
+	oldBackup := filepath.Join(logDir, "ticketbox-2000-01-01T00-00-00.000.log")
 	if err := os.WriteFile(oldBackup, []byte("old"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	binary := writeFakeChild(t, dir, map[string]string{
-		"DTC_FAKE_CHILD": "small",
-		"DTC_FAKE_ADDR":  addr,
+		"TICKETBOX_FAKE_CHILD": "small",
+		"TICKETBOX_FAKE_ADDR":  addr,
 	})
 	sup := newSupervisor(supervisorOptions{
 		url:             "http://" + addr,
@@ -633,14 +642,14 @@ func TestExitedChildIsReaped(t *testing.T) {
 	addr := freeAddr(t)
 	pidFile := filepath.Join(dir, "pid")
 	binary := writeFakeChild(t, dir, map[string]string{
-		"DTC_FAKE_CHILD":    "serve-once",
-		"DTC_FAKE_ADDR":     addr,
-		"DTC_FAKE_PID_FILE": pidFile,
+		"TICKETBOX_FAKE_CHILD":    "serve-once",
+		"TICKETBOX_FAKE_ADDR":     addr,
+		"TICKETBOX_FAKE_PID_FILE": pidFile,
 	})
 	sup := newSupervisor(supervisorOptions{
 		url:             "http://" + addr,
 		binaryPath:      binary,
-		logPath:         filepath.Join(dir, ".dtc", "dtc.log"),
+		logPath:         filepath.Join(dir, ".ticketbox", "ticketbox.log"),
 		probeTimeout:    time.Second,
 		readyTimeout:    2 * time.Second,
 		pollInterval:    20 * time.Millisecond,
@@ -672,7 +681,7 @@ func TestExitedChildIsReaped(t *testing.T) {
 }
 
 func TestHelperProcess(t *testing.T) {
-	mode := os.Getenv("DTC_FAKE_CHILD")
+	mode := os.Getenv("TICKETBOX_FAKE_CHILD")
 	if mode == "" {
 		return
 	}
@@ -681,12 +690,12 @@ func TestHelperProcess(t *testing.T) {
 		signal.Notify(sigs, syscall.SIGTERM)
 		go func() {
 			<-sigs
-			if marker := os.Getenv("DTC_FAKE_SIGNAL_FILE"); marker != "" {
+			if marker := os.Getenv("TICKETBOX_FAKE_SIGNAL_FILE"); marker != "" {
 				_ = os.WriteFile(marker, []byte("TERM"), 0o644)
 			}
 		}()
 	}
-	if pidFile := os.Getenv("DTC_FAKE_PID_FILE"); pidFile != "" {
+	if pidFile := os.Getenv("TICKETBOX_FAKE_PID_FILE"); pidFile != "" {
 		if err := os.WriteFile(pidFile, []byte(strconv.Itoa(os.Getpid())), 0o644); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
@@ -694,17 +703,17 @@ func TestHelperProcess(t *testing.T) {
 	}
 	switch mode {
 	case "serve":
-		fmt.Fprintln(os.Stdout, "fake dtc stdout")
-		fmt.Fprintln(os.Stderr, "fake dtc stderr")
-		if ms, err := strconv.Atoi(os.Getenv("DTC_FAKE_DELAY_MS")); err == nil && ms > 0 {
+		fmt.Fprintln(os.Stdout, "fake ticketbox stdout")
+		fmt.Fprintln(os.Stderr, "fake ticketbox stderr")
+		if ms, err := strconv.Atoi(os.Getenv("TICKETBOX_FAKE_DELAY_MS")); err == nil && ms > 0 {
 			time.Sleep(time.Duration(ms) * time.Millisecond)
 		}
-		ln, err := net.Listen("tcp", os.Getenv("DTC_FAKE_ADDR"))
+		ln, err := net.Listen("tcp", os.Getenv("TICKETBOX_FAKE_ADDR"))
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
-		requests := os.Getenv("DTC_FAKE_REQUESTS")
+		requests := os.Getenv("TICKETBOX_FAKE_REQUESTS")
 		srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if requests != "" {
 				f, err := os.OpenFile(requests, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
@@ -720,7 +729,7 @@ func TestHelperProcess(t *testing.T) {
 			os.Exit(1)
 		}
 	case "exit-early":
-		fmt.Fprintln(os.Stderr, "fake dtc boom")
+		fmt.Fprintln(os.Stderr, "fake ticketbox boom")
 		os.Exit(3)
 	case "flood":
 		chunk := append(bytes.Repeat([]byte("x"), 64*1024-1), '\n')
@@ -733,7 +742,7 @@ func TestHelperProcess(t *testing.T) {
 				time.Sleep(time.Millisecond)
 			}
 		}
-		ln, err := net.Listen("tcp", os.Getenv("DTC_FAKE_ADDR"))
+		ln, err := net.Listen("tcp", os.Getenv("TICKETBOX_FAKE_ADDR"))
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
@@ -745,7 +754,7 @@ func TestHelperProcess(t *testing.T) {
 			os.Exit(1)
 		}
 	case "graceful":
-		ln, err := net.Listen("tcp", os.Getenv("DTC_FAKE_ADDR"))
+		ln, err := net.Listen("tcp", os.Getenv("TICKETBOX_FAKE_ADDR"))
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
@@ -757,7 +766,7 @@ func TestHelperProcess(t *testing.T) {
 		sigs := make(chan os.Signal, 1)
 		signal.Notify(sigs, syscall.SIGTERM)
 		<-sigs
-		if marker := os.Getenv("DTC_FAKE_SIGNAL_FILE"); marker != "" {
+		if marker := os.Getenv("TICKETBOX_FAKE_SIGNAL_FILE"); marker != "" {
 			if err := os.WriteFile(marker, []byte("TERM"), 0o644); err != nil {
 				fmt.Fprintln(os.Stderr, err)
 				os.Exit(1)
@@ -765,14 +774,14 @@ func TestHelperProcess(t *testing.T) {
 		}
 		os.Exit(0)
 	case "ignore-term":
-		serveOK(os.Getenv("DTC_FAKE_ADDR"))
+		serveOK(os.Getenv("TICKETBOX_FAKE_ADDR"))
 	case "small":
 		fmt.Fprintln(os.Stdout, "small log line")
-		serveOK(os.Getenv("DTC_FAKE_ADDR"))
+		serveOK(os.Getenv("TICKETBOX_FAKE_ADDR"))
 	case "quiet":
-		serveOK(os.Getenv("DTC_FAKE_ADDR"))
+		serveOK(os.Getenv("TICKETBOX_FAKE_ADDR"))
 	case "serve-once":
-		ln, err := net.Listen("tcp", os.Getenv("DTC_FAKE_ADDR"))
+		ln, err := net.Listen("tcp", os.Getenv("TICKETBOX_FAKE_ADDR"))
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
@@ -803,12 +812,12 @@ func TestLaunchSpawnsBackendAndWaitsForReadiness(t *testing.T) {
 	addr := freeAddr(t)
 	requests := filepath.Join(dir, "requests")
 	binary := writeFakeChild(t, dir, map[string]string{
-		"DTC_FAKE_CHILD":    "serve",
-		"DTC_FAKE_ADDR":     addr,
-		"DTC_FAKE_REQUESTS": requests,
-		"DTC_FAKE_DELAY_MS": "150",
+		"TICKETBOX_FAKE_CHILD":    "serve",
+		"TICKETBOX_FAKE_ADDR":     addr,
+		"TICKETBOX_FAKE_REQUESTS": requests,
+		"TICKETBOX_FAKE_DELAY_MS": "150",
 	})
-	logPath := filepath.Join(dir, ".dtc", "dtc.log")
+	logPath := filepath.Join(dir, ".ticketbox", "ticketbox.log")
 	sup := newSupervisor(supervisorOptions{
 		url:             "http://" + addr,
 		binaryPath:      binary,
@@ -828,8 +837,8 @@ func TestLaunchSpawnsBackendAndWaitsForReadiness(t *testing.T) {
 	if _, err := os.Stat(requests); err != nil {
 		t.Fatalf("readiness probe never reached spawned backend: %v", err)
 	}
-	waitForFileContains(t, logPath, "fake dtc stdout", time.Second)
-	waitForFileContains(t, logPath, "fake dtc stderr", time.Second)
+	waitForFileContains(t, logPath, "fake ticketbox stdout", time.Second)
+	waitForFileContains(t, logPath, "fake ticketbox stderr", time.Second)
 	sup.stop()
 }
 
@@ -841,14 +850,14 @@ func TestLaunchRefusesWhenBackendAlreadyResponds(t *testing.T) {
 
 	dir := t.TempDir()
 	marker := filepath.Join(dir, "spawned")
-	binary := filepath.Join(dir, "dtc")
+	binary := filepath.Join(dir, "ticketbox")
 	if err := os.WriteFile(binary, []byte("#!/bin/sh\necho spawned > '"+marker+"'\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	sup := newSupervisor(supervisorOptions{
 		url:             srv.URL,
 		binaryPath:      binary,
-		logPath:         filepath.Join(dir, ".dtc", "dtc.log"),
+		logPath:         filepath.Join(dir, ".ticketbox", "ticketbox.log"),
 		probeTimeout:    time.Second,
 		readyTimeout:    time.Second,
 		pollInterval:    10 * time.Millisecond,
@@ -863,6 +872,9 @@ func TestLaunchRefusesWhenBackendAlreadyResponds(t *testing.T) {
 	}
 	if !strings.Contains(result.errorPage, "<title>ticketbox</title>") {
 		t.Fatalf("error page title is not ticketbox: %s", result.errorPage)
+	}
+	if !strings.Contains(result.errorPage, "ticketbox is already running at ") {
+		t.Fatalf("error page does not name ticketbox already running: %s", result.errorPage)
 	}
 	if _, err := os.Stat(marker); err == nil {
 		t.Fatalf("fake child was spawned despite backend already responding")

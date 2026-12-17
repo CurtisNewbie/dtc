@@ -23,8 +23,8 @@ func registerTerminationHook() {
 	C.registerTerminationHook()
 }
 
-//export dtcOnWillTerminate
-func dtcOnWillTerminate() {
+//export ticketboxOnWillTerminate
+func ticketboxOnWillTerminate() {
 	quitHookMu.Lock()
 	fn := quitHook
 	quitHookMu.Unlock()

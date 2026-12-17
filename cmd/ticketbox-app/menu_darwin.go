@@ -3,9 +3,9 @@ package main
 /*
 #cgo darwin LDFLAGS: -framework AppKit
 #include <stdlib.h>
-void dtcInstallMainMenu(void);
-void dtcAddEditMenuItem(const char *title, const char *selector, const char *key, unsigned long modifiers);
-void dtcAddEditMenuSeparator(void);
+void ticketboxInstallMainMenu(void);
+void ticketboxAddEditMenuItem(const char *title, const char *selector, const char *key, unsigned long modifiers);
+void ticketboxAddEditMenuSeparator(void);
 */
 import "C"
 
@@ -37,16 +37,16 @@ func standardEditMenuItems() []menuItem {
 }
 
 func installEditMenu() {
-	C.dtcInstallMainMenu()
+	C.ticketboxInstallMainMenu()
 	for _, item := range standardEditMenuItems() {
 		if item.separator {
-			C.dtcAddEditMenuSeparator()
+			C.ticketboxAddEditMenuSeparator()
 			continue
 		}
 		title := C.CString(item.title)
 		selector := C.CString(item.selector)
 		key := C.CString(item.key)
-		C.dtcAddEditMenuItem(title, selector, key, C.ulong(item.modifiers))
+		C.ticketboxAddEditMenuItem(title, selector, key, C.ulong(item.modifiers))
 		C.free(unsafe.Pointer(title))
 		C.free(unsafe.Pointer(selector))
 		C.free(unsafe.Pointer(key))

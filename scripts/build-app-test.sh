@@ -4,7 +4,7 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD="$ROOT/scripts/build-app.sh"
-APP="$ROOT/bin/Dtc.app"
+APP="$ROOT/bin/Ticketbox.app"
 PLIST="$APP/Contents/Info.plist"
 
 die() {
@@ -37,19 +37,19 @@ mkdir -p "$ROOT/bin"
     bash "$BUILD"
 ) || die "build script failed"
 
-assert_exec "$ROOT/bin/dtc" "backend binary"
-assert_exec "$ROOT/bin/dtc-app" "desktop binary"
-assert_exec "$APP/Contents/MacOS/dtc-app" "bundle desktop executable"
-assert_exec "$APP/Contents/MacOS/dtc" "bundle backend executable"
+assert_exec "$ROOT/bin/ticketbox" "backend binary"
+assert_exec "$ROOT/bin/ticketbox-app" "desktop binary"
+assert_exec "$APP/Contents/MacOS/ticketbox-app" "bundle desktop executable"
+assert_exec "$APP/Contents/MacOS/ticketbox" "bundle backend executable"
 assert_absent "$ROOT/bin/appctl" "appctl output"
 assert_absent "$ROOT/scripts/appctl" "appctl script"
 assert_absent "$ROOT/scripts/appctl-test.sh" "appctl test script"
 [ -f "$PLIST" ] || die "Info.plist: missing file $PLIST"
 
 assert_plist CFBundlePackageType APPL
-assert_plist CFBundleExecutable dtc-app
-assert_plist CFBundleIdentifier com.curtisnewbie.dtc
-assert_plist CFBundleName dtc
+assert_plist CFBundleExecutable ticketbox-app
+assert_plist CFBundleIdentifier com.curtisnewbie.ticketbox
+assert_plist CFBundleName Ticketbox
 assert_plist CFBundleShortVersionString 0.0.0
 assert_plist NSHighResolutionCapable true
 

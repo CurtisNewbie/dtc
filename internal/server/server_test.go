@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/CurtisNewbie/dtc/internal/editdraft"
-	"github.com/CurtisNewbie/dtc/internal/ticket"
+	"github.com/CurtisNewbie/ticketbox/internal/editdraft"
+	"github.com/CurtisNewbie/ticketbox/internal/ticket"
 	"github.com/curtisnewbie/miso/errs"
 	"github.com/curtisnewbie/miso/middleware/sqlite"
 	"github.com/curtisnewbie/miso/miso"
@@ -19,7 +19,7 @@ import (
 
 func newServerTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := sqlite.NewConn(filepath.Join(t.TempDir(), "dtc.db"), false)
+	db, err := sqlite.NewConn(filepath.Join(t.TempDir(), "ticketbox.db"), false)
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}

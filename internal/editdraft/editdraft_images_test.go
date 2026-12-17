@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/CurtisNewbie/dtc/internal/ticket"
+	"github.com/CurtisNewbie/ticketbox/internal/ticket"
 	"github.com/curtisnewbie/miso/miso"
 	"gorm.io/gorm"
 )
@@ -29,7 +29,7 @@ func createTicketWithImages(t *testing.T, rail miso.Rail, db *gorm.DB, status st
 	t.Helper()
 	entry, err := ticket.Create(rail, db, ticket.CreateParam{
 		Title:       "Ticket",
-		Home:        "dtc",
+		Home:        "ticketbox",
 		Description: "desc",
 		Status:      status,
 		ImageIds:    imageIds,

@@ -30,7 +30,7 @@ go.work.sum
 .env
 
 # built binary and runtime artifacts
-/dtc
+/ticketbox
 /bin/
 logs/
 *.db

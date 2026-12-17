@@ -72,8 +72,8 @@ func defaultSupervisorOptions() (supervisorOptions, error) {
 	}
 	return supervisorOptions{
 		url:             backendURL,
-		binaryPath:      filepath.Join(filepath.Dir(exe), "dtc"),
-		logPath:         filepath.Join(home, ".dtc", "dtc.log"),
+		binaryPath:      filepath.Join(filepath.Dir(exe), "ticketbox"),
+		logPath:         filepath.Join(home, ".ticketbox", "ticketbox.log"),
 		probeTimeout:    probeTimeout,
 		readyTimeout:    readyTimeout,
 		pollInterval:    pollInterval,
@@ -87,7 +87,7 @@ func (s *supervisor) backendURL() string {
 
 func (s *supervisor) launch() launchResult {
 	if s.probe(s.opts.probeTimeout) {
-		return launchResult{errorPage: errorPageHTML("dtc is already running at " + s.opts.url + ".")}
+		return launchResult{errorPage: errorPageHTML("ticketbox is already running at " + s.opts.url + ".")}
 	}
 	if err := s.start(); err != nil {
 		return launchResult{errorPage: s.failurePage(err)}
@@ -100,7 +100,7 @@ func (s *supervisor) launch() launchResult {
 }
 
 func (s *supervisor) failurePage(err error) string {
-	return errorPageHTML(fmt.Sprintf("dtc failed to start: %v. See log at %s.", err, s.opts.logPath))
+	return errorPageHTML(fmt.Sprintf("ticketbox failed to start: %v. See log at %s.", err, s.opts.logPath))
 }
 
 func (s *supervisor) start() error {
@@ -121,7 +121,7 @@ func (s *supervisor) start() error {
 	// lumberjack removes stale backups only when a write opens the log.
 	if _, err := logger.Write(nil); err != nil {
 		if cerr := logger.Close(); cerr != nil {
-			log.Printf("dtc-app: close log: %v", cerr)
+			log.Printf("ticketbox-app: close log: %v", cerr)
 		}
 		return errs.Wrapf(err, "open log file %s", s.opts.logPath)
 	}
@@ -158,7 +158,7 @@ func (s *supervisor) waitReady() error {
 		}
 		remaining := time.Until(deadline)
 		if remaining <= 0 {
-			return errors.New("dtc did not become ready in time")
+			return errors.New("ticketbox did not become ready in time")
 		}
 		timeout := s.opts.probeTimeout
 		if timeout > remaining {
@@ -184,9 +184,9 @@ func (s *supervisor) waitReady() error {
 
 func childExitError(err error) error {
 	if err != nil {
-		return errs.Wrapf(err, "dtc exited before ready")
+		return errs.Wrapf(err, "ticketbox exited before ready")
 	}
-	return errors.New("dtc exited before ready")
+	return errors.New("ticketbox exited before ready")
 }
 
 func (s *supervisor) probe(timeout time.Duration) bool {
@@ -202,7 +202,7 @@ func (s *supervisor) probe(timeout time.Duration) bool {
 func (s *supervisor) closeLogLocked() {
 	if s.log != nil {
 		if err := s.log.Close(); err != nil {
-			log.Printf("dtc-app: close log: %v", err)
+			log.Printf("ticketbox-app: close log: %v", err)
 		}
 		s.log = nil
 	}
@@ -222,11 +222,11 @@ func (s *supervisor) stopChild() {
 	if cmd != nil {
 		if !s.hasExited() {
 			if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
-				log.Printf("dtc-app: signal dtc SIGTERM: %v", err)
+				log.Printf("ticketbox-app: signal ticketbox SIGTERM: %v", err)
 			}
 			if !waitClosed(done, s.opts.shutdownTimeout) {
 				if err := cmd.Process.Signal(syscall.SIGKILL); err != nil {
-					log.Printf("dtc-app: signal dtc SIGKILL: %v", err)
+					log.Printf("ticketbox-app: signal ticketbox SIGKILL: %v", err)
 				}
 				if done != nil {
 					<-done

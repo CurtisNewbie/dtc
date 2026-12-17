@@ -1,9 +1,9 @@
-# dtc
+# ticketbox
 
-desktop trash can — a local ticket box.
+ticketbox — a local ticket box.
 
 A ticket records an idea together with the approach already decided for working on it, so the idea
-is not lost. Tickets are stored in a local SQLite database (`~/.dtc/dtc.db`); the service listens on
+is not lost. Tickets are stored in a local SQLite database (`~/.ticketbox/ticketbox.db`); the service listens on
 `127.0.0.1:7788` only. An agent can read tickets, update them and append comments on request.
 
 The app manages saved Home Options that autocomplete the free-text Home field on Tickets, alongside
@@ -13,7 +13,7 @@ Built with Go, [miso](https://github.com/curtisnewbie/miso) and an embedded Java
 
 ## Desktop app
 
-Build the desktop app into gitignored `bin/`. The script builds the desktop shell and the dtc
+Build the desktop app into gitignored `bin/`. The script builds the desktop shell and the ticketbox
 backend, then bundles both.
 
 ```
@@ -21,7 +21,7 @@ backend, then bundles both.
 ```
 
 Install the desktop app into `/Applications` in one step. The installer builds the app with
-`scripts/build-app.sh`, installs `Dtc.app` into `/Applications`, replaces an existing `Dtc.app`,
+`scripts/build-app.sh`, installs `Ticketbox.app` into `/Applications`, replaces an existing `Ticketbox.app`,
 and prints the installed path. It does not launch the app.
 
 ```
@@ -39,21 +39,43 @@ mkdir -p ~/Applications
 Launch the desktop app.
 
 ```
-open bin/Dtc.app
+open bin/Ticketbox.app
 ```
 
-`Dtc.app` is the desktop app and contains both the desktop shell and the dtc backend. You do not
-start the backend separately. On launch the app checks `http://127.0.0.1:7788`. If dtc already
+`Ticketbox.app` is the desktop app and contains both the desktop shell and the ticketbox backend. You do not
+start the backend separately. On launch the app checks `http://127.0.0.1:7788`. If ticketbox already
 responds there, the app shows a local error page naming the URL and leaves the running backend
-alone. If nothing responds, the app starts its bundled dtc, waits for the URL to respond, and loads
+alone. If nothing responds, the app starts its bundled ticketbox, waits for the URL to respond, and loads
 the UI. Closing the app stops the backend it started.
 
-The backend writes its output to `~/.dtc/dtc.log`. The log rotates at 10 MiB per file, keeps at most
+The backend writes its output to `~/.ticketbox/ticketbox.log`. The log rotates at 10 MiB per file, keeps at most
 3 backups, and deletes backups older than 30 days. If the backend fails to start, the local error
 page names that log file.
 
-`Dtc.app` is built and ad-hoc signed for local use only. There is no Developer ID signing,
+`Ticketbox.app` is built and ad-hoc signed for local use only. There is no Developer ID signing,
 notarization, or DMG packaging.
+
+## Data
+
+Tickets live in the SQLite database `~/.ticketbox/ticketbox.db`, and the desktop app writes logs to
+`~/.ticketbox/ticketbox.log`. The app does not migrate data from the legacy `dtc` paths: if the new
+database does not exist, it starts a fresh one and never reads, creates, copies, or deletes
+`~/.dtc/dtc.db`.
+
+To keep existing tickets, stop the app. After reviewing and approving the text migration script
+`scripts/rename-dtc-to-ticketbox.sql`, apply it to the legacy database with the `sqlite3` CLI
+because the script uses the `.bail on` dot-command and runs in one transaction:
+
+```
+sqlite3 -bail ~/.dtc/dtc.db < scripts/rename-dtc-to-ticketbox.sql
+```
+
+Then move the migrated database to the new path manually before launching the renamed app:
+
+```
+mkdir -p ~/.ticketbox
+mv ~/.dtc/dtc.db ~/.ticketbox/ticketbox.db
+```
 
 ## Agent skill
 

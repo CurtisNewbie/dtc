@@ -5,12 +5,12 @@ import (
 	"os"
 	"time"
 
-	"github.com/CurtisNewbie/dtc/internal/config"
-	"github.com/CurtisNewbie/dtc/internal/editdraft"
-	"github.com/CurtisNewbie/dtc/internal/homeoption"
-	"github.com/CurtisNewbie/dtc/internal/static"
-	"github.com/CurtisNewbie/dtc/internal/ticket"
-	"github.com/CurtisNewbie/dtc/internal/web"
+	"github.com/CurtisNewbie/ticketbox/internal/config"
+	"github.com/CurtisNewbie/ticketbox/internal/editdraft"
+	"github.com/CurtisNewbie/ticketbox/internal/homeoption"
+	"github.com/CurtisNewbie/ticketbox/internal/static"
+	"github.com/CurtisNewbie/ticketbox/internal/ticket"
+	"github.com/CurtisNewbie/ticketbox/internal/web"
 	"github.com/curtisnewbie/miso/middleware/dbquery"
 	"github.com/curtisnewbie/miso/middleware/sqlite"
 	"github.com/curtisnewbie/miso/miso"
@@ -21,7 +21,7 @@ import (
 func init() {
 
 	// default name of the app
-	miso.SetDefProp(miso.PropAppName, "dtc")
+	miso.SetDefProp(miso.PropAppName, "ticketbox")
 
 	// ticket is the only table with the audit columns; the hooks write created_by/updated_by and
 	// trace_id, and must be registered before miso bootstraps

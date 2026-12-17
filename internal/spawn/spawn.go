@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/CurtisNewbie/dtc/internal/homeoption"
-	"github.com/CurtisNewbie/dtc/internal/ticket"
+	"github.com/CurtisNewbie/ticketbox/internal/homeoption"
+	"github.com/CurtisNewbie/ticketbox/internal/ticket"
 	"github.com/curtisnewbie/miso/errs"
 	"github.com/curtisnewbie/miso/middleware/dbquery"
 	"github.com/curtisnewbie/miso/miso"
@@ -21,13 +21,13 @@ const (
 
 	SessionIdPrefix = "ses_"
 
-	EnvOpencode  = "DTC_OPENCODE"
-	EnvSessionId = "DTC_SESSION_ID"
-	EnvPrompt    = "DTC_PROMPT"
+	EnvOpencode  = "TICKETBOX_OPENCODE"
+	EnvSessionId = "TICKETBOX_SESSION_ID"
+	EnvPrompt    = "TICKETBOX_PROMPT"
 )
 
 const (
-	WindowCommand = `exec "$DTC_OPENCODE" --session "$DTC_SESSION_ID" --prompt "$DTC_PROMPT"`
+	WindowCommand = `exec "$TICKETBOX_OPENCODE" --session "$TICKETBOX_SESSION_ID" --prompt "$TICKETBOX_PROMPT"`
 )
 
 const (

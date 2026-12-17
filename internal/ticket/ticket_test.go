@@ -34,7 +34,7 @@ func errorMsg(err error) string {
 
 func newDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := sqlite.NewConn(filepath.Join(t.TempDir(), "dtc.db"), false)
+	db, err := sqlite.NewConn(filepath.Join(t.TempDir(), "ticketbox.db"), false)
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
@@ -50,7 +50,7 @@ func TestCreateTicket(t *testing.T) {
 
 	entry, err := Create(rail, db, CreateParam{
 		Title:       "  Ship the ticket box  ",
-		Home:        "dtc",
+		Home:        "ticketbox",
 		Description: "The box lists tickets.",
 		Status:      StatusDraft,
 	})
@@ -64,8 +64,8 @@ func TestCreateTicket(t *testing.T) {
 	if entry.Title != "Ship the ticket box" {
 		t.Fatalf("title = %q, want trimmed %q", entry.Title, "Ship the ticket box")
 	}
-	if entry.Home != "dtc" {
-		t.Fatalf("home = %q, want %q", entry.Home, "dtc")
+	if entry.Home != "ticketbox" {
+		t.Fatalf("home = %q, want %q", entry.Home, "ticketbox")
 	}
 	if entry.Description != "The box lists tickets." {
 		t.Fatalf("description = %q, want %q", entry.Description, "The box lists tickets.")
@@ -83,9 +83,9 @@ func TestCreateTicketRejectsBlankRequiredFields(t *testing.T) {
 	rail := miso.EmptyRail()
 
 	cases := map[string]CreateParam{
-		"title":       {Title: "   ", Home: "dtc", Description: "desc", Status: StatusDraft},
+		"title":       {Title: "   ", Home: "ticketbox", Description: "desc", Status: StatusDraft},
 		"home":        {Title: "title", Home: "\t\n", Description: "desc", Status: StatusDraft},
-		"description": {Title: "title", Home: "dtc", Description: "  ", Status: StatusDraft},
+		"description": {Title: "title", Home: "ticketbox", Description: "  ", Status: StatusDraft},
 	}
 	for field, p := range cases {
 		t.Run(field, func(t *testing.T) {
@@ -140,7 +140,7 @@ func createTickets(t *testing.T, db *gorm.DB, n int) []Entry {
 	for i := 0; i < n; i++ {
 		e, err := Create(rail, db, CreateParam{
 			Title:       "Ticket",
-			Home:        "dtc",
+			Home:        "ticketbox",
 			Description: "desc",
 			Status:      StatusDraft,
 		})
@@ -178,7 +178,7 @@ func TestListTicketsNewestFirst(t *testing.T) {
 
 func seedListedTicket(t *testing.T, db *gorm.DB, id, status string, createdAt, updatedAt atom.Time) {
 	t.Helper()
-	seedTicketEntry(t, db, Ticket{RecordId: id, Title: id, Home: "dtc", Description: "desc", Status: status, CreatedAt: createdAt, UpdatedAt: updatedAt})
+	seedTicketEntry(t, db, Ticket{RecordId: id, Title: id, Home: "ticketbox", Description: "desc", Status: status, CreatedAt: createdAt, UpdatedAt: updatedAt})
 }
 
 func minutesAfter(base atom.Time, minutes int) atom.Time {
@@ -239,7 +239,7 @@ func TestListTicketsOrdersFilteredAndPagedResults(t *testing.T) {
 	}
 	assertTicketOrder(t, filtered, 4, []string{"match-ready-high", "match-ready-low", "match-done-high", "match-done-low"})
 
-	byHome, err := List(rail, db, ListParam{Home: "dtc"})
+	byHome, err := List(rail, db, ListParam{Home: "ticketbox"})
 	if err != nil {
 		t.Fatalf("List home: %v", err)
 	}
@@ -267,7 +267,7 @@ func TestListTicketsReordersAfterUpdateAndTransition(t *testing.T) {
 		seedListedTicket(t, db, "ready-other", StatusReady, minutesAfter(base, -20), minutesAfter(base, -20))
 		seedListedTicket(t, db, "draft", StatusDraft, minutesAfter(base, -40), minutesAfter(base, -40))
 
-		if _, err := Update(rail, db, UpdateParam{RecordId: "ready-stale", Title: "edited", Home: "dtc", Description: "desc"}); err != nil {
+		if _, err := Update(rail, db, UpdateParam{RecordId: "ready-stale", Title: "edited", Home: "ticketbox", Description: "desc"}); err != nil {
 			t.Fatalf("Update: %v", err)
 		}
 		res, err := List(rail, db, ListParam{})
@@ -383,7 +383,7 @@ func TestListTicketsKeywordMatchesTitleHomeAndDescription(t *testing.T) {
 	db := newDB(t)
 	rail := miso.EmptyRail()
 
-	byTitle, err := Create(rail, db, CreateParam{Title: "Alpha Feature", Home: "dtc", Description: "nothing", Status: StatusDraft})
+	byTitle, err := Create(rail, db, CreateParam{Title: "Alpha Feature", Home: "ticketbox", Description: "nothing", Status: StatusDraft})
 	if err != nil {
 		t.Fatalf("Create title ticket: %v", err)
 	}
@@ -391,11 +391,11 @@ func TestListTicketsKeywordMatchesTitleHomeAndDescription(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create home ticket: %v", err)
 	}
-	byDescription, err := Create(rail, db, CreateParam{Title: "gamma", Home: "dtc", Description: "Deep Search here", Status: StatusDraft})
+	byDescription, err := Create(rail, db, CreateParam{Title: "gamma", Home: "ticketbox", Description: "Deep Search here", Status: StatusDraft})
 	if err != nil {
 		t.Fatalf("Create description ticket: %v", err)
 	}
-	if _, err := Create(rail, db, CreateParam{Title: "delta", Home: "dtc", Description: "nothing", Status: StatusDraft}); err != nil {
+	if _, err := Create(rail, db, CreateParam{Title: "delta", Home: "ticketbox", Description: "nothing", Status: StatusDraft}); err != nil {
 		t.Fatalf("Create control ticket: %v", err)
 	}
 
@@ -432,7 +432,7 @@ func TestListTicketsFiltersByHomeOnly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create home ticket: %v", err)
 	}
-	if _, err := Create(rail, db, CreateParam{Title: "portal ticket", Home: "dtc", Description: "nothing", Status: StatusDraft}); err != nil {
+	if _, err := Create(rail, db, CreateParam{Title: "portal ticket", Home: "ticketbox", Description: "nothing", Status: StatusDraft}); err != nil {
 		t.Fatalf("Create control ticket: %v", err)
 	}
 
@@ -510,18 +510,18 @@ func TestListTicketsKeywordTreatsWildcardsLiterally(t *testing.T) {
 	db := newDB(t)
 	rail := miso.EmptyRail()
 
-	percent, err := Create(rail, db, CreateParam{Title: "Save 100% now", Home: "dtc", Description: "d", Status: StatusDraft})
+	percent, err := Create(rail, db, CreateParam{Title: "Save 100% now", Home: "ticketbox", Description: "d", Status: StatusDraft})
 	if err != nil {
 		t.Fatalf("Create percent ticket: %v", err)
 	}
-	if _, err := Create(rail, db, CreateParam{Title: "Save 1000 now", Home: "dtc", Description: "d", Status: StatusDraft}); err != nil {
+	if _, err := Create(rail, db, CreateParam{Title: "Save 1000 now", Home: "ticketbox", Description: "d", Status: StatusDraft}); err != nil {
 		t.Fatalf("Create percent control ticket: %v", err)
 	}
-	underscore, err := Create(rail, db, CreateParam{Title: "under_score", Home: "dtc", Description: "d", Status: StatusDraft})
+	underscore, err := Create(rail, db, CreateParam{Title: "under_score", Home: "ticketbox", Description: "d", Status: StatusDraft})
 	if err != nil {
 		t.Fatalf("Create underscore ticket: %v", err)
 	}
-	if _, err := Create(rail, db, CreateParam{Title: "underXscore", Home: "dtc", Description: "d", Status: StatusDraft}); err != nil {
+	if _, err := Create(rail, db, CreateParam{Title: "underXscore", Home: "ticketbox", Description: "d", Status: StatusDraft}); err != nil {
 		t.Fatalf("Create underscore control ticket: %v", err)
 	}
 
@@ -553,11 +553,11 @@ func TestListTicketsKeywordFoldsLikeTheColumn(t *testing.T) {
 	db := newDB(t)
 	rail := miso.EmptyRail()
 
-	eclair, err := Create(rail, db, CreateParam{Title: "Éclair", Home: "dtc", Description: "d", Status: StatusDraft})
+	eclair, err := Create(rail, db, CreateParam{Title: "Éclair", Home: "ticketbox", Description: "d", Status: StatusDraft})
 	if err != nil {
 		t.Fatalf("Create Éclair ticket: %v", err)
 	}
-	if _, err := Create(rail, db, CreateParam{Title: "Eclair", Home: "dtc", Description: "d", Status: StatusDraft}); err != nil {
+	if _, err := Create(rail, db, CreateParam{Title: "Eclair", Home: "ticketbox", Description: "d", Status: StatusDraft}); err != nil {
 		t.Fatalf("Create Eclair ticket: %v", err)
 	}
 
@@ -577,14 +577,14 @@ func TestListTicketsCombinesKeywordAndStatuses(t *testing.T) {
 	db := newDB(t)
 	rail := miso.EmptyRail()
 
-	if _, err := Create(rail, db, CreateParam{Title: "Alpha plan", Home: "dtc", Description: "d", Status: StatusDraft}); err != nil {
+	if _, err := Create(rail, db, CreateParam{Title: "Alpha plan", Home: "ticketbox", Description: "d", Status: StatusDraft}); err != nil {
 		t.Fatalf("Create draft ticket: %v", err)
 	}
-	ready, err := Create(rail, db, CreateParam{Title: "Alpha build", Home: "dtc", Description: "d", Status: StatusReady})
+	ready, err := Create(rail, db, CreateParam{Title: "Alpha build", Home: "ticketbox", Description: "d", Status: StatusReady})
 	if err != nil {
 		t.Fatalf("Create ready ticket: %v", err)
 	}
-	if _, err := Create(rail, db, CreateParam{Title: "Beta build", Home: "dtc", Description: "d", Status: StatusReady}); err != nil {
+	if _, err := Create(rail, db, CreateParam{Title: "Beta build", Home: "ticketbox", Description: "d", Status: StatusReady}); err != nil {
 		t.Fatalf("Create other ready ticket: %v", err)
 	}
 
@@ -704,11 +704,11 @@ func TestDeleteTicketHidesItFromListAndKeepsStatus(t *testing.T) {
 	db := newDB(t)
 	rail := miso.EmptyRail()
 
-	ready, err := Create(rail, db, CreateParam{Title: "ready", Home: "dtc", Description: "d", Status: StatusReady})
+	ready, err := Create(rail, db, CreateParam{Title: "ready", Home: "ticketbox", Description: "d", Status: StatusReady})
 	if err != nil {
 		t.Fatalf("Create ready: %v", err)
 	}
-	if _, err := Create(rail, db, CreateParam{Title: "other", Home: "dtc", Description: "d", Status: StatusDraft}); err != nil {
+	if _, err := Create(rail, db, CreateParam{Title: "other", Home: "ticketbox", Description: "d", Status: StatusDraft}); err != nil {
 		t.Fatalf("Create other: %v", err)
 	}
 
@@ -790,7 +790,7 @@ func TestListTicketsExcludesDeletedWithAnyFilter(t *testing.T) {
 	db := newDB(t)
 	rail := miso.EmptyRail()
 
-	deleted, err := Create(rail, db, CreateParam{Title: "Alpha needle", Home: "dtc", Description: "d", Status: StatusReady})
+	deleted, err := Create(rail, db, CreateParam{Title: "Alpha needle", Home: "ticketbox", Description: "d", Status: StatusReady})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -831,7 +831,7 @@ func TestRestoreTicketReturnsWithPreviousStatus(t *testing.T) {
 	db := newDB(t)
 	rail := miso.EmptyRail()
 
-	ready, err := Create(rail, db, CreateParam{Title: "ready", Home: "dtc", Description: "d", Status: StatusReady})
+	ready, err := Create(rail, db, CreateParam{Title: "ready", Home: "ticketbox", Description: "d", Status: StatusReady})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -874,7 +874,7 @@ func TestDeleteAndRestoreAreNoOpsOnCurrentFlag(t *testing.T) {
 	db := newDB(t)
 	rail := miso.EmptyRail()
 
-	draft, err := Create(rail, db, CreateParam{Title: "draft", Home: "dtc", Description: "d", Status: StatusDraft})
+	draft, err := Create(rail, db, CreateParam{Title: "draft", Home: "ticketbox", Description: "d", Status: StatusDraft})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -941,7 +941,7 @@ func TestListDeletedFiltersAndPages(t *testing.T) {
 
 	makeTicket := func(title, status string) string {
 		t.Helper()
-		e, err := Create(rail, db, CreateParam{Title: title, Home: "dtc", Description: "d", Status: status})
+		e, err := Create(rail, db, CreateParam{Title: title, Home: "ticketbox", Description: "d", Status: status})
 		if err != nil {
 			t.Fatalf("Create %q: %v", title, err)
 		}
@@ -1030,11 +1030,11 @@ func TestListTicketsKeywordDoesNotLeakDeletedTickets(t *testing.T) {
 	db := newDB(t)
 	rail := miso.EmptyRail()
 
-	live, err := Create(rail, db, CreateParam{Title: "Visible", Home: "dtc", Description: "needle", Status: StatusDraft})
+	live, err := Create(rail, db, CreateParam{Title: "Visible", Home: "ticketbox", Description: "needle", Status: StatusDraft})
 	if err != nil {
 		t.Fatalf("Create live: %v", err)
 	}
-	hidden, err := Create(rail, db, CreateParam{Title: "Hidden", Home: "dtc", Description: "needle", Status: StatusReady})
+	hidden, err := Create(rail, db, CreateParam{Title: "Hidden", Home: "ticketbox", Description: "needle", Status: StatusReady})
 	if err != nil {
 		t.Fatalf("Create hidden: %v", err)
 	}

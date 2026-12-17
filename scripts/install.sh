@@ -9,7 +9,7 @@ if [ "$#" -gt 1 ]; then
 fi
 
 DEST="${1-/Applications}"
-APP="$ROOT/bin/Dtc.app"
+APP="$ROOT/bin/Ticketbox.app"
 
 if [ ! -d "$DEST" ]; then
     echo "destination is not a directory: $DEST" >&2
@@ -18,7 +18,7 @@ fi
 
 bash "$ROOT/scripts/build-app.sh"
 
-rm -rf "$DEST/Dtc.app"
-cp -R "$APP" "$DEST/Dtc.app"
+rm -rf "$DEST/Ticketbox.app"
+cp -R "$APP" "$DEST/Ticketbox.app"
 
-echo "$DEST/Dtc.app"
+echo "$DEST/Ticketbox.app"
