@@ -47,6 +47,21 @@ test('embedded frontend uses ticketbox storage keys and no dtc storage key liter
   assert.equal(/['"]dtc\./.test(logicSource), false);
 });
 
+test('embedded ticket table passes item.tooltip to cutCell and cutCell sets cell.title from tooltip with text fallback', () => {
+  const indexSource = fs.readFileSync(
+    path.join(__dirname, '..', 'internal/static/static/index.htm'),
+    'utf8'
+  );
+  assert.match(
+    indexSource,
+    /if \(item\.kind === TicketboxTicketLogic\.CELL_KIND_TEXT\) \{\s*return cutCell\(item\.value, item\.tooltip\);\s*\}/
+  );
+  assert.match(
+    indexSource,
+    /function cutCell\(text, tooltip\) \{[\s\S]*?cell\.title = tooltip == null \? text : tooltip;[\s\S]*?\}/
+  );
+});
+
 test('default list page size is 15 and URL builders emit it', () => {
   assert.equal(logic.DEFAULT_LIST_PAGE_SIZE, 15);
   assert.equal(
@@ -497,7 +512,7 @@ test('ticket table rows map updatedAt to the Updated At cell and omit createdAt'
     updatedAt: 1700000060000
   };
   const expected = [
-    { key: 'title', kind: logic.CELL_KIND_TEXT, value: 'Title' },
+    { key: 'title', kind: logic.CELL_KIND_TEXT, value: 'Title', tooltip: 'Title \u00b7 t-1' },
     { key: 'status', kind: logic.CELL_KIND_STATUS, value: 'draft' },
     { key: 'home', kind: logic.CELL_KIND_TEXT, value: 'ticketbox' },
     { key: 'updatedAt', kind: logic.CELL_KIND_TIME, value: 1700000060000 },
@@ -505,6 +520,45 @@ test('ticket table rows map updatedAt to the Updated At cell and omit createdAt'
   ];
   assert.deepEqual(logic.ticketTableRow(ticket), expected);
   assert.deepEqual(logic.ticketTableRow(Object.assign({}, ticket, { restorable: true })), expected);
+});
+
+test('ticket table title tooltip appends the last 8 record id chars and leaves other cells unchanged', () => {
+  const row = logic.ticketTableRow({
+    id: '201M9SR9ZX1ACCWSRVHM6MMWX122',
+    title: 'Fix login bug',
+    status: 'draft',
+    home: 'ticketbox',
+    updatedAt: 1700000060000
+  });
+  assert.deepEqual(row[0], {
+    key: 'title',
+    kind: logic.CELL_KIND_TEXT,
+    value: 'Fix login bug',
+    tooltip: 'Fix login bug \u00b7 6MMWX122'
+  });
+  assert.deepEqual(row[1], { key: 'status', kind: logic.CELL_KIND_STATUS, value: 'draft' });
+  assert.deepEqual(row[2], { key: 'home', kind: logic.CELL_KIND_TEXT, value: 'ticketbox' });
+  assert.deepEqual(row[3], { key: 'updatedAt', kind: logic.CELL_KIND_TIME, value: 1700000060000 });
+  assert.deepEqual(row[4], { key: 'actions', kind: logic.CELL_KIND_ACTIONS, value: null });
+});
+
+test('ticket table title tooltip uses the short id alone when the title is empty and whole ids of 8 chars or fewer', () => {
+  const emptyTitle = logic.ticketTableRow({
+    id: '201M9SR9ZX1ACCWSRVHM6MMWX122',
+    title: '',
+    status: 'draft',
+    home: 'ticketbox',
+    updatedAt: 1700000060000
+  });
+  assert.equal(emptyTitle[0].tooltip, '6MMWX122');
+  const shortId = logic.ticketTableRow({
+    id: '201MA0TN',
+    title: 'Fix login bug',
+    status: 'draft',
+    home: 'ticketbox',
+    updatedAt: 1700000060000
+  });
+  assert.equal(shortId[0].tooltip, 'Fix login bug \u00b7 201MA0TN');
 });
 
 test('ticketListUrl sends home only when selected for live and deleted lists', () => {

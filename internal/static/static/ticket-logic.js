@@ -38,6 +38,7 @@
   var CELL_KIND_STATUS = 'status';
   var CELL_KIND_TIME = 'time';
   var CELL_KIND_ACTIONS = 'actions';
+  var COLUMN_KEY_TITLE = 'title';
   var TERMINAL_EDIT_ERRORS = [
     'VALIDATION_FAILED',
     'TICKET_NOT_FOUND',
@@ -50,7 +51,7 @@
     { key: 'description', label: 'Description', multiline: true }
   ];
   var TICKET_TABLE_COLUMNS = [
-    { key: 'title', label: 'Title', field: 'title', kind: CELL_KIND_TEXT },
+    { key: COLUMN_KEY_TITLE, label: 'Title', field: 'title', kind: CELL_KIND_TEXT },
     { key: 'status', label: 'Status', field: 'status', kind: CELL_KIND_STATUS },
     { key: 'home', label: 'Home', field: 'home', kind: CELL_KIND_TEXT },
     { key: 'updatedAt', label: 'Updated At', field: 'updatedAt', kind: CELL_KIND_TIME },
@@ -270,14 +271,32 @@
     return new Date(value).toLocaleString();
   }
 
+  function shortRecordId(recordId) {
+    var value = typeof recordId === 'string' ? recordId : '';
+    return value.length > 8 ? value.slice(value.length - 8) : value;
+  }
+
+  function titleTooltip(title, recordId) {
+    var text = typeof title === 'string' ? title : '';
+    var suffix = shortRecordId(recordId);
+    if (suffix === '') {
+      return text;
+    }
+    return text === '' ? suffix : text + ' \u00b7 ' + suffix;
+  }
+
   function ticketTableRow(ticket) {
     var source = ticket && typeof ticket === 'object' ? ticket : {};
     return TICKET_TABLE_COLUMNS.map(function (column) {
-      return {
+      var cell = {
         key: column.key,
         kind: column.kind,
         value: column.field === null ? null : source[column.field]
       };
+      if (column.key === COLUMN_KEY_TITLE) {
+        cell.tooltip = titleTooltip(source.title, source.id);
+      }
+      return cell;
     });
   }
 

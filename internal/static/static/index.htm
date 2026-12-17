@@ -1351,7 +1351,7 @@
 
   function ticketTableCell(item, ticket, deleted) {
     if (item.kind === TicketboxTicketLogic.CELL_KIND_TEXT) {
-      return cutCell(item.value);
+      return cutCell(item.value, item.tooltip);
     }
     if (item.kind === TicketboxTicketLogic.CELL_KIND_STATUS) {
       return statusCell(item.value);
@@ -1385,11 +1385,11 @@
     return cell;
   }
 
-  function cutCell(text) {
+  function cutCell(text, tooltip) {
     var cell = document.createElement('td');
     cell.className = 'cut';
     cell.textContent = text;
-    cell.title = text;
+    cell.title = tooltip == null ? text : tooltip;
     return cell;
   }
 
