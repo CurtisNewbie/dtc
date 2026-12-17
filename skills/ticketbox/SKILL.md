@@ -1,6 +1,6 @@
 ---
 name: ticketbox
-description: Read and move tickets in the local dtc ticketbox over HTTP — list the ready ones, take one into followed, finish it into done, or hand a bad one back to ready. Use this whenever the user mentions the ticketbox, the ticket box or dtc, talks about ready/draft/followed/done tickets, asks what is ready to pick up, asks you to start, take, follow or finish a ticket, or gives a ticket record id, even when they never name the API. Not for remote trackers such as Jira or GitHub issues.
+description: Read and move tickets in the local dtc ticketbox over HTTP — list the ready ones, take one into followed, finish it into done, hand a bad one back to ready, or append comments at key stages. Use this whenever the user mentions the ticketbox, the ticket box or dtc, talks about ready/draft/followed/done tickets, asks what is ready to pick up, asks you to start, take, follow or finish a ticket, asks you to comment on a ticket, or gives a ticket record id, even when they never name the API. Not for remote trackers such as Jira or GitHub issues.
 ---
 
 # Ticket box
@@ -106,12 +106,30 @@ again.
 
 ## 6. Append and read comments
 
-Comments are append-only notes an agent attaches to a ticket beyond the status remark.
+Comments are append-only notes an agent attaches to a ticket beyond the status remark. They give the
+user two things: a short view of where work stands without reading the terminal, and durable context
+from the user that the ticket should remember.
 
-Use comments for durable context the user gives you while working on the ticket — a clarification, new
-constraint, scope change, or user decision that the ticket should remember beyond the original
-description. Add one when that happens, in the user's terms. Do not log agent progress, reasoning, or
-implementation details already visible in the terminal; keep comments short and factual.
+Append a stage comment at each key point so the ticket alone shows the work's progress:
+
+- **Plan confirmed** — the plan, spec, or tickets are written and confirmed with the user (for example,
+  `Plan confirmed: .scratch/20261217-1200-ticketbox-comments/spec.md`).
+- **Implementation done** — the code changes are complete (for example,
+  `Implementation done: branch ticketbox-comments`).
+- **Review started** — review of the change begins (for example,
+  `Review started: branch ticketbox-comments`).
+- **Handover ready** — the change is ready for user review (for example,
+  `Handover ready: branch ticketbox-comments, worktree ../dtc-ticketbox-comments`).
+- **Merged** — the change lands (for example, `Merged: ticketbox-comments into main`).
+
+Write the stage and the most useful reference — a spec or plan path, branch, worktree, or merge
+target — in one short factual line. Leave running detail and reasoning in the terminal; the comment
+is a signpost, not a log.
+
+Use comments also for durable context the user gives you while working on the ticket — a
+clarification, new constraint, scope change, or user decision that the ticket should remember beyond
+the original description. Add one when that happens, in the user's terms, and keep it short and
+factual.
 
 Append one in any status except deleted — draft, ready, followed, done and closed all accept it:
 
