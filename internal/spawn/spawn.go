@@ -19,7 +19,6 @@ import (
 const (
 	AgentOpencode = "opencode"
 
-	WindowNamePrefix = "dtc-"
 	SessionIdPrefix  = "ses_"
 
 	EnvOpencode  = "DTC_OPENCODE"
@@ -163,7 +162,7 @@ func Spawn(rail miso.Rail, db *gorm.DB, p Param, launcher Launcher) (Result, err
 		return Result{}, err
 	}
 	prompt := buildPrompt(t.RecordId, opt.ExtraPrompt)
-	windowName := WindowNamePrefix + shortId(t.RecordId)
+	windowName := opt.Name + "-" + shortId(t.RecordId)
 	if err := launcher.NewWindow(WindowRequest{
 		TmuxBinary: tmuxPath,
 		Session:    session.Name,
@@ -210,7 +209,7 @@ func buildPrompt(ticketId string, extraPrompt string) string {
 
 func shortId(ticketId string) string {
 	if len(ticketId) > 8 {
-		return ticketId[:8]
+		return ticketId[len(ticketId)-8:]
 	}
 	return ticketId
 }

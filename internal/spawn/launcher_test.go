@@ -17,7 +17,7 @@ func TestNewWindowArgsUseExactSessionTarget(t *testing.T) {
 	req := WindowRequest{
 		TmuxBinary: "/bin/tmux",
 		Session:    "main",
-		WindowName: "dtc-12345678",
+		WindowName: "myhome-12345678",
 		WorkDir:    "/work",
 		Env:        []string{"DTC_SESSION_ID=ses_test", "DTC_PROMPT=p"},
 		Command:    `exec "$DTC_OPENCODE" --session "$DTC_SESSION_ID" --prompt "$DTC_PROMPT"`,
@@ -26,7 +26,7 @@ func TestNewWindowArgsUseExactSessionTarget(t *testing.T) {
 	want := []string{
 		"new-window",
 		"-t", "=main:",
-		"-n", "dtc-12345678",
+		"-n", "myhome-12345678",
 		"-c", "/work",
 		"-e", "DTC_SESSION_ID=ses_test",
 		"-e", "DTC_PROMPT=p",
@@ -190,7 +190,7 @@ func TestNewWindowChainsExecutionError(t *testing.T) {
 	err := SystemLauncher{}.NewWindow(WindowRequest{
 		TmuxBinary: tmux,
 		Session:    "main",
-		WindowName: "dtc-12345678",
+		WindowName: "myhome-12345678",
 		WorkDir:    "/work",
 		Command:    "true",
 	})

@@ -379,7 +379,7 @@ func TestSpawnEndpointLaunchesAgentInMostRecentSession(t *testing.T) {
 
 	workDir := t.TempDir()
 	extraPrompt := "Do 'this' \"now\"\nline2 $(echo hi) ; rm -rf /"
-	option := createSpawnHomeOption(t, engine, "dtc", workDir, "")
+	option := createSpawnHomeOption(t, engine, "Dtc", workDir, "")
 	storedExtra := "  " + extraPrompt + "  "
 	if err := db.Exec("UPDATE home_option SET extra_prompt = ? WHERE record_id = ?", storedExtra, option.ID).Error; err != nil {
 		t.Fatalf("store extra prompt: %v", err)
@@ -411,7 +411,7 @@ func TestSpawnEndpointLaunchesAgentInMostRecentSession(t *testing.T) {
 	if res.TmuxSession != "newest" {
 		t.Fatalf("tmuxSession = %q, want newest", res.TmuxSession)
 	}
-	wantWindowName := "dtc-" + tk.RecordId[:8]
+	wantWindowName := "Dtc-" + tk.RecordId[len(tk.RecordId)-8:]
 	if res.WindowName != wantWindowName {
 		t.Fatalf("windowName = %q, want %q", res.WindowName, wantWindowName)
 	}
