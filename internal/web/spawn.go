@@ -9,15 +9,17 @@ import (
 var spawnLauncher spawn.Launcher = spawn.NewSystemLauncher()
 
 type SpawnTicketReq struct {
-	RecordId string `json:"id"`
-	Agent    string `json:"agent"`
+	RecordId  string   `json:"id"`
+	TicketIds []string `json:"ticketIds"`
+	Agent     string   `json:"agent"`
 }
 
 // misoapi-http: POST /ticket/spawn
-// misoapi-desc: Spawn an agent on a ready ticket
+// misoapi-desc: Spawn an agent on one or more ready tickets
 func SpawnTicket(inb *miso.Inbound, req SpawnTicketReq) (spawn.Result, error) {
 	return spawn.Spawn(inb.Rail(), sqlite.GetDB(), spawn.Param{
-		TicketId: req.RecordId,
-		Agent:    req.Agent,
+		TicketId:  req.RecordId,
+		TicketIds: req.TicketIds,
+		Agent:     req.Agent,
 	}, spawnLauncher)
 }

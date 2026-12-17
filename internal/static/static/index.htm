@@ -120,6 +120,9 @@
   .tabs button { border-radius: 6px 6px 0 0; border-bottom-color: transparent; }
   .tabs button[aria-selected="true"] { background: var(--accent-bg-soft); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
   .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .bulk-spawn-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .bulk-spawn-bar label { flex-direction: row; align-items: center; gap: 8px; white-space: nowrap; }
+  .bulk-spawn-bar .error { margin: 0; }
   .filters input[type="search"] { flex: 1 1 16rem; min-width: 12rem; }
   .status-filter { position: relative; }
   #status-toggle { display: flex; align-items: center; gap: 6px; }
@@ -174,12 +177,13 @@
   th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border-inner); }
   th { font-weight: 600; font-size: 12px; color: var(--text-muted); background: var(--surface-muted); white-space: nowrap; }
   tbody tr:last-child td { border-bottom: none; }
-  th:nth-child(1), td:nth-child(1) { width: 32%; }
-  th:nth-child(2), td:nth-child(2) { width: 10%; }
-  th:nth-child(3), td:nth-child(3) { width: 18%; }
-  th:nth-child(4), td:nth-child(4) { width: 24%; }
-  th:nth-child(5), td:nth-child(5) { width: 16%; }
-  #ticket-table { min-width: 0; }
+  th:nth-child(1), td:nth-child(1) { width: 4%; }
+  th:nth-child(2), td:nth-child(2) { width: 28%; }
+  th:nth-child(3), td:nth-child(3) { width: 10%; }
+  th:nth-child(4), td:nth-child(4) { width: 18%; }
+  th:nth-child(5), td:nth-child(5) { width: 24%; }
+  th:nth-child(6), td:nth-child(6) { width: 16%; }
+  #ticket-table { min-width: 72rem; }
   #home-option-table { min-width: 56rem; }
   #home-option-table th:nth-child(1), #home-option-table td:nth-child(1) { width: 35%; }
   #home-option-table th:nth-child(2), #home-option-table td:nth-child(2) { width: 20%; }
@@ -697,6 +701,14 @@
 
   <p id="page-error" class="error" hidden></p>
 
+  <div id="bulk-spawn-bar" class="bulk-spawn-bar" hidden>
+    <label>Agent
+      <select id="bulk-agent" name="agent"></select>
+    </label>
+    <button id="bulk-spawn" class="primary" type="button"></button>
+    <p id="bulk-spawn-error" class="error" hidden></p>
+  </div>
+
   <div class="table-wrap">
     <table id="ticket-table">
       <thead>
@@ -1021,6 +1033,9 @@
   var selectedNewEditId = null;
   var createImages = [];
   var editImages = [];
+  var spawnSelection = [];
+  var spawnPending = false;
+  var currentTickets = [];
 
   function newImageUploadState() {
     return { generation: 0, pending: 0, queue: [], running: false };
@@ -1276,7 +1291,9 @@
     showError('page-error', '');
     applyLimits();
     byId('new-ticket').disabled = !state.statusesLoaded;
-    renderTable(data.tickets || []);
+    var tickets = data.tickets || [];
+    spawnSelection = TicketboxTicketLogic.pruneSpawnSelection(tickets, spawnSelection);
+    renderTable(tickets);
     renderPager();
   }
 
@@ -1320,6 +1337,7 @@
   }
 
   function renderTable(tickets) {
+    currentTickets = tickets;
     var deleted = state.tab === 'deleted';
     var tbody = byId('tickets');
     tbody.textContent = '';
@@ -1331,25 +1349,38 @@
       cell.textContent = deleted ? 'No deleted tickets.' : 'No tickets yet.';
       row.appendChild(cell);
       tbody.appendChild(row);
+      renderBulkSpawnBar();
       return;
     }
     tickets.forEach(function (ticket) {
       var row = document.createElement('tr');
       row.className = 'ticket-row';
       row.addEventListener('click', function (event) {
-        if (event.target && event.target.closest && event.target.closest('button')) {
+        if (event.target && event.target.closest && event.target.closest('button, input')) {
           return;
         }
         openView(ticket);
       });
       TicketboxTicketLogic.ticketTableRow(ticket).forEach(function (item) {
-        row.appendChild(ticketTableCell(item, ticket, deleted));
+        row.appendChild(ticketTableCell(item, ticket, deleted, tickets));
       });
       tbody.appendChild(row);
     });
+    renderBulkSpawnBar();
   }
 
-  function ticketTableCell(item, ticket, deleted) {
+  function renderBulkSpawnBar() {
+    var count = spawnSelection.length;
+    byId('bulk-spawn-bar').hidden = count === 0;
+    byId('bulk-spawn').textContent = TicketboxTicketLogic.spawnSelectedLabel(count);
+    byId('bulk-spawn').disabled = spawnPending || count === 0;
+    byId('bulk-agent').disabled = spawnPending;
+  }
+
+  function ticketTableCell(item, ticket, deleted, tickets) {
+    if (item.kind === TicketboxTicketLogic.CELL_KIND_SELECT) {
+      return selectCell(ticket, tickets);
+    }
     if (item.kind === TicketboxTicketLogic.CELL_KIND_TEXT) {
       return cutCell(item.value, item.tooltip);
     }
@@ -1363,6 +1394,38 @@
       return actionsCell(ticket, deleted);
     }
     throw new Error('Unknown ticket table cell kind: ' + item.kind);
+  }
+
+  function selectCell(ticket, tickets) {
+    var cell = document.createElement('td');
+    var selection = TicketboxTicketLogic.spawnRowSelection(ticket, tickets, spawnSelection);
+    if (!selection.visible) {
+      return cell;
+    }
+    var box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = selection.checked;
+    box.disabled = selection.disabled || spawnPending;
+    box.setAttribute('aria-label', 'Select ' + (ticket.title || ticket.id));
+    box.addEventListener('click', function (event) {
+      event.stopPropagation();
+    });
+    box.addEventListener('change', function () {
+      if (box.checked) {
+        if (spawnSelection.indexOf(ticket.id) === -1) {
+          spawnSelection.push(ticket.id);
+        }
+      } else {
+        spawnSelection = spawnSelection.filter(function (id) {
+          return id !== ticket.id;
+        });
+      }
+      spawnSelection = TicketboxTicketLogic.pruneSpawnSelection(tickets, spawnSelection);
+      showError('bulk-spawn-error', '');
+      renderTable(tickets);
+    });
+    cell.appendChild(box);
+    return cell;
   }
 
   function actionsCell(ticket, deleted) {
@@ -3558,7 +3621,7 @@
     showError('v-error', '');
     setViewActionPending(true);
     try {
-      await postJson('/ticket/spawn', TicketboxTicketLogic.spawnPayload(ticket.id, byId('v-agent').value));
+      await postJson('/ticket/spawn', TicketboxTicketLogic.spawnPayload([ticket.id], byId('v-agent').value));
     } catch (err) {
       showError('v-error', TicketboxTicketLogic.spawnErrorMessage(err));
       return;
@@ -3566,6 +3629,27 @@
       setViewActionPending(false);
     }
     closeView();
+  }
+
+  async function spawnSelected() {
+    if (spawnPending || spawnSelection.length === 0) {
+      return;
+    }
+    var ids = spawnSelection.slice();
+    showError('bulk-spawn-error', '');
+    spawnPending = true;
+    renderTable(currentTickets);
+    try {
+      await postJson('/ticket/spawn', TicketboxTicketLogic.spawnPayload(ids, byId('bulk-agent').value));
+    } catch (err) {
+      spawnPending = false;
+      renderTable(currentTickets);
+      showError('bulk-spawn-error', TicketboxTicketLogic.spawnErrorMessage(err));
+      return;
+    }
+    spawnPending = false;
+    spawnSelection = [];
+    renderTable(currentTickets);
   }
 
   function closeEdit() {
@@ -4356,15 +4440,18 @@
     byId('t-close').addEventListener('click', closeEdit);
     byId('v-close').addEventListener('click', closeView);
     byId('v-spawn').addEventListener('click', spawnTicket);
+    byId('bulk-spawn').addEventListener('click', spawnSelected);
     byId('v-copy-record-id').addEventListener('click', copyViewRecordId);
-    var agentSelect = byId('v-agent');
-    TicketboxTicketLogic.SPAWN_AGENT_OPTIONS.forEach(function (agent) {
-      var option = document.createElement('option');
-      option.value = agent;
-      option.textContent = agent;
-      agentSelect.appendChild(option);
+    ['v-agent', 'bulk-agent'].forEach(function (selectId) {
+      var agentSelect = byId(selectId);
+      TicketboxTicketLogic.SPAWN_AGENT_OPTIONS.forEach(function (agent) {
+        var option = document.createElement('option');
+        option.value = agent;
+        option.textContent = agent;
+        agentSelect.appendChild(option);
+      });
+      agentSelect.value = TicketboxTicketLogic.SPAWN_DEFAULT_AGENT;
     });
-    agentSelect.value = TicketboxTicketLogic.SPAWN_DEFAULT_AGENT;
     byId('t-delete').addEventListener('click', deleteTicket);
     byId('t-ready').addEventListener('click', function () {
       if (openedTicket) {

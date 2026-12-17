@@ -1427,16 +1427,17 @@
 
 ## POST /ticket/spawn
 
-- Description: Spawn an agent on a ready ticket
+- Description: Spawn an agent on one or more ready tickets
 - JSON Request:
     - "id": (string) 
+    - "ticketIds": ([]string) 
     - "agent": (string) 
 - JSON Response:
     - "errorCode": (string) error code
     - "msg": (string) message
     - "error": (bool) whether the request was successful
     - "data": (Result) response data
-      - "ticketId": (string) 
+      - "ticketIds": ([]string) 
       - "agent": (string) 
       - "sessionId": (string) 
       - "tmuxSession": (string) 
@@ -1445,25 +1446,26 @@
   ```sh
   curl -X POST 'http://localhost:7788/ticket/spawn' \
     -H 'Content-Type: application/json' \
-    -d '{"agent":"","id":""}'
+    -d '{"agent":"","id":"","ticketIds":[]}'
   ```
 
 - Miso HTTP Client (experimental, demo may not work):
   ```go
   type SpawnTicketReq struct {
   	RecordId string `json:"id"`
+  	TicketIds []string `json:"ticketIds"`
   	Agent string `json:"agent"`
   }
 
   type Result struct {
-  	TicketId string `json:"ticketId"`
+  	TicketIds []string `json:"ticketIds"`
   	Agent string `json:"agent"`
   	SessionId string `json:"sessionId"`
   	TmuxSession string `json:"tmuxSession"`
   	WindowName string `json:"windowName"`
   }
 
-  // Spawn an agent on a ready ticket
+  // Spawn an agent on one or more ready tickets
   func SpawnTicket(rail miso.Rail, req SpawnTicketReq) (Result, error) {
   	var res miso.GnResp[Result]
   	err := miso.NewDynClient(rail, "/ticket/spawn", "ticketbox").
@@ -1481,6 +1483,7 @@
   ```ts
   export interface SpawnTicketReq {
     id?: string;
+    ticketIds?: string[];
     agent?: string;
   }
 
@@ -1492,7 +1495,7 @@
   }
 
   export interface Result {
-    ticketId?: string;
+    ticketIds?: string[];
     agent?: string;
     sessionId?: string;
     tmuxSession?: string;

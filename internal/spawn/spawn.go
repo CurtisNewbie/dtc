@@ -4,8 +4,10 @@ import (
 	"crypto/rand"
 	"encoding/base32"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/CurtisNewbie/ticketbox/internal/homeoption"
@@ -35,6 +37,7 @@ const (
 	ErrCodeAgentUnsupported    = "SPAWN_AGENT_UNSUPPORTED"
 	ErrCodeTicketNotFound      = "TICKET_NOT_FOUND"
 	ErrCodeTicketNotReady      = "TICKET_NOT_READY"
+	ErrCodeMixedHomes          = "SPAWN_MIXED_HOMES"
 	ErrCodeHomeNotFound        = "SPAWN_HOME_NOT_FOUND"
 	ErrCodePathMissing         = "SPAWN_PATH_MISSING"
 	ErrCodePathInvalid         = "SPAWN_PATH_INVALID"
@@ -45,16 +48,17 @@ const (
 )
 
 type Param struct {
-	TicketId string
-	Agent    string
+	TicketId  string
+	TicketIds []string
+	Agent     string
 }
 
 type Result struct {
-	TicketId    string `json:"ticketId"`
-	Agent       string `json:"agent"`
-	SessionId   string `json:"sessionId"`
-	TmuxSession string `json:"tmuxSession"`
-	WindowName  string `json:"windowName"`
+	TicketIds   []string `json:"ticketIds"`
+	Agent       string   `json:"agent"`
+	SessionId   string   `json:"sessionId"`
+	TmuxSession string   `json:"tmuxSession"`
+	WindowName  string   `json:"windowName"`
 }
 
 type Session struct {
@@ -82,10 +86,6 @@ type Launcher interface {
 var ErrToolUnavailable = errs.NewErrfCode("SPAWN_TOOL_UNAVAILABLE", "tool unavailable")
 
 func Spawn(rail miso.Rail, db *gorm.DB, p Param, launcher Launcher) (Result, error) {
-	ticketId := strings.TrimSpace(p.TicketId)
-	if ticketId == "" {
-		return Result{}, codedErr(ErrCodeValidationFailed, "Ticket id is required")
-	}
 	agent := strings.TrimSpace(p.Agent)
 	if agent == "" {
 		return Result{}, codedErr(ErrCodeValidationFailed, "Agent is required")
@@ -93,28 +93,44 @@ func Spawn(rail miso.Rail, db *gorm.DB, p Param, launcher Launcher) (Result, err
 	if agent != AgentOpencode {
 		return Result{}, codedErr(ErrCodeAgentUnsupported, "Unsupported agent %q", agent)
 	}
-
-	var t ticket.Ticket
-	n, err := dbquery.NewQuery(rail, db).Table(ticket.TableTicket).Eq("record_id", ticketId).Scan(&t)
+	ticketIds, err := normalizeTicketIds(p)
 	if err != nil {
-		return Result{}, codedWrapErr(ErrCodeFailed, err, "Failed to load ticket %s", ticketId)
-	}
-	if n < 1 {
-		return Result{}, codedErr(ErrCodeTicketNotFound, "Ticket %s not found", ticketId)
-	}
-	if t.Deleted {
-		return Result{}, codedErr(ErrCodeTicketNotReady, "Ticket %s is deleted", ticketId)
-	}
-	if t.Status != ticket.StatusReady {
-		return Result{}, codedErr(ErrCodeTicketNotReady, "Ticket %s is not ready", ticketId)
+		return Result{}, err
 	}
 
-	opt, found, err := homeoption.FindActiveByName(rail, db, t.Home)
+	tickets := make([]ticket.Ticket, 0, len(ticketIds))
+	for _, ticketId := range ticketIds {
+		var t ticket.Ticket
+		n, err := dbquery.NewQuery(rail, db).Table(ticket.TableTicket).Eq("record_id", ticketId).Scan(&t)
+		if err != nil {
+			return Result{}, codedWrapErr(ErrCodeFailed, err, "Failed to load ticket %s", ticketId)
+		}
+		if n < 1 {
+			return Result{}, codedErr(ErrCodeTicketNotFound, "Ticket %s not found", ticketId)
+		}
+		if t.Deleted {
+			return Result{}, codedErr(ErrCodeTicketNotReady, "Ticket %s is deleted", ticketId)
+		}
+		if t.Status != ticket.StatusReady {
+			return Result{}, codedErr(ErrCodeTicketNotReady, "Ticket %s is not ready", ticketId)
+		}
+		tickets = append(tickets, t)
+	}
+
+	first := tickets[0]
+	for _, t := range tickets[1:] {
+		if !sameHome(first.Home, t.Home) {
+			return Result{}, codedErr(ErrCodeMixedHomes,
+				"Tickets must share one Home; got %q and %q", strings.TrimSpace(first.Home), strings.TrimSpace(t.Home))
+		}
+	}
+
+	opt, found, err := homeoption.FindActiveByName(rail, db, first.Home)
 	if err != nil {
-		return Result{}, codedWrapErr(ErrCodeFailed, err, "Failed to load Home Option for %q", t.Home)
+		return Result{}, codedWrapErr(ErrCodeFailed, err, "Failed to load Home Option for %q", first.Home)
 	}
 	if !found {
-		return Result{}, codedErr(ErrCodeHomeNotFound, "No active Home Option matches Home %q", t.Home)
+		return Result{}, codedErr(ErrCodeHomeNotFound, "No active Home Option matches Home %q", first.Home)
 	}
 
 	workDir := strings.TrimSpace(opt.AbsolutePath)
@@ -161,8 +177,8 @@ func Spawn(rail miso.Rail, db *gorm.DB, p Param, launcher Launcher) (Result, err
 	if err != nil {
 		return Result{}, err
 	}
-	prompt := buildPrompt(t.RecordId, opt.ExtraPrompt)
-	windowName := opt.Name + "-" + shortId(t.RecordId)
+	prompt := buildPrompt(ticketIds, opt.ExtraPrompt)
+	windowName := windowNameFor(opt.Name, ticketIds)
 	if err := launcher.NewWindow(WindowRequest{
 		TmuxBinary: tmuxPath,
 		Session:    session.Name,
@@ -178,12 +194,48 @@ func Spawn(rail miso.Rail, db *gorm.DB, p Param, launcher Launcher) (Result, err
 		return Result{}, codedWrapErr(ErrCodeFailed, err, "Failed to create tmux window: %v", err)
 	}
 	return Result{
-		TicketId:    t.RecordId,
+		TicketIds:   ticketIds,
 		Agent:       AgentOpencode,
 		SessionId:   sessionId,
 		TmuxSession: session.Name,
 		WindowName:  windowName,
 	}, nil
+}
+
+func normalizeTicketIds(p Param) ([]string, error) {
+	legacy := strings.TrimSpace(p.TicketId)
+	if legacy != "" && len(p.TicketIds) > 0 {
+		return nil, codedErr(ErrCodeValidationFailed, "Provide either id or ticketIds, not both")
+	}
+	raw := p.TicketIds
+	if len(raw) == 0 && legacy != "" {
+		raw = []string{legacy}
+	}
+	if len(raw) == 0 {
+		return nil, codedErr(ErrCodeValidationFailed, "Ticket id is required")
+	}
+	ids := make([]string, 0, len(raw))
+	for i, item := range raw {
+		id := strings.TrimSpace(item)
+		if id == "" {
+			return nil, codedErr(ErrCodeValidationFailed, "Ticket id at position %d is blank", i+1)
+		}
+		if !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
+
+func sameHome(a, b string) bool {
+	return strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(b))
+}
+
+func windowNameFor(optName string, ticketIds []string) string {
+	if len(ticketIds) == 1 {
+		return fmt.Sprintf("%s-%s", optName, shortId(ticketIds[0]))
+	}
+	return fmt.Sprintf("%s-%dtickets", optName, len(ticketIds))
 }
 
 func newSessionId() (string, error) {
@@ -195,15 +247,26 @@ func newSessionId() (string, error) {
 	return SessionIdPrefix + strings.ToLower(encoded), nil
 }
 
-func buildPrompt(ticketId string, extraPrompt string) string {
-	lines := []string{
-		"Load ticketbox skill, work on ticket " + ticketId,
-		`Update the ticket as "followed" with remark.`,
+func buildPrompt(ticketIds []string, extraPrompt string) string {
+	single := len(ticketIds) == 1
+	var lines []string
+	if single {
+		lines = append(lines,
+			"Load ticketbox skill, work on ticket "+ticketIds[0],
+			`Update the ticket as "followed" with remark.`,
+		)
+	} else {
+		lines = append(lines,
+			"Load ticketbox skill, work on tickets "+strings.Join(ticketIds, ", "),
+			`Work through the tickets one at a time in this order. For each ticket: update it as "followed" with remark, do the work, then set it from ticketbox as done with remark before starting the next.`,
+		)
 	}
 	if extra := strings.TrimSpace(extraPrompt); extra != "" {
 		lines = append(lines, extra)
 	}
-	lines = append(lines, "Once you are done, set the ticket from ticketbox as done with remark.")
+	if single {
+		lines = append(lines, "Once you are done, set the ticket from ticketbox as done with remark.")
+	}
 	return strings.Join(lines, "\n")
 }
 

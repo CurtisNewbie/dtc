@@ -34,6 +34,7 @@
   var IMAGE_PLACEHOLDER_PREFIX = '[image';
   var IMAGE_PLACEHOLDER_SUFFIX = ']';
   var IMAGE_PLACEHOLDER_DIGITS = '[1-9]\\d*';
+  var CELL_KIND_SELECT = 'select';
   var CELL_KIND_TEXT = 'text';
   var CELL_KIND_STATUS = 'status';
   var CELL_KIND_TIME = 'time';
@@ -51,6 +52,7 @@
     { key: 'description', label: 'Description', multiline: true }
   ];
   var TICKET_TABLE_COLUMNS = [
+    { key: 'select', label: '', field: null, kind: CELL_KIND_SELECT },
     { key: COLUMN_KEY_TITLE, label: 'Title', field: 'title', kind: CELL_KIND_TEXT },
     { key: 'status', label: 'Status', field: 'status', kind: CELL_KIND_STATUS },
     { key: 'home', label: 'Home', field: 'home', kind: CELL_KIND_TEXT },
@@ -243,11 +245,67 @@
     return 'spawn';
   }
 
-  function spawnPayload(ticketId, agent) {
+  function spawnPayload(ticketIds, agent) {
     return {
-      id: ticketId,
+      ticketIds: Array.isArray(ticketIds) ? ticketIds.slice() : [],
       agent: typeof agent === 'string' && agent !== '' ? agent : SPAWN_DEFAULT_AGENT
     };
+  }
+
+  function spawnHomeKey(home) {
+    return typeof home === 'string' ? home.trim().toLowerCase() : '';
+  }
+
+  function spawnSelectionState(tickets, selectedIds) {
+    var list = Array.isArray(tickets) ? tickets : [];
+    var ids = Array.isArray(selectedIds) ? selectedIds : [];
+    var homeKey = null;
+    var i;
+    var j;
+    for (i = 0; i < ids.length && homeKey === null; i++) {
+      for (j = 0; j < list.length; j++) {
+        var item = list[j];
+        if (item && item.id === ids[i] && spawnControlVisible(item.status, item.restorable)) {
+          homeKey = spawnHomeKey(item.home);
+          break;
+        }
+      }
+    }
+    if (homeKey === null) {
+      return { ids: [], homeKey: null };
+    }
+    var kept = [];
+    list.forEach(function (ticket) {
+      if (!ticket || ids.indexOf(ticket.id) === -1) {
+        return;
+      }
+      if (!spawnControlVisible(ticket.status, ticket.restorable)) {
+        return;
+      }
+      if (spawnHomeKey(ticket.home) === homeKey) {
+        kept.push(ticket.id);
+      }
+    });
+    return { ids: kept, homeKey: homeKey };
+  }
+
+  function pruneSpawnSelection(tickets, selectedIds) {
+    return spawnSelectionState(tickets, selectedIds).ids;
+  }
+
+  function spawnRowSelection(ticket, tickets, selectedIds) {
+    if (!ticket || !spawnControlVisible(ticket.status, ticket.restorable)) {
+      return { visible: false, checked: false, disabled: false };
+    }
+    var state = spawnSelectionState(tickets, selectedIds);
+    var checked = state.ids.indexOf(ticket.id) !== -1;
+    var disabled = !checked && state.homeKey !== null && spawnHomeKey(ticket.home) !== state.homeKey;
+    return { visible: true, checked: checked, disabled: disabled };
+  }
+
+  function spawnSelectedLabel(count) {
+    var n = Number(count) || 0;
+    return n > 0 ? 'Spawn selected (' + n + ')' : '';
   }
 
   function fieldsMatch(fields, saved) {
@@ -897,6 +955,7 @@
     DEFAULT_LIST_PAGE_SIZE: DEFAULT_LIST_PAGE_SIZE,
     SPAWN_AGENT_OPTIONS: SPAWN_AGENT_OPTIONS,
     SPAWN_DEFAULT_AGENT: SPAWN_DEFAULT_AGENT,
+    CELL_KIND_SELECT: CELL_KIND_SELECT,
     CELL_KIND_TEXT: CELL_KIND_TEXT,
     CELL_KIND_STATUS: CELL_KIND_STATUS,
     CELL_KIND_TIME: CELL_KIND_TIME,
@@ -918,6 +977,9 @@
     spawnErrorMessage: spawnErrorMessage,
     spawnRequestAction: spawnRequestAction,
     spawnPayload: spawnPayload,
+    pruneSpawnSelection: pruneSpawnSelection,
+    spawnRowSelection: spawnRowSelection,
+    spawnSelectedLabel: spawnSelectedLabel,
     fieldsMatch: fieldsMatch,
     statusChangeOutcome: statusChangeOutcome,
     rowActions: rowActions,

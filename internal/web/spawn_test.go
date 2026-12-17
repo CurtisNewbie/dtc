@@ -137,6 +137,7 @@ func TestSpawnEndpointRejectsInvalidRequest(t *testing.T) {
 		{"missing agent", `{"id":"any"}`, spawn.ErrCodeValidationFailed},
 		{"blank agent", `{"id":"any","agent":"  "}`, spawn.ErrCodeValidationFailed},
 		{"unsupported agent", `{"id":"any","agent":"claude"}`, spawn.ErrCodeAgentUnsupported},
+		{"unsupported agent with empty batch", `{"ticketIds":[],"agent":"claude"}`, spawn.ErrCodeAgentUnsupported},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -398,8 +399,8 @@ func TestSpawnEndpointLaunchesAgentInMostRecentSession(t *testing.T) {
 		t.Fatalf("spawn: %+v", resp)
 	}
 	res := resp.Data
-	if res.TicketId != tk.RecordId {
-		t.Fatalf("ticketId = %q, want %q", res.TicketId, tk.RecordId)
+	if len(res.TicketIds) != 1 || res.TicketIds[0] != tk.RecordId {
+		t.Fatalf("ticketIds = %v, want [%q]", res.TicketIds, tk.RecordId)
 	}
 	if res.Agent != "opencode" {
 		t.Fatalf("agent = %q, want opencode", res.Agent)
@@ -606,5 +607,109 @@ func TestSpawnEndpointBreaksSessionTiesByLastAttachedCreatedAndName(t *testing.T
 				t.Fatalf("window session = %q, want %q", last.Session, c.want)
 			}
 		})
+	}
+}
+
+func spawnIdsBody(t *testing.T, engine *gin.Engine, ids []string, agent string) miso.GnResp[spawn.Result] {
+	t.Helper()
+	payload := map[string]any{"ticketIds": ids, "agent": agent}
+	body, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatalf("marshal spawn request: %v", err)
+	}
+	return decodeResp[spawn.Result](t, serve(t, engine, http.MethodPost, "/ticket/spawn", string(body)))
+}
+
+func TestSpawnEndpointAcceptsTicketIdsBatch(t *testing.T) {
+	prepare(t)
+	engine := newRouter()
+	launcher := newFakeLauncher()
+	withSpawnLauncher(t, launcher)
+	launcher.sessions = []spawn.Session{{Name: "dev", Activity: 1}}
+
+	workDir := t.TempDir()
+	createSpawnHomeOption(t, engine, "ticketbox", workDir, "extra")
+	first := createSpawnTicket(t, engine, "ticketbox", ticket.StatusReady)
+	second := createSpawnTicket(t, engine, "Ticketbox", ticket.StatusReady)
+
+	resp := spawnIdsBody(t, engine, []string{second.RecordId, first.RecordId, first.RecordId}, "opencode")
+	if resp.Error {
+		t.Fatalf("spawn batch: %+v", resp)
+	}
+	res := resp.Data
+	wantIds := []string{second.RecordId, first.RecordId}
+	if !slices.Equal(res.TicketIds, wantIds) {
+		t.Fatalf("ticketIds = %v, want %v", res.TicketIds, wantIds)
+	}
+	if res.WindowName != "ticketbox-2tickets" {
+		t.Fatalf("windowName = %q, want ticketbox-2tickets", res.WindowName)
+	}
+	if len(launcher.windows) != 1 {
+		t.Fatalf("windows = %d, want 1", len(launcher.windows))
+	}
+	w := launcher.windows[0]
+	if w.WorkDir != workDir || w.WindowName != res.WindowName || w.Session != "dev" {
+		t.Fatalf("window = %+v, want workdir %q in dev", w, workDir)
+	}
+	wantPrompt := "Load ticketbox skill, work on tickets " + second.RecordId + ", " + first.RecordId + "\n" +
+		"Work through the tickets one at a time in this order. For each ticket: update it as \"followed\" with remark, do the work, then set it from ticketbox as done with remark before starting the next.\n" +
+		"extra"
+	if got := w.Env[2]; got != "TICKETBOX_PROMPT="+wantPrompt {
+		t.Fatalf("prompt env = %q, want %q", got, "TICKETBOX_PROMPT="+wantPrompt)
+	}
+}
+
+func TestSpawnEndpointBatchRejectsMixedHomesAndIneligibleTickets(t *testing.T) {
+	prepare(t)
+	engine := newRouter()
+	launcher := newFakeLauncher()
+	withSpawnLauncher(t, launcher)
+	launcher.sessions = []spawn.Session{{Name: "dev", Activity: 1}}
+	createSpawnHomeOption(t, engine, "ticketbox", t.TempDir(), "")
+	createSpawnHomeOption(t, engine, "other", t.TempDir(), "")
+	a := createSpawnTicket(t, engine, "ticketbox", ticket.StatusReady)
+	b := createSpawnTicket(t, engine, "other", ticket.StatusReady)
+	draft := createSpawnTicket(t, engine, "ticketbox", ticket.StatusDraft)
+
+	resp := decodeResp[any](t, serve(t, engine, http.MethodPost, "/ticket/spawn",
+		fmt.Sprintf(`{"ticketIds":[%q,%q],"agent":"opencode"}`, a.RecordId, b.RecordId)))
+	if !resp.Error || resp.ErrorCode != spawn.ErrCodeMixedHomes {
+		t.Fatalf("mixed homes response = %+v, want %q", resp, spawn.ErrCodeMixedHomes)
+	}
+	resp = decodeResp[any](t, serve(t, engine, http.MethodPost, "/ticket/spawn",
+		fmt.Sprintf(`{"ticketIds":[%q,%q],"agent":"opencode"}`, a.RecordId, draft.RecordId)))
+	if !resp.Error || resp.ErrorCode != spawn.ErrCodeTicketNotReady {
+		t.Fatalf("draft batch response = %+v, want %q", resp, spawn.ErrCodeTicketNotReady)
+	}
+	if len(launcher.windows) != 0 {
+		t.Fatalf("windows = %+v, want none", launcher.windows)
+	}
+}
+
+func TestSpawnEndpointRejectsIdAndTicketIdsTogether(t *testing.T) {
+	prepare(t)
+	engine := newRouter()
+	launcher := newFakeLauncher()
+	withSpawnLauncher(t, launcher)
+
+	createSpawnHomeOption(t, engine, "ticketbox", t.TempDir(), "")
+	tk := createSpawnTicket(t, engine, "ticketbox", ticket.StatusReady)
+	body := fmt.Sprintf(`{"id":%q,"ticketIds":[%q],"agent":"opencode"}`, tk.RecordId, tk.RecordId)
+	resp := decodeResp[any](t, serve(t, engine, http.MethodPost, "/ticket/spawn", body))
+	if !resp.Error || resp.ErrorCode != spawn.ErrCodeValidationFailed {
+		t.Fatalf("response = %+v, want %q", resp, spawn.ErrCodeValidationFailed)
+	}
+
+	for _, raw := range []string{
+		`{"ticketIds":[],"agent":"opencode"}`,
+		`{"ticketIds":["   "],"agent":"opencode"}`,
+	} {
+		resp = decodeResp[any](t, serve(t, engine, http.MethodPost, "/ticket/spawn", raw))
+		if !resp.Error || resp.ErrorCode != spawn.ErrCodeValidationFailed {
+			t.Fatalf("body %s response = %+v, want %q", raw, resp, spawn.ErrCodeValidationFailed)
+		}
+	}
+	if len(launcher.windows) != 0 {
+		t.Fatalf("windows = %+v, want none", launcher.windows)
 	}
 }

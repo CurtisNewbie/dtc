@@ -488,12 +488,14 @@ test('refreshErrorVisible keeps background failures silent and manual failures v
   assert.equal(logic.refreshErrorVisible(true), false);
 });
 
-test('ticket table columns omit createdAt and keep title, status, home, updatedAt, actions in order', () => {
+test('ticket table columns omit createdAt and keep select, title, status, home, updatedAt, actions in order', () => {
   assert.equal(logic.CELL_KIND_TEXT, 'text');
   assert.equal(logic.CELL_KIND_STATUS, 'status');
   assert.equal(logic.CELL_KIND_TIME, 'time');
   assert.equal(logic.CELL_KIND_ACTIONS, 'actions');
+  assert.equal(logic.CELL_KIND_SELECT, 'select');
   assert.deepEqual(logic.TICKET_TABLE_COLUMNS, [
+    { key: 'select', label: '', field: null, kind: logic.CELL_KIND_SELECT },
     { key: 'title', label: 'Title', field: 'title', kind: logic.CELL_KIND_TEXT },
     { key: 'status', label: 'Status', field: 'status', kind: logic.CELL_KIND_STATUS },
     { key: 'home', label: 'Home', field: 'home', kind: logic.CELL_KIND_TEXT },
@@ -512,6 +514,7 @@ test('ticket table rows map updatedAt to the Updated At cell and omit createdAt'
     updatedAt: 1700000060000
   };
   const expected = [
+    { key: 'select', kind: logic.CELL_KIND_SELECT, value: null },
     { key: 'title', kind: logic.CELL_KIND_TEXT, value: 'Title', tooltip: 'Title \u00b7 t-1' },
     { key: 'status', kind: logic.CELL_KIND_STATUS, value: 'draft' },
     { key: 'home', kind: logic.CELL_KIND_TEXT, value: 'ticketbox' },
@@ -530,16 +533,17 @@ test('ticket table title tooltip appends the last 8 record id chars and leaves o
     home: 'ticketbox',
     updatedAt: 1700000060000
   });
-  assert.deepEqual(row[0], {
+  assert.deepEqual(row[0], { key: 'select', kind: logic.CELL_KIND_SELECT, value: null });
+  assert.deepEqual(row[1], {
     key: 'title',
     kind: logic.CELL_KIND_TEXT,
     value: 'Fix login bug',
     tooltip: 'Fix login bug \u00b7 6MMWX122'
   });
-  assert.deepEqual(row[1], { key: 'status', kind: logic.CELL_KIND_STATUS, value: 'draft' });
-  assert.deepEqual(row[2], { key: 'home', kind: logic.CELL_KIND_TEXT, value: 'ticketbox' });
-  assert.deepEqual(row[3], { key: 'updatedAt', kind: logic.CELL_KIND_TIME, value: 1700000060000 });
-  assert.deepEqual(row[4], { key: 'actions', kind: logic.CELL_KIND_ACTIONS, value: null });
+  assert.deepEqual(row[2], { key: 'status', kind: logic.CELL_KIND_STATUS, value: 'draft' });
+  assert.deepEqual(row[3], { key: 'home', kind: logic.CELL_KIND_TEXT, value: 'ticketbox' });
+  assert.deepEqual(row[4], { key: 'updatedAt', kind: logic.CELL_KIND_TIME, value: 1700000060000 });
+  assert.deepEqual(row[5], { key: 'actions', kind: logic.CELL_KIND_ACTIONS, value: null });
 });
 
 test('ticket table title tooltip uses the short id alone when the title is empty and whole ids of 8 chars or fewer', () => {
@@ -550,7 +554,8 @@ test('ticket table title tooltip uses the short id alone when the title is empty
     home: 'ticketbox',
     updatedAt: 1700000060000
   });
-  assert.equal(emptyTitle[0].tooltip, '6MMWX122');
+  assert.equal(emptyTitle[0].kind, logic.CELL_KIND_SELECT);
+  assert.equal(emptyTitle[1].tooltip, '6MMWX122');
   const shortId = logic.ticketTableRow({
     id: '201MA0TN',
     title: 'Fix login bug',
@@ -558,7 +563,7 @@ test('ticket table title tooltip uses the short id alone when the title is empty
     home: 'ticketbox',
     updatedAt: 1700000060000
   });
-  assert.equal(shortId[0].tooltip, 'Fix login bug \u00b7 201MA0TN');
+  assert.equal(shortId[1].tooltip, 'Fix login bug \u00b7 201MA0TN');
 });
 
 test('ticketListUrl sends home only when selected for live and deleted lists', () => {
@@ -1116,11 +1121,48 @@ test('spawn agent options list opencode and default to it', () => {
   assert.equal(logic.SPAWN_DEFAULT_AGENT, 'opencode');
 });
 
-test('spawnPayload sends ticket id and selected agent with opencode as fallback', () => {
-  assert.deepEqual(logic.spawnPayload('201MA0TN', 'opencode'), { id: '201MA0TN', agent: 'opencode' });
-  assert.deepEqual(logic.spawnPayload('201MA0TN', ''), { id: '201MA0TN', agent: 'opencode' });
-  assert.deepEqual(logic.spawnPayload('201MA0TN', undefined), { id: '201MA0TN', agent: 'opencode' });
-  assert.deepEqual(logic.spawnPayload('201MA0TN', 'future-agent'), { id: '201MA0TN', agent: 'future-agent' });
+test('spawnPayload sends ticket ids and selected agent with opencode as fallback', () => {
+  assert.deepEqual(logic.spawnPayload(['201MA0TN'], 'opencode'), { ticketIds: ['201MA0TN'], agent: 'opencode' });
+  assert.deepEqual(logic.spawnPayload(['a', 'b'], ''), { ticketIds: ['a', 'b'], agent: 'opencode' });
+  assert.deepEqual(logic.spawnPayload(['201MA0TN'], undefined), { ticketIds: ['201MA0TN'], agent: 'opencode' });
+  assert.deepEqual(logic.spawnPayload(['201MA0TN'], 'future-agent'), { ticketIds: ['201MA0TN'], agent: 'future-agent' });
+});
+
+test('pruneSpawnSelection keeps checked eligible rows in table order for one Home only', () => {
+  const tickets = [
+    { id: 'draft', status: 'draft', home: 'ticketbox' },
+    { id: 'a', status: 'ready', home: 'Ticketbox' },
+    { id: 'other', status: 'ready', home: 'portal' },
+    { id: 'b', status: 'ready', home: ' ticketbox ' },
+    { id: 'deleted', status: 'ready', home: 'ticketbox', restorable: true }
+  ];
+  assert.deepEqual(logic.pruneSpawnSelection(tickets, ['b', 'draft', 'deleted', 'a', 'other', 'gone']), ['a', 'b']);
+  assert.deepEqual(logic.pruneSpawnSelection(tickets, ['other', 'a']), ['other']);
+  assert.deepEqual(logic.pruneSpawnSelection(tickets, []), []);
+  assert.deepEqual(logic.pruneSpawnSelection(tickets, ['gone']), []);
+  assert.deepEqual(logic.pruneSpawnSelection(null, ['a']), []);
+});
+
+test('spawnRowSelection shows checkboxes only on ready rows and disables other Homes', () => {
+  const tickets = [
+    { id: 'a', status: 'ready', home: 'ticketbox' },
+    { id: 'b', status: 'ready', home: 'ticketbox' },
+    { id: 'c', status: 'ready', home: 'portal' },
+    { id: 'd', status: 'draft', home: 'ticketbox' }
+  ];
+  assert.deepEqual(logic.spawnRowSelection(tickets[0], tickets, []), { visible: true, checked: false, disabled: false });
+  assert.deepEqual(logic.spawnRowSelection(tickets[0], tickets, ['a']), { visible: true, checked: true, disabled: false });
+  assert.deepEqual(logic.spawnRowSelection(tickets[2], tickets, ['a']), { visible: true, checked: false, disabled: true });
+  assert.deepEqual(logic.spawnRowSelection(tickets[2], tickets, ['c']), { visible: true, checked: true, disabled: false });
+  assert.deepEqual(logic.spawnRowSelection(tickets[3], tickets, ['a']), { visible: false, checked: false, disabled: false });
+  assert.deepEqual(logic.spawnRowSelection({ id: 'x', status: 'ready', home: 'ticketbox', restorable: true }, tickets, []),
+    { visible: false, checked: false, disabled: false });
+});
+
+test('spawnSelectedLabel shares the count and the bulk bar hides at zero', () => {
+  assert.equal(logic.spawnSelectedLabel(3), 'Spawn selected (3)');
+  assert.equal(logic.spawnSelectedLabel(1), 'Spawn selected (1)');
+  assert.equal(logic.spawnSelectedLabel(0), '');
 });
 
 test('spawnRequestAction ignores pending or non-spawnable tickets and spawns otherwise', () => {
