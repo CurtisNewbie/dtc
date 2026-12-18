@@ -193,6 +193,13 @@ func TestSpawnBatchRejectsInvalidTicketsBeforeLaunching(t *testing.T) {
 	if err := db.Exec("UPDATE ticket SET deleted = ? WHERE record_id = ?", true, deleted.RecordId).Error; err != nil {
 		t.Fatalf("mark deleted: %v", err)
 	}
+	attached := createReadyTicket(t, rail, db, "ticketbox", "t")
+	if err := ticket.RecordAgentAttachments(rail, db, ticket.RecordAgentAttachmentsParam{
+		TicketIds: []string{attached.RecordId}, Agent: AgentOpencode, SessionId: "ses_1",
+		TmuxSession: "dev", TmuxWindowId: "@1", TmuxWindowName: "win",
+	}); err != nil {
+		t.Fatalf("record attachment: %v", err)
+	}
 	_ = otherHome
 
 	cases := []struct {
@@ -206,6 +213,7 @@ func TestSpawnBatchRejectsInvalidTicketsBeforeLaunching(t *testing.T) {
 		{"unknown second", []string{ready.RecordId, "nosuch"}, ErrCodeTicketNotFound},
 		{"draft second", []string{ready.RecordId, draft.RecordId}, ErrCodeTicketNotReady},
 		{"deleted second", []string{ready.RecordId, deleted.RecordId}, ErrCodeTicketNotReady},
+		{"attached second", []string{ready.RecordId, attached.RecordId}, ErrCodeAgentAttached},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

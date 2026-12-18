@@ -207,6 +207,19 @@
     font-weight: 600;
     line-height: 1;
   }
+  .agent-spinner {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    border: 2px solid var(--border-strong);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: agent-spinner .8s linear infinite;
+  }
+  @keyframes agent-spinner { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) {
+    .agent-spinner { animation: none; }
+  }
   td.empty { color: var(--text-muted); text-align: center; }
   .ticket-row { cursor: pointer; }
   #ticket-table input[type="checkbox"] { cursor: pointer; }
@@ -1373,6 +1386,7 @@
     }
     openedViewTicket.agentAttachment = match.agentAttachment || null;
     renderViewAgentAttachment(openedViewTicket.agentAttachment);
+    syncViewSpawnControls(openedViewTicket);
   }
 
   async function loadViewAgentAttachment(ticketId) {
@@ -1389,6 +1403,7 @@
     }
     openedViewTicket.agentAttachment = data && data.agentAttachment ? data.agentAttachment : null;
     renderViewAgentAttachment(openedViewTicket.agentAttachment);
+    syncViewSpawnControls(openedViewTicket);
   }
 
   function renderTab() {
@@ -1477,7 +1492,7 @@
     }
     if (item.kind === TicketboxTicketLogic.CELL_KIND_TEXT) {
       if (item.unreadBadge) {
-        return titleCell(item.value, item.tooltip, item.unreadBadge);
+        return titleCell(item.value, item.tooltip, item.unreadBadge, item.agentWorking);
       }
       return cutCell(item.value, item.tooltip);
     }
@@ -1584,7 +1599,7 @@
     return cell;
   }
 
-  function titleCell(text, tooltip, badge) {
+  function titleCell(text, tooltip, badge, agentWorking) {
     var cell = document.createElement('td');
     cell.className = 'cut';
     cell.title = tooltip == null ? text : tooltip;
@@ -1594,6 +1609,14 @@
     label.className = 'title-cell-text';
     label.textContent = text;
     wrap.appendChild(label);
+    if (agentWorking) {
+      var spinner = document.createElement('span');
+      spinner.className = 'agent-spinner';
+      spinner.setAttribute('role', 'img');
+      spinner.setAttribute('aria-label', 'Agent working');
+      spinner.title = 'Agent working';
+      wrap.appendChild(spinner);
+    }
     if (badge && badge.visible) {
       var circle = document.createElement('span');
       circle.className = 'unread-badge';
@@ -3811,9 +3834,14 @@
     return ticket && ticket.id != null ? String(ticket.id) : '';
   }
 
+  function syncViewSpawnControls(ticket) {
+    byId('v-spawn-controls').hidden = !ticket ||
+      !TicketboxTicketLogic.spawnControlVisible(ticket.status, ticket.restorable, ticket.agentAttachment);
+  }
+
   function renderViewTicket(ticket) {
     openedViewTicket = ticket;
-    byId('v-spawn-controls').hidden = !TicketboxTicketLogic.spawnControlVisible(ticket.status, ticket.restorable);
+    syncViewSpawnControls(ticket);
     byId('v-agent').value = TicketboxTicketLogic.SPAWN_DEFAULT_AGENT;
     clearViewCopyFeedback();
     byId('v-deleted-badge').hidden = !ticket.restorable;
@@ -4004,7 +4032,9 @@
   }
 
   async function spawnSelected() {
+    spawnSelection = TicketboxTicketLogic.pruneSpawnSelection(currentTickets, spawnSelection);
     if (spawnPending || spawnSelection.length === 0) {
+      renderBulkSpawnBar();
       return;
     }
     var ids = spawnSelection.slice();

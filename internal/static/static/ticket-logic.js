@@ -230,8 +230,12 @@
       Array.isArray(nextStatuses) && nextStatuses.indexOf('ready') !== -1;
   }
 
-  function spawnControlVisible(status, restorable) {
-    return status === 'ready' && !restorable;
+  function hasAgentAttachment(attachment) {
+    return !!(attachment && typeof attachment === 'object');
+  }
+
+  function spawnControlVisible(status, restorable, agentAttachment) {
+    return status === 'ready' && !restorable && !hasAgentAttachment(agentAttachment);
   }
 
   function spawnErrorMessage(err) {
@@ -301,7 +305,7 @@
   }
 
   function spawnRequestAction(ticket, pending) {
-    if (pending || !ticket || !spawnControlVisible(ticket.status, ticket.restorable)) {
+    if (pending || !ticket || !spawnControlVisible(ticket.status, ticket.restorable, ticket.agentAttachment)) {
       return 'ignore';
     }
     return 'spawn';
@@ -327,7 +331,7 @@
     for (i = 0; i < ids.length && homeKey === null; i++) {
       for (j = 0; j < list.length; j++) {
         var item = list[j];
-        if (item && item.id === ids[i] && spawnControlVisible(item.status, item.restorable)) {
+        if (item && item.id === ids[i] && spawnControlVisible(item.status, item.restorable, item.agentAttachment)) {
           homeKey = spawnHomeKey(item.home);
           break;
         }
@@ -341,7 +345,7 @@
       if (!ticket || ids.indexOf(ticket.id) === -1) {
         return;
       }
-      if (!spawnControlVisible(ticket.status, ticket.restorable)) {
+      if (!spawnControlVisible(ticket.status, ticket.restorable, ticket.agentAttachment)) {
         return;
       }
       if (spawnHomeKey(ticket.home) === homeKey) {
@@ -356,7 +360,7 @@
   }
 
   function spawnRowSelection(ticket, tickets, selectedIds) {
-    if (!ticket || !spawnControlVisible(ticket.status, ticket.restorable)) {
+    if (!ticket || !spawnControlVisible(ticket.status, ticket.restorable, ticket.agentAttachment)) {
       return { visible: false, checked: false, disabled: false };
     }
     var state = spawnSelectionState(tickets, selectedIds);
@@ -428,6 +432,10 @@
     return { visible: n > 0, count: n };
   }
 
+  function agentWorking(attachment) {
+    return !!(attachment && typeof attachment === 'object' && attachment.running === true);
+  }
+
   function ticketTableRow(ticket, deleted) {
     var source = ticket && typeof ticket === 'object' ? ticket : {};
     return TICKET_TABLE_COLUMNS.map(function (column) {
@@ -439,6 +447,7 @@
       if (column.key === COLUMN_KEY_TITLE) {
         cell.tooltip = titleTooltip(source.title, source.id);
         cell.unreadBadge = unreadBadgeView(deleted ? 0 : source.unreadCommentCount);
+        cell.agentWorking = deleted ? false : agentWorking(source.agentAttachment);
       }
       return cell;
     });
@@ -1109,6 +1118,7 @@
     statusChangeOutcome: statusChangeOutcome,
     rowActions: rowActions,
     unreadBadgeView: unreadBadgeView,
+    agentWorking: agentWorking,
     ticketTableRow: ticketTableRow,
     ticketListUrl: ticketListUrl,
     ticketFiltersActive: ticketFiltersActive,

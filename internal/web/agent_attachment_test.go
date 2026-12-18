@@ -22,13 +22,20 @@ type ticketAttachmentData struct {
 }
 
 type fakeTerminal struct {
-	calls []string
-	err   error
+	calls         []string
+	err           error
+	activateCalls []string
+	activateErr   error
 }
 
 func (f *fakeTerminal) OpenTerminal(tmuxPath, session, windowId string) error {
 	f.calls = append(f.calls, tmuxPath, session, windowId)
 	return f.err
+}
+
+func (f *fakeTerminal) ActivateClient(clientTty string) error {
+	f.activateCalls = append(f.activateCalls, clientTty)
+	return f.activateErr
 }
 
 func withSpawnAgentRig(t *testing.T, launcher spawn.Launcher, terminal spawn.TerminalLauncher) *spawn.Checker {
@@ -200,9 +207,13 @@ func TestShowAgentEndpointActionsAndErrorCodes(t *testing.T) {
 	if !slices.Equal(launcher.switchCalls, []string{"/fake/bin/tmux", "/dev/ttys001", "dev"}) {
 		t.Fatalf("switch calls = %v, want tmux switch of attached client to session", launcher.switchCalls)
 	}
+	if !slices.Equal(terminal.activateCalls, []string{"/dev/ttys001"}) {
+		t.Fatalf("activate calls = %v, want terminal app activation for attached client", terminal.activateCalls)
+	}
 
 	launcher.clients = nil
 	terminal.calls = nil
+	terminal.activateCalls = nil
 	resp = postShow(attached.RecordId)
 	if resp.Error || resp.Data.Action != spawn.ActionTerminal {
 		t.Fatalf("terminal show response = %+v, want action terminal", resp)
@@ -210,11 +221,45 @@ func TestShowAgentEndpointActionsAndErrorCodes(t *testing.T) {
 	if !slices.Equal(terminal.calls, []string{"/fake/bin/tmux", "dev", "@7"}) {
 		t.Fatalf("terminal calls = %v, want open Terminal on stored session and window", terminal.calls)
 	}
+	if len(terminal.activateCalls) != 0 {
+		t.Fatalf("activate calls = %v, want none on no-client Terminal path", terminal.activateCalls)
+	}
 
 	launcher.clients = []string{"/dev/ttys001"}
 	launcher.selectErr = fmt.Errorf("select boom")
 	if resp := postShow(attached.RecordId); !resp.Error || resp.ErrorCode != spawn.ErrCodeAgentShowFailed {
 		t.Fatalf("command failure response = %+v, want %s", resp, spawn.ErrCodeAgentShowFailed)
+	}
+}
+
+func TestShowAgentEndpointActivatesMultipleClientsAndMapsActivationFailure(t *testing.T) {
+	prepare(t)
+	engine := newRouter()
+	launcher := newFakeLauncher()
+	terminal := &fakeTerminal{}
+	withSpawnAgentRig(t, launcher, terminal)
+	attached := setUpSpawnedAgent(t, engine, launcher)
+
+	postShow := func() miso.GnResp[spawn.ShowResult] {
+		t.Helper()
+		return decodeResp[spawn.ShowResult](t, serve(t, engine, http.MethodPost, "/ticket/agent/show",
+			fmt.Sprintf(`{"id":%q}`, attached.RecordId)))
+	}
+
+	launcher.clients = []string{"/dev/ttys001", "/dev/ttys002"}
+	resp := postShow()
+	if resp.Error || resp.Data.Action != spawn.ActionTmux {
+		t.Fatalf("multi-client show response = %+v, want action tmux", resp)
+	}
+	if !slices.Equal(terminal.activateCalls, []string{"/dev/ttys001", "/dev/ttys002"}) {
+		t.Fatalf("activate calls = %v, want both attached clients activated", terminal.activateCalls)
+	}
+
+	terminal.activateCalls = nil
+	terminal.activateErr = fmt.Errorf("activate boom")
+	resp = postShow()
+	if !resp.Error || resp.ErrorCode != spawn.ErrCodeAgentShowFailed {
+		t.Fatalf("activation failure response = %+v, want %s", resp, spawn.ErrCodeAgentShowFailed)
 	}
 }
 

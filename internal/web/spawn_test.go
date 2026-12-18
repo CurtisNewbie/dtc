@@ -509,7 +509,8 @@ func TestSpawnEndpointLaunchesAgentInMostRecentSession(t *testing.T) {
 		}
 	}
 
-	again := spawnResult(t, engine, tk.RecordId)
+	second := createSpawnTicket(t, engine, "TICKETBOX", ticket.StatusReady)
+	again := spawnResult(t, engine, second.RecordId)
 	if again.Error {
 		t.Fatalf("repeat spawn: %+v", again)
 	}
@@ -612,7 +613,6 @@ func TestSpawnEndpointBreaksSessionTiesByLastAttachedCreatedAndName(t *testing.T
 
 	dir := t.TempDir()
 	createSpawnHomeOption(t, engine, "ticketbox", dir, "")
-	tk := createSpawnTicket(t, engine, "ticketbox", ticket.StatusReady)
 
 	cases := []struct {
 		name     string
@@ -646,6 +646,7 @@ func TestSpawnEndpointBreaksSessionTiesByLastAttachedCreatedAndName(t *testing.T
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			tk := createSpawnTicket(t, engine, "ticketbox", ticket.StatusReady)
 			launcher.sessions = c.sessions
 			resp := spawnResult(t, engine, tk.RecordId)
 			if resp.Error {
@@ -737,6 +738,33 @@ func TestSpawnEndpointBatchRejectsMixedHomesAndIneligibleTickets(t *testing.T) {
 	}
 	if len(launcher.windows) != 0 {
 		t.Fatalf("windows = %+v, want none", launcher.windows)
+	}
+}
+
+func TestSpawnEndpointRejectsAttachedTicketsBeforeAnyTmuxAction(t *testing.T) {
+	prepare(t)
+	engine := newRouter()
+	launcher := newFakeLauncher()
+	terminal := &fakeTerminal{}
+	withSpawnAgentRig(t, launcher, terminal)
+	attached := setUpSpawnedAgent(t, engine, launcher)
+	launcher.windows = nil
+	ready := createSpawnTicket(t, engine, "ticketbox", ticket.StatusReady)
+
+	resp := spawnBody(t, engine, attached.RecordId)
+	if !resp.Error || resp.ErrorCode != spawn.ErrCodeAgentAttached {
+		t.Fatalf("single attached response = %+v, want %q", resp, spawn.ErrCodeAgentAttached)
+	}
+	if len(launcher.windows) != 0 {
+		t.Fatalf("windows after single attached spawn = %+v, want none", launcher.windows)
+	}
+
+	batch := spawnIdsBody(t, engine, []string{ready.RecordId, attached.RecordId}, "opencode")
+	if !batch.Error || batch.ErrorCode != spawn.ErrCodeAgentAttached {
+		t.Fatalf("batch attached response = %+v, want %q", batch, spawn.ErrCodeAgentAttached)
+	}
+	if len(launcher.windows) != 0 {
+		t.Fatalf("windows after batch attached spawn = %+v, want none", launcher.windows)
 	}
 }
 

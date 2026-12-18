@@ -88,7 +88,7 @@ test('embedded ticket table passes item.tooltip to cutCell and titleCell and the
   );
   assert.match(
     indexSource,
-    /if \(item\.kind === TicketboxTicketLogic\.CELL_KIND_TEXT\) \{\s*if \(item\.unreadBadge\) \{\s*return titleCell\(item\.value, item\.tooltip, item\.unreadBadge\);\s*\}\s*return cutCell\(item\.value, item\.tooltip\);\s*\}/
+    /if \(item\.kind === TicketboxTicketLogic\.CELL_KIND_TEXT\) \{\s*if \(item\.unreadBadge\) \{\s*return titleCell\(item\.value, item\.tooltip, item\.unreadBadge, item\.agentWorking\);\s*\}\s*return cutCell\(item\.value, item\.tooltip\);\s*\}/
   );
   assert.match(
     indexSource,
@@ -96,7 +96,7 @@ test('embedded ticket table passes item.tooltip to cutCell and titleCell and the
   );
   assert.match(
     indexSource,
-    /function titleCell\(text, tooltip, badge\) \{[\s\S]*?cell\.title = tooltip == null \? text : tooltip;[\s\S]*?\}/
+    /function titleCell\(text, tooltip, badge, agentWorking\) \{[\s\S]*?cell\.title = tooltip == null \? text : tooltip;[\s\S]*?\}/
   );
 });
 
@@ -553,7 +553,7 @@ test('ticket table rows map updatedAt to the Updated At cell and omit createdAt'
   };
   const expected = [
     { key: 'select', kind: logic.CELL_KIND_SELECT, value: null },
-    { key: 'title', kind: logic.CELL_KIND_TEXT, value: 'Title', tooltip: 'Title \u00b7 t-1', unreadBadge: { visible: false, count: 0 } },
+    { key: 'title', kind: logic.CELL_KIND_TEXT, value: 'Title', tooltip: 'Title \u00b7 t-1', unreadBadge: { visible: false, count: 0 }, agentWorking: false },
     { key: 'status', kind: logic.CELL_KIND_STATUS, value: 'draft' },
     { key: 'home', kind: logic.CELL_KIND_TEXT, value: 'ticketbox' },
     { key: 'updatedAt', kind: logic.CELL_KIND_TIME, value: 1700000060000 },
@@ -577,7 +577,8 @@ test('ticket table title tooltip appends the last 8 record id chars and leaves o
     kind: logic.CELL_KIND_TEXT,
     value: 'Fix login bug',
     tooltip: 'Fix login bug \u00b7 6MMWX122',
-    unreadBadge: { visible: false, count: 0 }
+    unreadBadge: { visible: false, count: 0 },
+    agentWorking: false
   });
   assert.deepEqual(row[2], { key: 'status', kind: logic.CELL_KIND_STATUS, value: 'draft' });
   assert.deepEqual(row[3], { key: 'home', kind: logic.CELL_KIND_TEXT, value: 'ticketbox' });
@@ -1143,8 +1144,12 @@ test('matchesCtrlJ matches only Control+J without Meta, Alt or Shift', () => {
   assert.equal(logic.matchesCtrlJ(null), false);
 });
 
-test('spawnControlVisible shows only for a ready ticket that is not deleted', () => {
+test('spawnControlVisible shows only for a ready ticket without Agent Attachment and not deleted', () => {
   assert.equal(logic.spawnControlVisible('ready', false), true);
+  assert.equal(logic.spawnControlVisible('ready', false, null), true);
+  assert.equal(logic.spawnControlVisible('ready', false, undefined), true);
+  assert.equal(logic.spawnControlVisible('ready', false, { agent: 'opencode' }), false);
+  assert.equal(logic.spawnControlVisible('ready', false, { agent: 'opencode', running: false }), false);
   assert.equal(logic.spawnControlVisible('draft', false), false);
   assert.equal(logic.spawnControlVisible('followed', false), false);
   assert.equal(logic.spawnControlVisible('done', false), false);
@@ -1171,27 +1176,32 @@ test('pruneSpawnSelection keeps checked eligible rows in table order for one Hom
     { id: 'a', status: 'ready', home: 'Ticketbox' },
     { id: 'other', status: 'ready', home: 'portal' },
     { id: 'b', status: 'ready', home: ' ticketbox ' },
-    { id: 'deleted', status: 'ready', home: 'ticketbox', restorable: true }
+    { id: 'deleted', status: 'ready', home: 'ticketbox', restorable: true },
+    { id: 'attached', status: 'ready', home: 'ticketbox', agentAttachment: { agent: 'opencode', running: true } }
   ];
-  assert.deepEqual(logic.pruneSpawnSelection(tickets, ['b', 'draft', 'deleted', 'a', 'other', 'gone']), ['a', 'b']);
+  assert.deepEqual(logic.pruneSpawnSelection(tickets, ['b', 'draft', 'deleted', 'attached', 'a', 'other', 'gone']), ['a', 'b']);
+  assert.deepEqual(logic.pruneSpawnSelection(tickets, ['attached']), []);
   assert.deepEqual(logic.pruneSpawnSelection(tickets, ['other', 'a']), ['other']);
   assert.deepEqual(logic.pruneSpawnSelection(tickets, []), []);
   assert.deepEqual(logic.pruneSpawnSelection(tickets, ['gone']), []);
   assert.deepEqual(logic.pruneSpawnSelection(null, ['a']), []);
 });
 
-test('spawnRowSelection shows checkboxes only on ready rows and disables other Homes', () => {
+test('spawnRowSelection shows checkboxes only on ready rows without Agent Attachment and disables other Homes', () => {
   const tickets = [
     { id: 'a', status: 'ready', home: 'ticketbox' },
     { id: 'b', status: 'ready', home: 'ticketbox' },
     { id: 'c', status: 'ready', home: 'portal' },
-    { id: 'd', status: 'draft', home: 'ticketbox' }
+    { id: 'd', status: 'draft', home: 'ticketbox' },
+    { id: 'e', status: 'ready', home: 'ticketbox', agentAttachment: { agent: 'opencode', running: false } }
   ];
   assert.deepEqual(logic.spawnRowSelection(tickets[0], tickets, []), { visible: true, checked: false, disabled: false });
   assert.deepEqual(logic.spawnRowSelection(tickets[0], tickets, ['a']), { visible: true, checked: true, disabled: false });
   assert.deepEqual(logic.spawnRowSelection(tickets[2], tickets, ['a']), { visible: true, checked: false, disabled: true });
   assert.deepEqual(logic.spawnRowSelection(tickets[2], tickets, ['c']), { visible: true, checked: true, disabled: false });
   assert.deepEqual(logic.spawnRowSelection(tickets[3], tickets, ['a']), { visible: false, checked: false, disabled: false });
+  assert.deepEqual(logic.spawnRowSelection(tickets[4], tickets, ['a']), { visible: false, checked: false, disabled: false });
+  assert.deepEqual(logic.spawnRowSelection(tickets[4], tickets, ['e']), { visible: false, checked: false, disabled: false });
   assert.deepEqual(logic.spawnRowSelection({ id: 'x', status: 'ready', home: 'ticketbox', restorable: true }, tickets, []),
     { visible: false, checked: false, disabled: false });
 });
@@ -1221,7 +1231,17 @@ test('spawnRequestAction ignores pending or non-spawnable tickets and spawns oth
   assert.equal(logic.spawnRequestAction({ status: 'ready', restorable: false }, true), 'ignore');
   assert.equal(logic.spawnRequestAction({ status: 'draft', restorable: false }, false), 'ignore');
   assert.equal(logic.spawnRequestAction({ status: 'ready', restorable: true }, false), 'ignore');
+  assert.equal(logic.spawnRequestAction({ status: 'ready', restorable: false, agentAttachment: { agent: 'opencode', running: true } }, false), 'ignore');
   assert.equal(logic.spawnRequestAction(null, false), 'ignore');
+});
+
+test('frontend hides Spawn controls and excludes attached Tickets from bulk spawn submission', () => {
+  const index = fs.readFileSync(path.join(__dirname, '..', 'internal/static/static/index.htm'), 'utf8');
+  assert.match(index, /TicketboxTicketLogic\.spawnControlVisible\(ticket\.status, ticket\.restorable, ticket\.agentAttachment\)/);
+  assert.match(index, /function syncViewSpawnControls\(ticket\) \{[\s\S]*?spawnControlVisible\(ticket\.status, ticket\.restorable, ticket\.agentAttachment\)/);
+  assert.match(index, /TicketboxTicketLogic\.spawnRowSelection\(ticket, tickets, spawnSelection\)/);
+  assert.match(index, /if \(!selection\.visible\) \{\s*return cell;\s*\}/);
+  assert.match(index, /spawnSelection = TicketboxTicketLogic\.pruneSpawnSelection\(currentTickets, spawnSelection\);\s*if \(spawnPending \|\| spawnSelection\.length === 0\)/);
 });
 
 test('spawnErrorMessage keeps the endpoint message and falls back when missing', () => {
@@ -1406,6 +1426,35 @@ test('ticket table Title cell carries unread badge visibility and count', () => 
   assert.deepEqual(logic.ticketTableRow(Object.assign({}, base, { unreadCommentCount: '2' }))[1].unreadBadge, { visible: false, count: 0 });
 });
 
+test('agentWorking and the Title cell expose running Agent Attachment state only for non-deleted rows', () => {
+  assert.equal(logic.agentWorking(null), false);
+  assert.equal(logic.agentWorking(undefined), false);
+  assert.equal(logic.agentWorking({}), false);
+  assert.equal(logic.agentWorking({ running: false }), false);
+  assert.equal(logic.agentWorking({ running: 'true' }), false);
+  assert.equal(logic.agentWorking({ running: true }), true);
+  const base = { id: 't1', title: 'Title', status: 'followed', home: 'ticketbox', updatedAt: 1700000060000 };
+  assert.equal(logic.ticketTableRow(base)[1].agentWorking, false);
+  assert.equal(logic.ticketTableRow(Object.assign({}, base, { agentAttachment: {} }))[1].agentWorking, false);
+  assert.equal(logic.ticketTableRow(Object.assign({}, base, { agentAttachment: { running: false } }))[1].agentWorking, false);
+  assert.equal(logic.ticketTableRow(Object.assign({}, base, { agentAttachment: { running: true } }))[1].agentWorking, true);
+  assert.equal(logic.ticketTableRow(Object.assign({}, base, { agentAttachment: { running: true } }), true)[1].agentWorking, false);
+});
+
+test('frontend shows a small rotating Agent working spinner in the Title cell and keeps it under reduced motion', () => {
+  const index = fs.readFileSync(path.join(__dirname, '..', 'internal/static/static/index.htm'), 'utf8');
+  assert.match(index, /\.agent-spinner\s*\{[^}]*border-radius:\s*50%/);
+  assert.match(index, /\.agent-spinner\s*\{[^}]*animation:\s*agent-spinner/);
+  assert.match(index, /@keyframes agent-spinner\s*\{[\s\S]*?rotate\(360deg\)/);
+  const reduced = index.match(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\n  \}/);
+  assert.ok(reduced, 'missing prefers-reduced-motion rule for agent spinner');
+  assert.match(reduced[0], /\.agent-spinner\s*\{[^}]*animation:\s*none/);
+  assert.equal(/\.agent-spinner\s*\{[^}]*display:\s*none/.test(index), false);
+  assert.match(index, /if \(agentWorking\) \{[\s\S]*?spinner\.className = 'agent-spinner';[\s\S]*?\}/);
+  assert.match(index, /spinner\.setAttribute\('aria-label', 'Agent working'\)/);
+  assert.match(index, /spinner\.title = 'Agent working'/);
+});
+
 test('loadTicketComments loads Comments, renders them and only then marks the Ticket read', async () => {
   const events = [];
   let resolveLoad;
@@ -1457,9 +1506,9 @@ test('frontend markup and wiring show the unread badge beside Title and mark Com
   assert.match(index, /\.title-cell\s*\{[^}]*display:\s*flex/);
   assert.match(index, /\.title-cell-text\s*\{[^}]*text-overflow:\s*ellipsis/);
   assert.match(index, /\.unread-badge\s*\{[^}]*border-radius:\s*999px/);
-  assert.match(index, /function titleCell\(text, tooltip, badge\) \{[\s\S]*?cell\.title = tooltip == null \? text : tooltip;[\s\S]*?\}/);
+  assert.match(index, /function titleCell\(text, tooltip, badge, agentWorking\) \{[\s\S]*?cell\.title = tooltip == null \? text : tooltip;[\s\S]*?\}/);
   assert.match(index, /circle\.className = 'unread-badge'/);
-  assert.match(index, /titleCell\(item\.value, item\.tooltip, item\.unreadBadge\)/);
+  assert.match(index, /titleCell\(item\.value, item\.tooltip, item\.unreadBadge, item\.agentWorking\)/);
   assert.match(index, /TicketboxTicketLogic\.loadTicketComments\(/);
   assert.match(index, /postJson\('\/ticket\/comments\/read', \{ id: id \}\)/);
 });

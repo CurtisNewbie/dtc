@@ -114,13 +114,20 @@ func (f *fakeTmuxLauncher) KillWindow(tmuxPath, windowId string) error {
 }
 
 type fakeTerminalLauncher struct {
-	calls   []string
-	openErr error
+	calls         []string
+	openErr       error
+	activateCalls []string
+	activateErr   error
 }
 
 func (f *fakeTerminalLauncher) OpenTerminal(tmuxPath, session, windowId string) error {
 	f.calls = append(f.calls, tmuxPath, session, windowId)
 	return f.openErr
+}
+
+func (f *fakeTerminalLauncher) ActivateClient(clientTty string) error {
+	f.activateCalls = append(f.activateCalls, clientTty)
+	return f.activateErr
 }
 
 func newAgentSpawnFixture(t *testing.T) (miso.Rail, *gorm.DB, *fakeTmuxLauncher, *fakeTerminalLauncher) {
@@ -214,30 +221,52 @@ func TestSpawnRecordsSharedAgentAttachmentAfterWindowLaunch(t *testing.T) {
 	}
 }
 
-func TestSpawnReplacesPreviousAgentAttachment(t *testing.T) {
+func TestSpawnRejectsTicketWithAgentAttachment(t *testing.T) {
 	rail, db, launcher, _ := newAgentSpawnFixture(t)
 	if _, err := createFixtureHomeOption(t, rail, db, "ticketbox", t.TempDir()); err != nil {
 		t.Fatalf("create home option: %v", err)
 	}
-	first := createSpawnFixtureTicket(t, rail, db, "First")
-	second := createSpawnFixtureTicket(t, rail, db, "Second")
+	tk := createSpawnFixtureTicket(t, rail, db, "First")
 
-	firstRes := spawnFixture(t, rail, db, launcher, first.RecordId, second.RecordId)
+	firstRes := spawnFixture(t, rail, db, launcher, tk.RecordId)
 	launcher.newWindowID = "@8"
-	secondRes := spawnFixture(t, rail, db, launcher, first.RecordId)
-	if firstRes.SessionId == secondRes.SessionId {
-		t.Fatal("repeat spawn reused session id")
+	_, err := Spawn(rail, db, Param{TicketIds: []string{tk.RecordId}, Agent: AgentOpencode}, launcher)
+	if spawnErrorCode(err) != ErrCodeAgentAttached {
+		t.Fatalf("err = %v (code %q), want %q", err, spawnErrorCode(err), ErrCodeAgentAttached)
 	}
-	entry := listTicketEntry(t, rail, db, first.RecordId)
-	if entry.AgentAttachment == nil || entry.AgentAttachment.TmuxWindow != secondRes.WindowName {
-		t.Fatalf("first attachment = %+v, want latest spawn window", entry.AgentAttachment)
+	if len(launcher.windows) != 1 {
+		t.Fatalf("windows = %d, want no new window for attached ticket", len(launcher.windows))
 	}
-	other := listTicketEntry(t, rail, db, second.RecordId)
-	if other.AgentAttachment == nil || other.AgentAttachment.TmuxWindow != firstRes.WindowName {
-		t.Fatalf("second attachment = %+v, want unchanged first spawn window", other.AgentAttachment)
+	entry := listTicketEntry(t, rail, db, tk.RecordId)
+	if entry.AgentAttachment == nil || entry.AgentAttachment.TmuxWindow != firstRes.WindowName {
+		t.Fatalf("attachment = %+v, want unchanged first spawn window", entry.AgentAttachment)
 	}
-	if len(launcher.killCalls) != 0 {
-		t.Fatalf("old window killed on respawn: %v", launcher.killCalls)
+}
+
+func TestSpawnAllowsTicketAfterAttachmentCleared(t *testing.T) {
+	rail, db, launcher, _ := newAgentSpawnFixture(t)
+	if _, err := createFixtureHomeOption(t, rail, db, "ticketbox", t.TempDir()); err != nil {
+		t.Fatalf("create home option: %v", err)
+	}
+	tk := createSpawnFixtureTicket(t, rail, db, "First")
+
+	spawnFixture(t, rail, db, launcher, tk.RecordId)
+	if _, err := ticket.Transition(rail, db, tk.RecordId, ticket.StatusFollowed, ""); err != nil {
+		t.Fatalf("transition to followed: %v", err)
+	}
+	if _, err := ticket.Transition(rail, db, tk.RecordId, ticket.StatusReady, ""); err != nil {
+		t.Fatalf("transition to ready: %v", err)
+	}
+	entry := listTicketEntry(t, rail, db, tk.RecordId)
+	if entry.AgentAttachment != nil {
+		t.Fatalf("attachment after clear = %+v, want nil", entry.AgentAttachment)
+	}
+	launcher.newWindowID = "@8"
+	if _, err := Spawn(rail, db, Param{TicketIds: []string{tk.RecordId}, Agent: AgentOpencode}, launcher); err != nil {
+		t.Fatalf("Spawn after attachment cleared: %v", err)
+	}
+	if len(launcher.windows) != 2 {
+		t.Fatalf("windows = %d, want 2 after respawn", len(launcher.windows))
 	}
 }
 
@@ -496,6 +525,10 @@ func TestShowAgentSelectsWindowOrOpensTerminal(t *testing.T) {
 		if len(terminal.calls) != 0 {
 			t.Fatalf("terminal calls = %v, want none", terminal.calls)
 		}
+		wantActivate := []string{"/dev/ttys001"}
+		if !slices.Equal(terminal.activateCalls, wantActivate) {
+			t.Fatalf("activate calls = %v, want %v", terminal.activateCalls, wantActivate)
+		}
 	})
 
 	t.Run("no client attached opens Terminal", func(t *testing.T) {
@@ -517,6 +550,9 @@ func TestShowAgentSelectsWindowOrOpensTerminal(t *testing.T) {
 		}
 		if len(launcher.switchCalls) != 0 {
 			t.Fatalf("switch calls = %v, want none", launcher.switchCalls)
+		}
+		if len(terminal.activateCalls) != 0 {
+			t.Fatalf("activate calls = %v, want none", terminal.activateCalls)
 		}
 	})
 }
@@ -561,6 +597,10 @@ func TestShowAgentSwitchesClientsAttachedElsewhereToTargetSession(t *testing.T) 
 	}
 	if len(terminal.calls) != 0 {
 		t.Fatalf("terminal calls = %v, want none", terminal.calls)
+	}
+	wantActivate := []string{"/dev/ttys001", "/dev/ttys002"}
+	if !slices.Equal(terminal.activateCalls, wantActivate) {
+		t.Fatalf("activate calls = %v, want %v", terminal.activateCalls, wantActivate)
 	}
 }
 
@@ -657,6 +697,10 @@ func TestShowAgentCommandFailuresReturnShowFailed(t *testing.T) {
 		{"switch failure", func(l *fakeTmuxLauncher, _ *fakeTerminalLauncher) {
 			l.clients = []string{"/dev/ttys001"}
 			l.switchErr = errors.New("switch failed")
+		}},
+		{"activate failure", func(l *fakeTmuxLauncher, t *fakeTerminalLauncher) {
+			l.clients = []string{"/dev/ttys001"}
+			t.activateErr = errors.New("activate failed")
 		}},
 		{"terminal failure", func(l *fakeTmuxLauncher, t *fakeTerminalLauncher) {
 			l.clients = nil

@@ -79,6 +79,11 @@ func ShowAgent(rail miso.Rail, db *gorm.DB, ticketId string, launcher Launcher, 
 				return ShowResult{}, codedWrapErr(ErrCodeAgentShowFailed, err, "Failed to switch tmux client: %v", err)
 			}
 		}
+		for _, client := range clients {
+			if err := terminal.ActivateClient(client); err != nil {
+				return ShowResult{}, codedWrapErr(ErrCodeAgentShowFailed, err, "Failed to activate terminal app: %v", err)
+			}
+		}
 		return ShowResult{Action: ActionTmux}, nil
 	}
 	if err := terminal.OpenTerminal(tmuxPath, spawn.TmuxSession, spawn.TmuxWindowId); err != nil {

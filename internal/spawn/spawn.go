@@ -38,6 +38,7 @@ const (
 const (
 	ErrCodeValidationFailed    = "VALIDATION_FAILED"
 	ErrCodeAgentUnsupported    = "SPAWN_AGENT_UNSUPPORTED"
+	ErrCodeAgentAttached       = "SPAWN_AGENT_ATTACHED"
 	ErrCodeTicketNotFound      = "TICKET_NOT_FOUND"
 	ErrCodeTicketNotReady      = "TICKET_NOT_READY"
 	ErrCodeMixedHomes          = "SPAWN_MIXED_HOMES"
@@ -100,6 +101,7 @@ type Launcher interface {
 
 type TerminalLauncher interface {
 	OpenTerminal(tmuxPath, session, windowId string) error
+	ActivateClient(clientTty string) error
 }
 
 var ErrToolUnavailable = errs.NewErrfCode("SPAWN_TOOL_UNAVAILABLE", "tool unavailable")
@@ -129,6 +131,9 @@ func Spawn(rail miso.Rail, db *gorm.DB, p Param, launcher Launcher) (Result, err
 		}
 		if t.Deleted {
 			return Result{}, codedErr(ErrCodeTicketNotReady, "Ticket %s is deleted", ticketId)
+		}
+		if t.AgentSpawnId != nil && strings.TrimSpace(*t.AgentSpawnId) != "" {
+			return Result{}, codedErr(ErrCodeAgentAttached, "Ticket %s already has an Agent Attachment", ticketId)
 		}
 		if t.Status != ticket.StatusReady {
 			return Result{}, codedErr(ErrCodeTicketNotReady, "Ticket %s is not ready", ticketId)
