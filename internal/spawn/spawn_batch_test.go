@@ -85,8 +85,11 @@ func TestSpawnBatchCreatesOneWindowWithOrderedIdsAndBatchPrompt(t *testing.T) {
 	if !slices.Equal(res.TicketIds, wantIds) {
 		t.Fatalf("ticketIds = %v, want %v", res.TicketIds, wantIds)
 	}
-	if res.WindowName != "ticketbox-3tickets" {
-		t.Fatalf("windowName = %q, want ticketbox-3tickets", res.WindowName)
+	wantWindowName := "ticketbox-" + second.RecordId[len(second.RecordId)-8:] + ", " +
+		first.RecordId[len(first.RecordId)-8:] + ", " +
+		third.RecordId[len(third.RecordId)-8:]
+	if res.WindowName != wantWindowName {
+		t.Fatalf("windowName = %q, want %q", res.WindowName, wantWindowName)
 	}
 	if res.TmuxSession != "dev" {
 		t.Fatalf("tmuxSession = %q, want dev", res.TmuxSession)
@@ -95,8 +98,8 @@ func TestSpawnBatchCreatesOneWindowWithOrderedIdsAndBatchPrompt(t *testing.T) {
 		t.Fatalf("windows = %d, want 1", len(launcher.windows))
 	}
 	w := launcher.windows[0]
-	if w.WorkDir != workDir || w.WindowName != "ticketbox-3tickets" || w.Session != "dev" {
-		t.Fatalf("window = %+v, want workdir %q, window ticketbox-3tickets in dev", w, workDir)
+	if w.WorkDir != workDir || w.WindowName != wantWindowName || w.Session != "dev" {
+		t.Fatalf("window = %+v, want workdir %q, window %q in dev", w, workDir, wantWindowName)
 	}
 	wantPrompt := "Load ticketbox skill, work on tickets " +
 		second.RecordId + " (Second title), " + first.RecordId + " (First title), " + third.RecordId + " (Third title)\n" +
@@ -132,8 +135,9 @@ func TestSpawnBatchOmitsEmptyExtraPrompt(t *testing.T) {
 	if got := launcher.windows[0].Env[2]; got != "TICKETBOX_PROMPT="+wantPrompt {
 		t.Fatalf("prompt env = %q, want %q", got, "TICKETBOX_PROMPT="+wantPrompt)
 	}
-	if res.WindowName != "ticketbox-2tickets" {
-		t.Fatalf("windowName = %q, want ticketbox-2tickets", res.WindowName)
+	wantWindowName := "ticketbox-" + first.RecordId[len(first.RecordId)-8:] + ", " + second.RecordId[len(second.RecordId)-8:]
+	if res.WindowName != wantWindowName {
+		t.Fatalf("windowName = %q, want %q", res.WindowName, wantWindowName)
 	}
 }
 
@@ -208,8 +212,8 @@ func TestSpawnBatchSingleKeepsSingleWindowNameAndPrompt(t *testing.T) {
 	if err != nil {
 		t.Fatalf("spawn: %v", err)
 	}
-	if res.WindowName != "ticketbox-"+tk.RecordId[len(tk.RecordId)-8:] {
-		t.Fatalf("windowName = %q, want single-ticket name", res.WindowName)
+	if res.WindowName != "ticketbox-Single title" {
+		t.Fatalf("windowName = %q, want %q", res.WindowName, "ticketbox-Single title")
 	}
 	wantPrompt := "Load ticketbox skill, work on ticket " + tk.RecordId + " (Single title)\n" +
 		"Update the ticket as \"followed\" with remark.\n" +

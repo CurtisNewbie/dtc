@@ -412,7 +412,7 @@ func TestSpawnEndpointLaunchesAgentInMostRecentSession(t *testing.T) {
 	if res.TmuxSession != "newest" {
 		t.Fatalf("tmuxSession = %q, want newest", res.TmuxSession)
 	}
-	wantWindowName := "Ticketbox-" + tk.RecordId[len(tk.RecordId)-8:]
+	wantWindowName := "Ticketbox-" + tk.Title
 	if res.WindowName != wantWindowName {
 		t.Fatalf("windowName = %q, want %q", res.WindowName, wantWindowName)
 	}
@@ -641,8 +641,9 @@ func TestSpawnEndpointAcceptsTicketIdsBatch(t *testing.T) {
 	if !slices.Equal(res.TicketIds, wantIds) {
 		t.Fatalf("ticketIds = %v, want %v", res.TicketIds, wantIds)
 	}
-	if res.WindowName != "ticketbox-2tickets" {
-		t.Fatalf("windowName = %q, want ticketbox-2tickets", res.WindowName)
+	wantWindowName := "ticketbox-" + second.RecordId[len(second.RecordId)-8:] + ", " + first.RecordId[len(first.RecordId)-8:]
+	if res.WindowName != wantWindowName {
+		t.Fatalf("windowName = %q, want %q", res.WindowName, wantWindowName)
 	}
 	if len(launcher.windows) != 1 {
 		t.Fatalf("windows = %d, want 1", len(launcher.windows))

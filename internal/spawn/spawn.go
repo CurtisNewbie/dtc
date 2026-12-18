@@ -30,6 +30,9 @@ const (
 
 const (
 	WindowCommand = `exec "$TICKETBOX_OPENCODE" --session "$TICKETBOX_SESSION_ID" --prompt "$TICKETBOX_PROMPT"`
+
+	windowTitleMaxRunes        = 30
+	windowTitleTruncatedSuffix = " ..."
 )
 
 const (
@@ -178,7 +181,7 @@ func Spawn(rail miso.Rail, db *gorm.DB, p Param, launcher Launcher) (Result, err
 		return Result{}, err
 	}
 	prompt := buildPrompt(tickets, opt.ExtraPrompt)
-	windowName := windowNameFor(opt.Name, ticketIds)
+	windowName := windowNameFor(opt.Name, tickets)
 	if err := launcher.NewWindow(WindowRequest{
 		TmuxBinary: tmuxPath,
 		Session:    session.Name,
@@ -231,11 +234,19 @@ func sameHome(a, b string) bool {
 	return strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(b))
 }
 
-func windowNameFor(optName string, ticketIds []string) string {
-	if len(ticketIds) == 1 {
-		return fmt.Sprintf("%s-%s", optName, shortId(ticketIds[0]))
+func windowNameFor(optName string, tickets []ticket.Ticket) string {
+	if len(tickets) == 1 {
+		title := []rune(tickets[0].Title)
+		if len(title) > windowTitleMaxRunes {
+			return fmt.Sprintf("%s-%s%s", optName, string(title[:windowTitleMaxRunes]), windowTitleTruncatedSuffix)
+		}
+		return fmt.Sprintf("%s-%s", optName, string(title))
 	}
-	return fmt.Sprintf("%s-%dtickets", optName, len(ticketIds))
+	shortIds := make([]string, len(tickets))
+	for i, t := range tickets {
+		shortIds[i] = shortId(t.RecordId)
+	}
+	return fmt.Sprintf("%s-%s", optName, strings.Join(shortIds, ", "))
 }
 
 func newSessionId() (string, error) {
