@@ -63,6 +63,12 @@ Spawn does not change any ticket's **Status**; the spawned agent moves each tick
 and later **Done**.
 _Avoid_: Launch, start agent, run ticket
 
+**Agent Attachment**:
+The record of the agent, tmux session and window created for a **Ticket** by its latest **Spawn**.
+A **Ticket** has at most one Agent Attachment; it is replaced by a later Spawn and cleared when the
+**Ticket** moves to **Done**, returns to **Ready**, is **Closed**, or is **Deleted**.
+_Avoid_: Agent link, spawn record, agent session
+
 **Delete**:
 Flagging a **Ticket** so it leaves the list while its row and **Status** stay. Reversible.
 _Avoid_: Remove, archive, trash

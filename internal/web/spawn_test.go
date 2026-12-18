@@ -21,16 +21,28 @@ import (
 )
 
 type fakeLauncher struct {
-	tmuxPath     string
-	tmuxErr      error
-	opencodePath string
-	opencodeErr  error
-	resolveCalls []string
-	sessions     []spawn.Session
-	listErr      error
-	listCalls    []string
-	windowErr    error
-	windows      []spawn.WindowRequest
+	tmuxPath         string
+	tmuxErr          error
+	opencodePath     string
+	opencodeErr      error
+	resolveCalls     []string
+	sessions         []spawn.Session
+	listErr          error
+	listCalls        []string
+	windowErr        error
+	windowId         string
+	windows          []spawn.WindowRequest
+	killCalls        []string
+	killErr          error
+	agentWindows     []spawn.AgentWindow
+	listWindowsErr   error
+	listWindowsCalls int
+	clients          []string
+	clientsErr       error
+	selectCalls      []string
+	selectErr        error
+	switchCalls      []string
+	switchErr        error
 }
 
 func newFakeLauncher() *fakeLauncher {
@@ -66,9 +78,46 @@ func (f *fakeLauncher) ListSessions(tmuxPath string) ([]spawn.Session, error) {
 	return append([]spawn.Session(nil), f.sessions...), nil
 }
 
-func (f *fakeLauncher) NewWindow(req spawn.WindowRequest) error {
+func (f *fakeLauncher) NewWindow(req spawn.WindowRequest) (string, error) {
 	f.windows = append(f.windows, req)
-	return f.windowErr
+	if f.windowErr != nil {
+		return "", f.windowErr
+	}
+	id := f.windowId
+	if id == "" {
+		id = "@fake-window"
+	}
+	return id, nil
+}
+
+func (f *fakeLauncher) ListWindows(string) ([]spawn.AgentWindow, error) {
+	f.listWindowsCalls++
+	if f.listWindowsErr != nil {
+		return nil, f.listWindowsErr
+	}
+	return append([]spawn.AgentWindow(nil), f.agentWindows...), nil
+}
+
+func (f *fakeLauncher) ListClients(string) ([]string, error) {
+	if f.clientsErr != nil {
+		return nil, f.clientsErr
+	}
+	return append([]string(nil), f.clients...), nil
+}
+
+func (f *fakeLauncher) SelectWindow(tmuxPath, session, windowId string) error {
+	f.selectCalls = append(f.selectCalls, tmuxPath, session, windowId)
+	return f.selectErr
+}
+
+func (f *fakeLauncher) SwitchClient(tmuxPath, client, session string) error {
+	f.switchCalls = append(f.switchCalls, tmuxPath, client, session)
+	return f.switchErr
+}
+
+func (f *fakeLauncher) KillWindow(tmuxPath, windowId string) error {
+	f.killCalls = append(f.killCalls, windowId)
+	return f.killErr
 }
 
 func withSpawnLauncher(t *testing.T, l spawn.Launcher) {
@@ -418,6 +467,9 @@ func TestSpawnEndpointLaunchesAgentInMostRecentSession(t *testing.T) {
 	}
 	if len(launcher.listCalls) != 1 || launcher.listCalls[0] != launcher.tmuxPath {
 		t.Fatalf("list calls = %v, want [%q]", launcher.listCalls, launcher.tmuxPath)
+	}
+	if launcher.listWindowsCalls != 0 {
+		t.Fatalf("spawn handler ran the agent checker synchronously: list windows calls = %d, want 0", launcher.listWindowsCalls)
 	}
 	if len(launcher.windows) != 1 {
 		t.Fatalf("windows = %d, want 1", len(launcher.windows))

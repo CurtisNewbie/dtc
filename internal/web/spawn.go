@@ -6,7 +6,11 @@ import (
 	"github.com/curtisnewbie/miso/miso"
 )
 
-var spawnLauncher spawn.Launcher = spawn.NewSystemLauncher()
+var (
+	spawnLauncher spawn.Launcher         = spawn.NewSystemLauncher()
+	spawnTerminal spawn.TerminalLauncher = spawn.NewSystemTerminalLauncher()
+	spawnChecker  *spawn.Checker         = spawn.NewChecker()
+)
 
 type SpawnTicketReq struct {
 	RecordId  string   `json:"id"`
@@ -22,4 +26,14 @@ func SpawnTicket(inb *miso.Inbound, req SpawnTicketReq) (spawn.Result, error) {
 		TicketIds: req.TicketIds,
 		Agent:     req.Agent,
 	}, spawnLauncher)
+}
+
+// misoapi-http: POST /ticket/agent/show
+// misoapi-desc: Display the attached agent's tmux window
+func ShowAgentTicket(inb *miso.Inbound, req TicketIDReq) (spawn.ShowResult, error) {
+	return spawn.ShowAgent(inb.Rail(), sqlite.GetDB(), req.RecordId, spawnLauncher, spawnTerminal, spawnChecker)
+}
+
+func StartAgentChecker(rail miso.Rail) func() {
+	return spawnChecker.Start(rail, sqlite.GetDB(), spawnLauncher)
 }

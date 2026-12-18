@@ -116,6 +116,17 @@ func BootstrapServer(embeddedConf string) {
 	}
 	miso.PreServerBootstrap(web.PrepareWebServer)
 
+	var stopAgentChecker func()
+	miso.AddAsyncShutdownHook(func() {
+		if stopAgentChecker != nil {
+			stopAgentChecker()
+		}
+	})
+	miso.PostServerBootstrap(func(rail miso.Rail) error {
+		stopAgentChecker = web.StartAgentChecker(rail)
+		return nil
+	})
+
 	// open the frontend page once the server is up
 	miso.PostServerBootstrap(func(rail miso.Rail) error {
 		if !miso.GetPropBool(config.PropOpenUrl) {

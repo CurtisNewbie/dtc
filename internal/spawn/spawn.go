@@ -80,10 +80,26 @@ type WindowRequest struct {
 	Command    string
 }
 
+type AgentWindow struct {
+	Session    string
+	WindowId   string
+	WindowName string
+	Dead       bool
+}
+
 type Launcher interface {
 	ResolveBinary(tool string) (string, error)
 	ListSessions(tmuxPath string) ([]Session, error)
-	NewWindow(req WindowRequest) error
+	NewWindow(req WindowRequest) (string, error)
+	ListWindows(tmuxPath string) ([]AgentWindow, error)
+	ListClients(tmuxPath string) ([]string, error)
+	SelectWindow(tmuxPath, session, windowId string) error
+	SwitchClient(tmuxPath, client, session string) error
+	KillWindow(tmuxPath, windowId string) error
+}
+
+type TerminalLauncher interface {
+	OpenTerminal(tmuxPath, session, windowId string) error
 }
 
 var ErrToolUnavailable = errs.NewErrfCode("SPAWN_TOOL_UNAVAILABLE", "tool unavailable")
@@ -182,7 +198,7 @@ func Spawn(rail miso.Rail, db *gorm.DB, p Param, launcher Launcher) (Result, err
 	}
 	prompt := buildPrompt(tickets, opt.ExtraPrompt)
 	windowName := windowNameFor(opt.Name, tickets)
-	if err := launcher.NewWindow(WindowRequest{
+	windowId, err := launcher.NewWindow(WindowRequest{
 		TmuxBinary: tmuxPath,
 		Session:    session.Name,
 		WindowName: windowName,
@@ -193,8 +209,22 @@ func Spawn(rail miso.Rail, db *gorm.DB, p Param, launcher Launcher) (Result, err
 			EnvPrompt + "=" + prompt,
 		},
 		Command: WindowCommand,
-	}); err != nil {
+	})
+	if err != nil {
 		return Result{}, codedWrapErr(ErrCodeFailed, err, "Failed to create tmux window: %v", err)
+	}
+	if err := ticket.RecordAgentAttachments(rail, db, ticket.RecordAgentAttachmentsParam{
+		TicketIds:      ticketIds,
+		Agent:          AgentOpencode,
+		SessionId:      sessionId,
+		TmuxSession:    session.Name,
+		TmuxWindowId:   windowId,
+		TmuxWindowName: windowName,
+	}); err != nil {
+		if killErr := launcher.KillWindow(tmuxPath, windowId); killErr != nil {
+			rail.Warnf("Failed to kill tmux window %s after Agent Attachment persistence failure: %v", windowId, killErr)
+		}
+		return Result{}, codedWrapErr(ErrCodeFailed, err, "Failed to record Agent Attachment: %v", err)
 	}
 	return Result{
 		TicketIds:   ticketIds,

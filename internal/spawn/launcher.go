@@ -14,6 +14,10 @@ import (
 
 const sessionListFormat = "#{session_activity}\t#{session_last_attached}\t#{session_created}\t#{session_name}"
 
+const windowListFormat = "#{session_name}\t#{window_id}\t#{window_name}\t#{pane_dead}"
+
+const clientListFormat = "#{client_tty}"
+
 type SystemLauncher struct{}
 
 func NewSystemLauncher() Launcher {
@@ -125,25 +129,157 @@ func isNoTmuxSessionOutput(out string) bool {
 		strings.Contains(lower, "error connecting")
 }
 
-func (SystemLauncher) NewWindow(req WindowRequest) error {
-	cmd := exec.Command(req.TmuxBinary, newWindowArgs(req)...)
+func runTmux(tmuxPath string, args []string, env []string, label string, toolUnavailable bool) (string, error) {
+	cmd := exec.Command(tmuxPath, args...)
+	if env != nil {
+		cmd.Env = env
+	}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		detail := strings.TrimSpace(string(out))
-		if detail != "" {
-			return errs.Wrapf(err, "tmux new-window failed: %s", detail)
+		msg := "tmux " + label + " failed"
+		if toolUnavailable {
+			if detail != "" {
+				return "", errs.WrapErrfCode(err, ErrToolUnavailable.Code(), "%s: %s", msg, detail)
+			}
+			return "", errs.WrapErrfCode(err, ErrToolUnavailable.Code(), msg)
 		}
-		return errs.Wrapf(err, "tmux new-window failed")
+		if detail != "" {
+			return "", errs.Wrapf(err, "%s: %s", msg, detail)
+		}
+		return "", errs.Wrapf(err, msg)
 	}
-	return nil
+	return string(out), nil
+}
+
+func (SystemLauncher) NewWindow(req WindowRequest) (string, error) {
+	out, err := runTmux(req.TmuxBinary, newWindowArgs(req), nil, "new-window", false)
+	if err != nil {
+		return "", err
+	}
+	windowId := strings.TrimSpace(out)
+	if windowId == "" {
+		return "", errs.NewErrf("tmux new-window returned no window id")
+	}
+	return windowId, nil
 }
 
 func newWindowArgs(req WindowRequest) []string {
-	args := []string{"new-window", "-t", "=" + req.Session + ":", "-n", req.WindowName, "-c", req.WorkDir}
+	args := []string{"new-window", "-P", "-F", "#{window_id}", "-t", "=" + req.Session + ":", "-n", req.WindowName, "-c", req.WorkDir}
 	for _, env := range req.Env {
 		args = append(args, "-e", env)
 	}
 	return append(args, req.Command)
+}
+
+func (SystemLauncher) ListWindows(tmuxPath string) ([]AgentWindow, error) {
+	out, err := runTmux(tmuxPath, windowListArgs(), tmuxEnv(), "list-panes", true)
+	if err != nil {
+		return nil, err
+	}
+	windows, err := parseAgentWindows(out)
+	if err != nil {
+		return nil, errs.WrapErrfCode(err, ErrToolUnavailable.Code(), "tmux list-panes output could not be parsed")
+	}
+	return windows, nil
+}
+
+func windowListArgs() []string {
+	return []string{"list-panes", "-a", "-F", windowListFormat}
+}
+
+func parseAgentWindows(out string) ([]AgentWindow, error) {
+	windows := make([]AgentWindow, 0)
+	indexByKey := make(map[string]int)
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimRight(line, "\r")
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		parts := strings.SplitN(line, "\t", 4)
+		if len(parts) != 4 {
+			return nil, errs.NewErrf("invalid tmux window line %q", line)
+		}
+		dead, err := parsePaneDead(parts[3])
+		if err != nil {
+			return nil, err
+		}
+		window := AgentWindow{
+			Session:    parts[0],
+			WindowId:   parts[1],
+			WindowName: parts[2],
+			Dead:       dead,
+		}
+		key := windowKey(window.Session, window.WindowId)
+		if idx, ok := indexByKey[key]; ok {
+			windows[idx].Dead = windows[idx].Dead && window.Dead
+			continue
+		}
+		indexByKey[key] = len(windows)
+		windows = append(windows, window)
+	}
+	return windows, nil
+}
+
+func parsePaneDead(value string) (bool, error) {
+	value = strings.TrimSpace(value)
+	if value == "" || value == "0" {
+		return false, nil
+	}
+	if value == "1" {
+		return true, nil
+	}
+	return false, errs.NewErrf("invalid tmux pane dead value %q", value)
+}
+
+func (SystemLauncher) ListClients(tmuxPath string) ([]string, error) {
+	out, err := runTmux(tmuxPath, clientListArgs(), tmuxEnv(), "list-clients", true)
+	if err != nil {
+		return nil, err
+	}
+	return parseClients(out), nil
+}
+
+func clientListArgs() []string {
+	return []string{"list-clients", "-F", clientListFormat}
+}
+
+func parseClients(out string) []string {
+	clients := make([]string, 0)
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimSpace(line)
+		if line != "" {
+			clients = append(clients, line)
+		}
+	}
+	return clients
+}
+
+func (SystemLauncher) SelectWindow(tmuxPath, session, windowId string) error {
+	_, err := runTmux(tmuxPath, selectWindowArgs(session, windowId), tmuxEnv(), "select-window", false)
+	return err
+}
+
+func selectWindowArgs(session, windowId string) []string {
+	return []string{"select-window", "-t", "=" + session + ":" + windowId}
+}
+
+func (SystemLauncher) SwitchClient(tmuxPath, client, session string) error {
+	_, err := runTmux(tmuxPath, switchClientArgs(client, session), tmuxEnv(), "switch-client", false)
+	return err
+}
+
+func switchClientArgs(client, session string) []string {
+	return []string{"switch-client", "-c", client, "-t", "=" + session}
+}
+
+func (SystemLauncher) KillWindow(tmuxPath, windowId string) error {
+	_, err := runTmux(tmuxPath, killWindowArgs(windowId), tmuxEnv(), "kill-window", false)
+	return err
+}
+
+func killWindowArgs(windowId string) []string {
+	return []string{"kill-window", "-t", windowId}
 }
 
 func parseSessions(out string) ([]Session, error) {

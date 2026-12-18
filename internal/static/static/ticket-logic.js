@@ -238,6 +238,68 @@
     return err && err.message ? err.message : 'Spawn failed';
   }
 
+  function agentAttachmentView(attachment) {
+    if (!attachment || typeof attachment !== 'object') {
+      return {
+        visible: false,
+        agent: '',
+        tmuxSession: '',
+        tmuxWindow: '',
+        running: false,
+        stateLabel: '',
+        showButtonVisible: false
+      };
+    }
+    var running = attachment.running === true;
+    return {
+      visible: true,
+      agent: typeof attachment.agent === 'string' ? attachment.agent : '',
+      tmuxSession: typeof attachment.tmuxSession === 'string' ? attachment.tmuxSession : '',
+      tmuxWindow: typeof attachment.tmuxWindow === 'string' ? attachment.tmuxWindow : '',
+      running: running,
+      stateLabel: running ? 'Running' : 'Not Running',
+      showButtonVisible: running
+    };
+  }
+
+  function agentShowButtonState(attachment, pending) {
+    var view = agentAttachmentView(attachment);
+    return {
+      visible: view.showButtonVisible,
+      disabled: !!pending || !view.showButtonVisible
+    };
+  }
+
+  function agentShowRequestAction(ticket, pending) {
+    var state = agentShowButtonState(ticket && ticket.agentAttachment, pending);
+    if (!state.visible || state.disabled) {
+      return 'ignore';
+    }
+    return 'show';
+  }
+
+  function agentShowErrorMessage(err) {
+    return err && err.message ? err.message : 'Show Agent failed';
+  }
+
+  function agentAttachmentsChangedTicketIds(data) {
+    var payload = data;
+    if (typeof data === 'string') {
+      try {
+        payload = JSON.parse(data);
+      } catch (e) {
+        console.warn('Failed to parse agent-attachments-changed event data', e);
+        return [];
+      }
+    }
+    if (!payload || typeof payload !== 'object' || !Array.isArray(payload.ticketIds)) {
+      return [];
+    }
+    return payload.ticketIds.filter(function (id) {
+      return typeof id === 'string' && id !== '';
+    });
+  }
+
   function spawnRequestAction(ticket, pending) {
     if (pending || !ticket || !spawnControlVisible(ticket.status, ticket.restorable)) {
       return 'ignore';
@@ -361,7 +423,12 @@
     return text === '' ? suffix : text + ' \u00b7 ' + suffix;
   }
 
-  function ticketTableRow(ticket) {
+  function unreadBadgeView(count) {
+    var n = typeof count === 'number' && isFinite(count) && count > 0 ? Math.floor(count) : 0;
+    return { visible: n > 0, count: n };
+  }
+
+  function ticketTableRow(ticket, deleted) {
     var source = ticket && typeof ticket === 'object' ? ticket : {};
     return TICKET_TABLE_COLUMNS.map(function (column) {
       var cell = {
@@ -371,6 +438,7 @@
       };
       if (column.key === COLUMN_KEY_TITLE) {
         cell.tooltip = titleTooltip(source.title, source.id);
+        cell.unreadBadge = unreadBadgeView(deleted ? 0 : source.unreadCommentCount);
       }
       return cell;
     });
@@ -475,6 +543,19 @@
         };
       })
     };
+  }
+
+  async function loadTicketComments(ticketId, loadComments, markRead, isCurrent, render, deleted) {
+    var data = await loadComments(ticketId);
+    if (!isCurrent()) {
+      return { loaded: false, marked: false };
+    }
+    render(data && data.comments);
+    if (deleted) {
+      return { loaded: true, marked: false };
+    }
+    await markRead(ticketId);
+    return { loaded: true, marked: true };
   }
 
   function homeOptionSearchKeyword(value) {
@@ -1015,6 +1096,11 @@
     spawnErrorMessage: spawnErrorMessage,
     spawnRequestAction: spawnRequestAction,
     spawnPayload: spawnPayload,
+    agentAttachmentView: agentAttachmentView,
+    agentShowButtonState: agentShowButtonState,
+    agentShowRequestAction: agentShowRequestAction,
+    agentShowErrorMessage: agentShowErrorMessage,
+    agentAttachmentsChangedTicketIds: agentAttachmentsChangedTicketIds,
     pruneSpawnSelection: pruneSpawnSelection,
     spawnRowSelection: spawnRowSelection,
     spawnSelectedLabel: spawnSelectedLabel,
@@ -1022,6 +1108,7 @@
     fieldsMatch: fieldsMatch,
     statusChangeOutcome: statusChangeOutcome,
     rowActions: rowActions,
+    unreadBadgeView: unreadBadgeView,
     ticketTableRow: ticketTableRow,
     ticketListUrl: ticketListUrl,
     ticketFiltersActive: ticketFiltersActive,
@@ -1032,6 +1119,7 @@
     backdropCloseEligible: backdropCloseEligible,
     formatTime: formatTime,
     commentPanel: commentPanel,
+    loadTicketComments: loadTicketComments,
     homeOptionSearchKeyword: homeOptionSearchKeyword,
     homeOptionSearchEligible: homeOptionSearchEligible,
     homeOptionListUrl: homeOptionListUrl,

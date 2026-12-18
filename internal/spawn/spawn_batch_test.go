@@ -39,8 +39,28 @@ func (f *recordingLauncher) ListSessions(string) ([]Session, error) {
 	return append([]Session(nil), f.sessions...), nil
 }
 
-func (f *recordingLauncher) NewWindow(req WindowRequest) error {
+func (f *recordingLauncher) NewWindow(req WindowRequest) (string, error) {
 	f.windows = append(f.windows, req)
+	return "@1", nil
+}
+
+func (f *recordingLauncher) ListWindows(string) ([]AgentWindow, error) {
+	return nil, nil
+}
+
+func (f *recordingLauncher) ListClients(string) ([]string, error) {
+	return nil, nil
+}
+
+func (f *recordingLauncher) SelectWindow(string, string, string) error {
+	return nil
+}
+
+func (f *recordingLauncher) SwitchClient(string, string, string) error {
+	return nil
+}
+
+func (f *recordingLauncher) KillWindow(string, string) error {
 	return nil
 }
 

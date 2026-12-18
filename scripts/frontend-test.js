@@ -81,18 +81,22 @@ test('single embedded SVG source drives both favicon and app icon build', () => 
   refs.forEach((ref) => assert.equal(path.basename(ref), 'icon.svg', ref));
 });
 
-test('embedded ticket table passes item.tooltip to cutCell and cutCell sets cell.title from tooltip with text fallback', () => {
+test('embedded ticket table passes item.tooltip to cutCell and titleCell and they set cell.title from tooltip with text fallback', () => {
   const indexSource = fs.readFileSync(
     path.join(__dirname, '..', 'internal/static/static/index.htm'),
     'utf8'
   );
   assert.match(
     indexSource,
-    /if \(item\.kind === TicketboxTicketLogic\.CELL_KIND_TEXT\) \{\s*return cutCell\(item\.value, item\.tooltip\);\s*\}/
+    /if \(item\.kind === TicketboxTicketLogic\.CELL_KIND_TEXT\) \{\s*if \(item\.unreadBadge\) \{\s*return titleCell\(item\.value, item\.tooltip, item\.unreadBadge\);\s*\}\s*return cutCell\(item\.value, item\.tooltip\);\s*\}/
   );
   assert.match(
     indexSource,
     /function cutCell\(text, tooltip\) \{[\s\S]*?cell\.title = tooltip == null \? text : tooltip;[\s\S]*?\}/
+  );
+  assert.match(
+    indexSource,
+    /function titleCell\(text, tooltip, badge\) \{[\s\S]*?cell\.title = tooltip == null \? text : tooltip;[\s\S]*?\}/
   );
 });
 
@@ -549,7 +553,7 @@ test('ticket table rows map updatedAt to the Updated At cell and omit createdAt'
   };
   const expected = [
     { key: 'select', kind: logic.CELL_KIND_SELECT, value: null },
-    { key: 'title', kind: logic.CELL_KIND_TEXT, value: 'Title', tooltip: 'Title \u00b7 t-1' },
+    { key: 'title', kind: logic.CELL_KIND_TEXT, value: 'Title', tooltip: 'Title \u00b7 t-1', unreadBadge: { visible: false, count: 0 } },
     { key: 'status', kind: logic.CELL_KIND_STATUS, value: 'draft' },
     { key: 'home', kind: logic.CELL_KIND_TEXT, value: 'ticketbox' },
     { key: 'updatedAt', kind: logic.CELL_KIND_TIME, value: 1700000060000 },
@@ -572,7 +576,8 @@ test('ticket table title tooltip appends the last 8 record id chars and leaves o
     key: 'title',
     kind: logic.CELL_KIND_TEXT,
     value: 'Fix login bug',
-    tooltip: 'Fix login bug \u00b7 6MMWX122'
+    tooltip: 'Fix login bug \u00b7 6MMWX122',
+    unreadBadge: { visible: false, count: 0 }
   });
   assert.deepEqual(row[2], { key: 'status', kind: logic.CELL_KIND_STATUS, value: 'draft' });
   assert.deepEqual(row[3], { key: 'home', kind: logic.CELL_KIND_TEXT, value: 'ticketbox' });
@@ -1285,4 +1290,226 @@ test('New Ticket uses a custom Status dropdown with a hidden value, while Edit T
   assert.equal(/<select[^>]*id="f-status"/.test(createDialog), false);
   const editDialog = index.match(/<dialog id="edit-dialog">([\s\S]*?)<\/dialog>/)[1];
   assert.match(editDialog, /<select id="t-status-select"/);
+});
+
+test('agentAttachmentView hides the section when absent and exposes details and Show Agent visibility', () => {
+  assert.deepEqual(logic.agentAttachmentView(null), {
+    visible: false,
+    agent: '',
+    tmuxSession: '',
+    tmuxWindow: '',
+    running: false,
+    stateLabel: '',
+    showButtonVisible: false
+  });
+  assert.deepEqual(logic.agentAttachmentView(undefined).visible, false);
+  assert.deepEqual(logic.agentAttachmentView({
+    agent: 'opencode',
+    tmuxSession: 'dev',
+    tmuxWindow: 'ticketbox-title',
+    running: true
+  }), {
+    visible: true,
+    agent: 'opencode',
+    tmuxSession: 'dev',
+    tmuxWindow: 'ticketbox-title',
+    running: true,
+    stateLabel: 'Running',
+    showButtonVisible: true
+  });
+  assert.deepEqual(logic.agentAttachmentView({
+    agent: 'opencode',
+    tmuxSession: 'dev',
+    tmuxWindow: 'ticketbox-title',
+    running: false
+  }), {
+    visible: true,
+    agent: 'opencode',
+    tmuxSession: 'dev',
+    tmuxWindow: 'ticketbox-title',
+    running: false,
+    stateLabel: 'Not Running',
+    showButtonVisible: false
+  });
+});
+
+test('agentShowButtonState shows only while running and disables while a request is pending', () => {
+  const running = { agent: 'opencode', tmuxSession: 'dev', tmuxWindow: 'win', running: true };
+  const stopped = { agent: 'opencode', tmuxSession: 'dev', tmuxWindow: 'win', running: false };
+  assert.deepEqual(logic.agentShowButtonState(running, false), { visible: true, disabled: false });
+  assert.deepEqual(logic.agentShowButtonState(running, true), { visible: true, disabled: true });
+  assert.deepEqual(logic.agentShowButtonState(stopped, false), { visible: false, disabled: true });
+  assert.deepEqual(logic.agentShowButtonState(null, false), { visible: false, disabled: true });
+});
+
+test('agentShowRequestAction ignores pending or unattached or stopped agents and shows running ones', () => {
+  const ticket = { id: 't1', agentAttachment: { running: true } };
+  assert.equal(logic.agentShowRequestAction(ticket, false), 'show');
+  assert.equal(logic.agentShowRequestAction(ticket, true), 'ignore');
+  assert.equal(logic.agentShowRequestAction({ id: 't1' }, false), 'ignore');
+  assert.equal(logic.agentShowRequestAction({ id: 't1', agentAttachment: { running: false } }, false), 'ignore');
+  assert.equal(logic.agentShowRequestAction(null, false), 'ignore');
+});
+
+test('agentShowErrorMessage keeps the endpoint message and falls back when missing', () => {
+  assert.equal(logic.agentShowErrorMessage(new Error('Failed to select tmux window')), 'Failed to select tmux window');
+  assert.equal(logic.agentShowErrorMessage({ message: 'AGENT_NOT_RUNNING' }), 'AGENT_NOT_RUNNING');
+  assert.equal(logic.agentShowErrorMessage({}), 'Show Agent failed');
+  assert.equal(logic.agentShowErrorMessage(null), 'Show Agent failed');
+  assert.equal(logic.agentShowErrorMessage(undefined), 'Show Agent failed');
+});
+
+test('agentAttachmentsChangedTicketIds parses SSE event data and ignores malformed payloads', () => {
+  assert.deepEqual(logic.agentAttachmentsChangedTicketIds('{"ticketIds":["a","b"]}'), ['a', 'b']);
+  assert.deepEqual(logic.agentAttachmentsChangedTicketIds({ ticketIds: ['c'] }), ['c']);
+  assert.deepEqual(logic.agentAttachmentsChangedTicketIds('{"ticketIds":["a", "", null, 3]}'), ['a']);
+  assert.deepEqual(logic.agentAttachmentsChangedTicketIds('{"ticketIds":"a"}'), []);
+  assert.deepEqual(logic.agentAttachmentsChangedTicketIds('not json'), []);
+  assert.deepEqual(logic.agentAttachmentsChangedTicketIds(''), []);
+  assert.deepEqual(logic.agentAttachmentsChangedTicketIds(null), []);
+});
+
+test('View dialog markup carries the Agent Attachment section and Show Agent button hidden by default', () => {
+  const index = fs.readFileSync(path.join(__dirname, '..', 'internal/static/static/index.htm'), 'utf8');
+  const viewDialog = index.match(/<dialog id="view-dialog">([\s\S]*?)<\/dialog>/)[1];
+  assert.match(viewDialog, /id="v-agent-attachment"[^>]*\bhidden\b/);
+  assert.match(viewDialog, /id="v-agent-name"/);
+  assert.match(viewDialog, /id="v-agent-tmux-session"/);
+  assert.match(viewDialog, /id="v-agent-tmux-window"/);
+  assert.match(viewDialog, /id="v-agent-running"/);
+  const showButton = viewDialog.match(/<button[^>]*id="v-agent-show"[^>]*>/);
+  assert.ok(showButton, 'missing Show Agent button');
+  assert.match(showButton[0], /\bhidden\b/);
+  assert.equal(/id="v-agent-attachment"[\s\S]*Show Agent/.test(viewDialog), true);
+  assert.equal(viewDialog.includes('Show Agent'), true);
+});
+
+test('frontend wires Agent Attachment rendering, Show Agent request and SSE event handling', () => {
+  const index = fs.readFileSync(path.join(__dirname, '..', 'internal/static/static/index.htm'), 'utf8');
+  assert.match(index, /function renderViewAgentAttachment\(attachment\)/);
+  assert.match(index, /byId\('v-agent-attachment'\)\.hidden = !view\.visible/);
+  assert.match(index, /byId\('v-agent-show'\)\.hidden = !state\.visible/);
+  assert.match(index, /function showAgent\(\)/);
+  assert.match(index, /postJson\('\/ticket\/agent\/show', \{ id: ticket\.id \}\)/);
+  assert.match(index, /byId\('v-agent-show'\)\.addEventListener\('click', showAgent\)/);
+  assert.match(index, /ticketEvents\.addEventListener\('agent-attachments-changed'/);
+  assert.match(index, /TicketboxTicketLogic\.agentAttachmentsChangedTicketIds\(event\.data\)/);
+  assert.match(index, /renderViewAgentAttachment\(openedViewTicket\.agentAttachment\)/);
+});
+
+test('ticket table Title cell carries unread badge visibility and count', () => {
+  const base = { id: 't1', title: 'Title', status: 'ready', home: 'ticketbox', updatedAt: 1700000060000 };
+  assert.deepEqual(logic.ticketTableRow(base)[1].unreadBadge, { visible: false, count: 0 });
+  assert.deepEqual(logic.ticketTableRow(Object.assign({}, base, { unreadCommentCount: 3 }))[1].unreadBadge, { visible: true, count: 3 });
+  assert.deepEqual(logic.ticketTableRow(Object.assign({}, base, { unreadCommentCount: 0 }))[1].unreadBadge, { visible: false, count: 0 });
+  assert.deepEqual(logic.ticketTableRow(Object.assign({}, base, { unreadCommentCount: -2 }))[1].unreadBadge, { visible: false, count: 0 });
+  assert.deepEqual(logic.ticketTableRow(Object.assign({}, base, { unreadCommentCount: '2' }))[1].unreadBadge, { visible: false, count: 0 });
+});
+
+test('loadTicketComments loads Comments, renders them and only then marks the Ticket read', async () => {
+  const events = [];
+  let resolveLoad;
+  const loaded = new Promise((resolve) => { resolveLoad = resolve; });
+  const pending = logic.loadTicketComments(
+    't1',
+    async (id) => {
+      events.push(['load', id]);
+      return loaded;
+    },
+    async (id) => { events.push(['markRead', id]); },
+    () => true,
+    (comments) => { events.push(['render', comments]); }
+  );
+  await Promise.resolve();
+  assert.deepEqual(events, [['load', 't1']]);
+  const comments = [{ content: 'note', time: 1700000000000 }];
+  resolveLoad({ comments });
+  const result = await pending;
+  assert.deepEqual(events, [['load', 't1'], ['render', comments], ['markRead', 't1']]);
+  assert.deepEqual(result, { loaded: true, marked: true });
+});
+
+test('loadTicketComments skips render and mark read when stale or load fails', async () => {
+  const events = [];
+  const stale = await logic.loadTicketComments(
+    't1',
+    async () => ({ comments: [{ content: 'note' }] }),
+    async () => { events.push('markRead'); },
+    () => false,
+    () => { events.push('render'); }
+  );
+  assert.deepEqual(stale, { loaded: false, marked: false });
+  assert.deepEqual(events, []);
+
+  const failedEvents = [];
+  await assert.rejects(() => logic.loadTicketComments(
+    't1',
+    async () => { throw new Error('boom'); },
+    async () => { failedEvents.push('markRead'); },
+    () => true,
+    () => { failedEvents.push('render'); }
+  ));
+  assert.deepEqual(failedEvents, []);
+});
+
+test('frontend markup and wiring show the unread badge beside Title and mark Comments read after loading them', () => {
+  const index = fs.readFileSync(path.join(__dirname, '..', 'internal/static/static/index.htm'), 'utf8');
+  assert.match(index, /\.title-cell\s*\{[^}]*display:\s*flex/);
+  assert.match(index, /\.title-cell-text\s*\{[^}]*text-overflow:\s*ellipsis/);
+  assert.match(index, /\.unread-badge\s*\{[^}]*border-radius:\s*999px/);
+  assert.match(index, /function titleCell\(text, tooltip, badge\) \{[\s\S]*?cell\.title = tooltip == null \? text : tooltip;[\s\S]*?\}/);
+  assert.match(index, /circle\.className = 'unread-badge'/);
+  assert.match(index, /titleCell\(item\.value, item\.tooltip, item\.unreadBadge\)/);
+  assert.match(index, /TicketboxTicketLogic\.loadTicketComments\(/);
+  assert.match(index, /postJson\('\/ticket\/comments\/read', \{ id: id \}\)/);
+});
+
+test('agentAttachmentsChangedTicketIds warns when SSE event data is not valid JSON', () => {
+  const originalWarn = console.warn;
+  const warnings = [];
+  console.warn = (...args) => warnings.push(args);
+  try {
+    assert.deepEqual(logic.agentAttachmentsChangedTicketIds('not json'), []);
+  } finally {
+    console.warn = originalWarn;
+  }
+  assert.equal(warnings.length, 1);
+});
+
+test('ticketTableRow hides the unread badge for rows rendered in the Deleted view', () => {
+  const ticket = { id: 't1', title: 'Title', status: 'ready', home: 'ticketbox', updatedAt: 1700000060000, unreadCommentCount: 3 };
+  assert.deepEqual(logic.ticketTableRow(ticket)[1].unreadBadge, { visible: true, count: 3 });
+  assert.deepEqual(logic.ticketTableRow(ticket, true)[1].unreadBadge, { visible: false, count: 0 });
+});
+
+test('loadTicketComments renders Comments for a deleted Ticket without marking them read', async () => {
+  const events = [];
+  const comments = [{ content: 'note', time: 1700000000000 }];
+  const result = await logic.loadTicketComments(
+    't1',
+    async (id) => {
+      events.push(['load', id]);
+      return { comments };
+    },
+    async (id) => { events.push(['markRead', id]); },
+    () => true,
+    (loaded) => { events.push(['render', loaded]); },
+    true
+  );
+  assert.deepEqual(events, [['load', 't1'], ['render', comments]]);
+  assert.deepEqual(result, { loaded: true, marked: false });
+});
+
+test('frontend hides Deleted view unread badges and skips mark-read for deleted Tickets', () => {
+  const index = fs.readFileSync(path.join(__dirname, '..', 'internal/static/static/index.htm'), 'utf8');
+  assert.match(index, /TicketboxTicketLogic\.ticketTableRow\(ticket, deleted\)/);
+  assert.match(index, /var deleted = !!\(openedViewTicket && openedViewTicket\.restorable\);/);
+  assert.match(index, /TicketboxTicketLogic\.loadTicketComments\([\s\S]*?renderViewComments\(comments\);\s*\},\s*deleted\s*\)/);
+});
+
+test('frontend refreshes an open View dialog attachment from the Ticket Attachment endpoint on SSE events', () => {
+  const index = fs.readFileSync(path.join(__dirname, '..', 'internal/static/static/index.htm'), 'utf8');
+  assert.match(index, /requestData\('\/ticket\/attachment\?id=' \+ encodeURIComponent\(ticketId\)\)/);
+  assert.match(index, /openedViewTicket\.agentAttachment = data && data\.agentAttachment \? data\.agentAttachment : null;/);
+  assert.match(index, /loadViewAgentAttachment\(openedViewTicket\.id\)/);
 });

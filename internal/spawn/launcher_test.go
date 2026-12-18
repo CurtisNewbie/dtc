@@ -25,6 +25,7 @@ func TestNewWindowArgsUseExactSessionTarget(t *testing.T) {
 	got := newWindowArgs(req)
 	want := []string{
 		"new-window",
+		"-P", "-F", "#{window_id}",
 		"-t", "=main:",
 		"-n", "myhome-12345678",
 		"-c", "/work",
@@ -52,6 +53,144 @@ func fakeLoginShell(t *testing.T, pathValue string) string {
 	t.Setenv("SHELL", shell)
 	t.Setenv("FAKE_LOGIN_PATH", pathValue)
 	return shell
+}
+
+func TestParseAgentWindowsParsesPanesAndMergesDuplicateWindowDeadState(t *testing.T) {
+	out := strings.Join([]string{
+		"dev\t@1\twindow one\t0",
+		"",
+		"dev\t@2\twindow two\t1",
+		"dev\t@1\twindow one\t1",
+		"other\t@3\twindow three\t 0 \r",
+	}, "\n")
+	got, err := parseAgentWindows(out)
+	if err != nil {
+		t.Fatalf("parseAgentWindows: %v", err)
+	}
+	want := []AgentWindow{
+		{Session: "dev", WindowId: "@1", WindowName: "window one", Dead: false},
+		{Session: "dev", WindowId: "@2", WindowName: "window two", Dead: true},
+		{Session: "other", WindowId: "@3", WindowName: "window three", Dead: false},
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("windows = %+v, want %+v", got, want)
+	}
+	empty, err := parseAgentWindows("\n \r\n")
+	if err != nil {
+		t.Fatalf("parseAgentWindows blank: %v", err)
+	}
+	if empty == nil || len(empty) != 0 {
+		t.Fatalf("blank windows = %#v, want empty non-nil slice", empty)
+	}
+}
+
+func TestParseAgentWindowsRejectsMalformedLinesAndDeadValues(t *testing.T) {
+	for _, out := range []string{"dev\t@1\twindow", "dev\t@1\twindow\tmaybe"} {
+		if _, err := parseAgentWindows(out); err == nil {
+			t.Fatalf("parseAgentWindows(%q) succeeded, want error", out)
+		}
+	}
+}
+
+func TestListWindowsCallsFakeTmuxAndParsesOutput(t *testing.T) {
+	tmux := writeFakeExecutable(t, "tmux", "#!/bin/sh\nprintf 'dev\\t@1\\twin\\t0\\n'\n")
+	got, err := SystemLauncher{}.ListWindows(tmux)
+	if err != nil {
+		t.Fatalf("ListWindows: %v", err)
+	}
+	want := []AgentWindow{{Session: "dev", WindowId: "@1", WindowName: "win"}}
+	if !slices.Equal(got, want) {
+		t.Fatalf("windows = %+v, want %+v", got, want)
+	}
+}
+
+func TestWindowListAndShowAgentArgs(t *testing.T) {
+	if got := windowListArgs(); !slices.Equal(got, []string{"list-panes", "-a", "-F", windowListFormat}) {
+		t.Fatalf("windowListArgs = %q", got)
+	}
+	if got := clientListArgs(); !slices.Equal(got, []string{"list-clients", "-F", "#{client_tty}"}) {
+		t.Fatalf("clientListArgs = %q", got)
+	}
+	if got := selectWindowArgs("dev", "@1"); !slices.Equal(got, []string{"select-window", "-t", "=dev:@1"}) {
+		t.Fatalf("selectWindowArgs = %q", got)
+	}
+	if got := switchClientArgs("/dev/ttys001", "dev"); !slices.Equal(got, []string{"switch-client", "-c", "/dev/ttys001", "-t", "=dev"}) {
+		t.Fatalf("switchClientArgs = %q", got)
+	}
+	if got := killWindowArgs("@1"); !slices.Equal(got, []string{"kill-window", "-t", "@1"}) {
+		t.Fatalf("killWindowArgs = %q", got)
+	}
+}
+
+func TestNewWindowReturnsWindowIdFromFakeTmux(t *testing.T) {
+	tmux := writeFakeExecutable(t, "tmux", "#!/bin/sh\nprintf '@42\\n'\n")
+	got, err := SystemLauncher{}.NewWindow(WindowRequest{
+		TmuxBinary: tmux, Session: "dev", WindowName: "win", WorkDir: "/work", Command: "true",
+	})
+	if err != nil {
+		t.Fatalf("NewWindow: %v", err)
+	}
+	if got != "@42" {
+		t.Fatalf("window id = %q, want @42", got)
+	}
+	empty := writeFakeExecutable(t, "empty-tmux", "#!/bin/sh\nexit 0\n")
+	if _, err := (SystemLauncher{}).NewWindow(WindowRequest{TmuxBinary: empty, Session: "dev", WindowName: "win", WorkDir: "/work", Command: "true"}); err == nil {
+		t.Fatal("NewWindow with empty output succeeded, want error")
+	}
+}
+
+func TestListClientsParsesTtyLinesFromFakeTmux(t *testing.T) {
+	none := writeFakeExecutable(t, "tmux", "#!/bin/sh\nexit 0\n")
+	clients, err := SystemLauncher{}.ListClients(none)
+	if err != nil || len(clients) != 0 || clients == nil {
+		t.Fatalf("ListClients empty = %#v, %v; want empty non-nil, nil", clients, err)
+	}
+	some := writeFakeExecutable(t, "tmux", "#!/bin/sh\nprintf '/dev/ttys001\\n\\n/dev/ttys002\\r\\n'\n")
+	clients, err = SystemLauncher{}.ListClients(some)
+	want := []string{"/dev/ttys001", "/dev/ttys002"}
+	if err != nil || !slices.Equal(clients, want) {
+		t.Fatalf("ListClients output = %v, %v; want %v, nil", clients, err, want)
+	}
+	failing := writeFakeExecutable(t, "tmux", "#!/bin/sh\nprintf 'boom\\n' >&2\nexit 1\n")
+	if _, err := (SystemLauncher{}).ListClients(failing); err == nil {
+		t.Fatal("ListClients failure succeeded, want error")
+	}
+}
+
+func TestSelectSwitchAndKillWindowChainExecutionErrors(t *testing.T) {
+	failing := writeFakeExecutable(t, "tmux", "#!/bin/sh\nprintf '%s\\n' \"can't find window\" >&2\nexit 1\n")
+	if err := (SystemLauncher{}).SelectWindow(failing, "dev", "@9"); err == nil || !strings.Contains(err.Error(), "select-window failed") {
+		t.Fatalf("SelectWindow err = %v, want select-window failure context", err)
+	}
+	if err := (SystemLauncher{}).SwitchClient(failing, "/dev/ttys001", "dev"); err == nil || !strings.Contains(err.Error(), "switch-client failed") {
+		t.Fatalf("SwitchClient err = %v, want switch-client failure context", err)
+	}
+	if err := (SystemLauncher{}).KillWindow(failing, "@9"); err == nil || !strings.Contains(err.Error(), "kill-window failed") {
+		t.Fatalf("KillWindow err = %v, want kill-window failure context", err)
+	}
+	ok := writeFakeExecutable(t, "tmux", "#!/bin/sh\nexit 0\n")
+	if err := (SystemLauncher{}).SelectWindow(ok, "dev", "@9"); err != nil {
+		t.Fatalf("SelectWindow ok: %v", err)
+	}
+	if err := (SystemLauncher{}).SwitchClient(ok, "/dev/ttys001", "dev"); err != nil {
+		t.Fatalf("SwitchClient ok: %v", err)
+	}
+	if err := (SystemLauncher{}).KillWindow(ok, "@9"); err != nil {
+		t.Fatalf("KillWindow ok: %v", err)
+	}
+}
+
+func TestTerminalShellCommandQuotesTargetsAndAttaches(t *testing.T) {
+	cmd := terminalShellCommand("/opt/my tmux/tmux", "dev's", "@1")
+	if !strings.Contains(cmd, "select-window -t '=dev'\\''s:@1'") {
+		t.Fatalf("command = %q, want quoted select-window target", cmd)
+	}
+	if !strings.Contains(cmd, "'/opt/my tmux/tmux'") {
+		t.Fatalf("command = %q, want quoted tmux binary", cmd)
+	}
+	if !strings.Contains(cmd, "'attach-session -t '") && !strings.Contains(cmd, "attach-session -t '=dev'\\''s'") {
+		t.Fatalf("command = %q, want attach-session with quoted session", cmd)
+	}
 }
 
 func TestParseSessionsParsesValidLinesAndSkipsBlankLines(t *testing.T) {
@@ -226,7 +365,7 @@ func TestListSessionsClassifiesMalformedOutputAsToolUnavailable(t *testing.T) {
 
 func TestNewWindowChainsExecutionError(t *testing.T) {
 	tmux := writeFakeExecutable(t, "tmux", "#!/bin/sh\nprintf '%s\\n' \"can't find session\" >&2\nexit 1\n")
-	err := SystemLauncher{}.NewWindow(WindowRequest{
+	_, err := SystemLauncher{}.NewWindow(WindowRequest{
 		TmuxBinary: tmux,
 		Session:    "main",
 		WindowName: "myhome-12345678",

@@ -1,0 +1,233 @@
+package ticket
+
+import (
+	"strings"
+
+	"github.com/curtisnewbie/miso/errs"
+	"github.com/curtisnewbie/miso/middleware/dbquery"
+	"github.com/curtisnewbie/miso/miso"
+	"github.com/curtisnewbie/miso/util/atom"
+	"github.com/curtisnewbie/miso/util/idutil"
+	"gorm.io/gorm"
+)
+
+const TableAgentSpawn = "agent_spawn"
+
+type AgentAttachment struct {
+	Agent       string `json:"agent"`
+	TmuxSession string `json:"tmuxSession"`
+	TmuxWindow  string `json:"tmuxWindow"`
+	Running     bool   `json:"running"`
+}
+
+type AgentSpawn struct {
+	RecordId       string    `json:"id" gorm:"primaryKey;size:27"`
+	Agent          string    `json:"agent" gorm:"not null"`
+	SessionId      string    `json:"sessionId" gorm:"not null"`
+	TmuxSession    string    `json:"tmuxSession" gorm:"not null"`
+	TmuxWindowId   string    `json:"tmuxWindowId" gorm:"not null"`
+	TmuxWindowName string    `json:"tmuxWindowName" gorm:"not null"`
+	CreatedAt      atom.Time `json:"createdAt" gorm:"not null"`
+}
+
+func (AgentSpawn) TableName() string {
+	return TableAgentSpawn
+}
+
+type AttachedAgent struct {
+	AgentSpawn
+	TicketIds []string
+}
+
+type RecordAgentAttachmentsParam struct {
+	TicketIds      []string
+	Agent          string
+	SessionId      string
+	TmuxSession    string
+	TmuxWindowId   string
+	TmuxWindowName string
+}
+
+func RecordAgentAttachments(rail miso.Rail, db *gorm.DB, p RecordAgentAttachmentsParam) error {
+	if len(p.TicketIds) == 0 {
+		return validationErr("Ticket ids are required")
+	}
+	ticketIds := make([]string, 0, len(p.TicketIds))
+	for _, raw := range p.TicketIds {
+		id := strings.TrimSpace(raw)
+		if id == "" {
+			return validationErr("Ticket id is required")
+		}
+		if !containsString(ticketIds, id) {
+			ticketIds = append(ticketIds, id)
+		}
+	}
+	spawn := AgentSpawn{
+		RecordId:       idutil.New(),
+		Agent:          p.Agent,
+		SessionId:      p.SessionId,
+		TmuxSession:    p.TmuxSession,
+		TmuxWindowId:   p.TmuxWindowId,
+		TmuxWindowName: p.TmuxWindowName,
+		CreatedAt:      atom.Now(),
+	}
+	err := db.Transaction(func(tx *gorm.DB) error {
+		if _, err := dbquery.NewQuery(rail, tx).Table(TableAgentSpawn).Create(&spawn); err != nil {
+			return errs.Wrapf(err, "failed to create agent spawn")
+		}
+		oldSpawnIds := make([]string, 0, len(ticketIds))
+		for _, ticketId := range ticketIds {
+			var row struct {
+				AgentSpawnId *string
+			}
+			n, err := dbquery.NewQuery(rail, tx).
+				Table(TableTicket).
+				Select("agent_spawn_id").
+				Eq("record_id", ticketId).
+				Scan(&row)
+			if err != nil {
+				return errs.Wrapf(err, "failed to load ticket %s", ticketId)
+			}
+			if n < 1 {
+				return errs.NewErrfCode(ErrCodeTicketNotFound, "Ticket %s not found", ticketId)
+			}
+			if row.AgentSpawnId != nil && *row.AgentSpawnId != "" && *row.AgentSpawnId != spawn.RecordId && !containsString(oldSpawnIds, *row.AgentSpawnId) {
+				oldSpawnIds = append(oldSpawnIds, *row.AgentSpawnId)
+			}
+			if err := dbquery.NewQuery(rail, tx).
+				Table(TableTicket).
+				Eq("record_id", ticketId).
+				NotInsertModelFields().
+				Set("agent_spawn_id", spawn.RecordId).
+				UpdateAny(); err != nil {
+				return errs.Wrapf(err, "failed to record Agent Attachment for ticket %s", ticketId)
+			}
+		}
+		for _, oldSpawnId := range oldSpawnIds {
+			if err := deleteOrphanAgentSpawn(rail, tx, oldSpawnId); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	NotifyAgentAttachmentsChanged(ticketIds)
+	return nil
+}
+
+func ListAttachedAgents(rail miso.Rail, db *gorm.DB) ([]AttachedAgent, error) {
+	type row struct {
+		RecordId       string    `gorm:"column:record_id"`
+		Agent          string    `gorm:"column:agent"`
+		SessionId      string    `gorm:"column:session_id"`
+		TmuxSession    string    `gorm:"column:tmux_session"`
+		TmuxWindowId   string    `gorm:"column:tmux_window_id"`
+		TmuxWindowName string    `gorm:"column:tmux_window_name"`
+		CreatedAt      atom.Time `gorm:"column:created_at"`
+		TicketId       string    `gorm:"column:ticket_id"`
+	}
+	rows := make([]row, 0)
+	if _, err := dbquery.NewQuery(rail, db).
+		Table(TableAgentSpawn + " spawn").
+		Select("spawn.record_id, spawn.agent, spawn.session_id, spawn.tmux_session, spawn.tmux_window_id, spawn.tmux_window_name, spawn.created_at, ticket.record_id AS ticket_id").
+		Joins("JOIN " + TableTicket + " ticket ON ticket.agent_spawn_id = spawn.record_id").
+		Order("spawn.record_id").
+		Order("ticket.record_id").
+		Scan(&rows); err != nil {
+		return nil, errs.Wrapf(err, "failed to list attached agents")
+	}
+	attached := make([]AttachedAgent, 0)
+	indexById := make(map[string]int)
+	for _, r := range rows {
+		idx, ok := indexById[r.RecordId]
+		if !ok {
+			idx = len(attached)
+			indexById[r.RecordId] = idx
+			attached = append(attached, AttachedAgent{
+				AgentSpawn: AgentSpawn{
+					RecordId:       r.RecordId,
+					Agent:          r.Agent,
+					SessionId:      r.SessionId,
+					TmuxSession:    r.TmuxSession,
+					TmuxWindowId:   r.TmuxWindowId,
+					TmuxWindowName: r.TmuxWindowName,
+					CreatedAt:      r.CreatedAt,
+				},
+				TicketIds: make([]string, 0, 1),
+			})
+		}
+		if !containsString(attached[idx].TicketIds, r.TicketId) {
+			attached[idx].TicketIds = append(attached[idx].TicketIds, r.TicketId)
+		}
+	}
+	return attached, nil
+}
+
+func FindAgentSpawn(rail miso.Rail, db *gorm.DB, ticketId string) (AgentSpawn, bool, error) {
+	t, err := loadTicket(rail, db, ticketId)
+	if err != nil {
+		return AgentSpawn{}, false, err
+	}
+	if t.AgentSpawnId == nil || strings.TrimSpace(*t.AgentSpawnId) == "" {
+		return AgentSpawn{}, false, nil
+	}
+	var spawn AgentSpawn
+	n, err := dbquery.NewQuery(rail, db).Table(TableAgentSpawn).Eq("record_id", *t.AgentSpawnId).Scan(&spawn)
+	if err != nil {
+		return AgentSpawn{}, false, errs.Wrapf(err, "failed to load agent spawn for ticket %s", ticketId)
+	}
+	if n < 1 {
+		return AgentSpawn{}, false, nil
+	}
+	return spawn, true, nil
+}
+
+func AgentSpawnTicketIds(rail miso.Rail, db *gorm.DB, spawnId string) ([]string, error) {
+	var rows []struct {
+		RecordId string `gorm:"column:record_id"`
+	}
+	if _, err := dbquery.NewQuery(rail, db).
+		Table(TableTicket).
+		Select("record_id").
+		Eq("agent_spawn_id", spawnId).
+		Order("record_id").
+		Scan(&rows); err != nil {
+		return nil, errs.Wrapf(err, "failed to list tickets for agent spawn")
+	}
+	ids := make([]string, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.RecordId)
+	}
+	return ids, nil
+}
+
+func clearsAgentAttachmentOnStatus(target string) bool {
+	switch target {
+	case StatusDone, StatusReady, StatusClosed:
+		return true
+	}
+	return false
+}
+
+func deleteOrphanAgentSpawn(rail miso.Rail, db *gorm.DB, spawnId string) error {
+	if strings.TrimSpace(spawnId) == "" {
+		return nil
+	}
+	if _, err := dbquery.NewQuery(rail, db).Exec(
+		"DELETE FROM "+TableAgentSpawn+" WHERE record_id = ? AND NOT EXISTS (SELECT 1 FROM "+TableTicket+" WHERE agent_spawn_id = ?)",
+		spawnId, spawnId); err != nil {
+		return errs.Wrapf(err, "failed to delete orphaned agent spawn %s", spawnId)
+	}
+	return nil
+}
+
+func containsString(list []string, value string) bool {
+	for _, item := range list {
+		if item == value {
+			return true
+		}
+	}
+	return false
+}

@@ -16,12 +16,15 @@
 - [POST /ticket/image](#post-ticketimage)
 - [GET /ticket/image](#get-ticketimage)
 - [POST /ticket/spawn](#post-ticketspawn)
+- [POST /ticket/agent/show](#post-ticketagentshow)
 - [GET /ticket/events](#get-ticketevents)
 - [POST /ticket/create](#post-ticketcreate)
 - [POST /ticket/status](#post-ticketstatus)
 - [POST /ticket/update](#post-ticketupdate)
 - [POST /ticket/comment](#post-ticketcomment)
 - [GET /ticket/comments](#get-ticketcomments)
+- [POST /ticket/comments/read](#post-ticketcommentsread)
+- [GET /ticket/attachment](#get-ticketattachment)
 - [GET /ticket/list](#get-ticketlist)
 - [GET /ticket/deleted](#get-ticketdeleted)
 - [POST /ticket/delete](#post-ticketdelete)
@@ -1532,6 +1535,95 @@
   }
   ```
 
+## POST /ticket/agent/show
+
+- Description: Display the attached agent's tmux window
+- JSON Request:
+    - "id": (string) 
+- JSON Response:
+    - "errorCode": (string) error code
+    - "msg": (string) message
+    - "error": (bool) whether the request was successful
+    - "data": (ShowResult) response data
+      - "action": (string) 
+- cURL:
+  ```sh
+  curl -X POST 'http://localhost:7788/ticket/agent/show' \
+    -H 'Content-Type: application/json' \
+    -d '{"id":""}'
+  ```
+
+- Miso HTTP Client (experimental, demo may not work):
+  ```go
+  type TicketIDReq struct {
+  	RecordId string `json:"id"`
+  }
+
+  type ShowResult struct {
+  	Action string `json:"action"`
+  }
+
+  // Display the attached agent's tmux window
+  func ShowAgentTicket(rail miso.Rail, req TicketIDReq) (ShowResult, error) {
+  	var res miso.GnResp[ShowResult]
+  	err := miso.NewDynClient(rail, "/ticket/agent/show", "ticketbox").
+  		PostJson(req).
+  		Json(&res)
+  	if err != nil {
+  		var dat ShowResult
+  		return dat, err
+  	}
+  	return res.Data, nil
+  }
+  ```
+
+- JSON Request / Response Object In TypeScript:
+  ```ts
+  export interface TicketIDReq {
+    id?: string;
+  }
+
+  export interface Resp {
+    errorCode?: string;            // error code
+    msg?: string;                  // message
+    error?: boolean;               // whether the request was successful
+    data?: ShowResult;
+  }
+
+  export interface ShowResult {
+    action?: string;
+  }
+  ```
+
+- Angular HttpClient Demo:
+  ```ts
+  import { MatSnackBar } from "@angular/material/snack-bar";
+  import { HttpClient } from "@angular/common/http";
+
+  constructor(
+    private snackBar: MatSnackBar,
+    private http: HttpClient
+  ) {}
+
+  showAgentTicket() {
+    let req: TicketIDReq | null = null;
+    this.http.post<any>(`/ticketbox/ticket/agent/show`, req)
+      .subscribe({
+        next: (resp) => {
+          if (resp.error) {
+            this.snackBar.open(resp.msg, "ok", { duration: 6000 })
+            return;
+          }
+          let dat: ShowResult = resp.data;
+        },
+        error: (err) => {
+          console.log(err)
+          this.snackBar.open("Request failed, unknown error", "ok", { duration: 3000 })
+        }
+      });
+  }
+  ```
+
 ## GET /ticket/events
 
 - Description: Stream Ticket change signals
@@ -1611,6 +1703,12 @@
         - "contentType": (string) 
         - "size": (int64) 
         - "url": (string) 
+      - "unreadCommentCount": (int) 
+      - "agentAttachment": (*ticket.AgentAttachment) 
+        - "agent": (string) 
+        - "tmuxSession": (string) 
+        - "tmuxWindow": (string) 
+        - "running": (bool) 
 - cURL:
   ```sh
   curl -X POST 'http://localhost:7788/ticket/create' \
@@ -1643,6 +1741,8 @@
   	Restorable bool `json:"restorable"`
   	NextStatuses []string `json:"nextStatuses"`
   	Images []TicketImage `json:"images"`
+  	UnreadCommentCount int `json:"unreadCommentCount"`
+  	AgentAttachment *AgentAttachment `json:"agentAttachment"`
   }
 
   type TicketImage struct {
@@ -1651,6 +1751,13 @@
   	ContentType string `json:"contentType"`
   	Size int64 `json:"size"`
   	Url string `json:"url"`
+  }
+
+  type AgentAttachment struct {
+  	Agent string `json:"agent"`
+  	TmuxSession string `json:"tmuxSession"`
+  	TmuxWindow string `json:"tmuxWindow"`
+  	Running bool `json:"running"`
   }
 
   // Create a ticket in draft or ready
@@ -1699,6 +1806,8 @@
     restorable?: boolean;
     nextStatuses?: string[];
     images?: TicketImage[];
+    unreadCommentCount?: number;
+    agentAttachment?: AgentAttachment;
   }
 
   export interface TicketImage {
@@ -1707,6 +1816,13 @@
     contentType?: string;
     size?: number;
     url?: string;
+  }
+
+  export interface AgentAttachment {
+    agent?: string;
+    tmuxSession?: string;
+    tmuxWindow?: string;
+    running?: boolean;
   }
   ```
 
@@ -1770,6 +1886,12 @@
         - "contentType": (string) 
         - "size": (int64) 
         - "url": (string) 
+      - "unreadCommentCount": (int) 
+      - "agentAttachment": (*ticket.AgentAttachment) 
+        - "agent": (string) 
+        - "tmuxSession": (string) 
+        - "tmuxWindow": (string) 
+        - "running": (bool) 
 - cURL:
   ```sh
   curl -X POST 'http://localhost:7788/ticket/status' \
@@ -1800,6 +1922,8 @@
   	Restorable bool `json:"restorable"`
   	NextStatuses []string `json:"nextStatuses"`
   	Images []TicketImage `json:"images"`
+  	UnreadCommentCount int `json:"unreadCommentCount"`
+  	AgentAttachment *AgentAttachment `json:"agentAttachment"`
   }
 
   type TicketImage struct {
@@ -1808,6 +1932,13 @@
   	ContentType string `json:"contentType"`
   	Size int64 `json:"size"`
   	Url string `json:"url"`
+  }
+
+  type AgentAttachment struct {
+  	Agent string `json:"agent"`
+  	TmuxSession string `json:"tmuxSession"`
+  	TmuxWindow string `json:"tmuxWindow"`
+  	Running bool `json:"running"`
   }
 
   // Move a ticket to another status
@@ -1854,6 +1985,8 @@
     restorable?: boolean;
     nextStatuses?: string[];
     images?: TicketImage[];
+    unreadCommentCount?: number;
+    agentAttachment?: AgentAttachment;
   }
 
   export interface TicketImage {
@@ -1862,6 +1995,13 @@
     contentType?: string;
     size?: number;
     url?: string;
+  }
+
+  export interface AgentAttachment {
+    agent?: string;
+    tmuxSession?: string;
+    tmuxWindow?: string;
+    running?: boolean;
   }
   ```
 
@@ -1927,6 +2067,12 @@
         - "contentType": (string) 
         - "size": (int64) 
         - "url": (string) 
+      - "unreadCommentCount": (int) 
+      - "agentAttachment": (*ticket.AgentAttachment) 
+        - "agent": (string) 
+        - "tmuxSession": (string) 
+        - "tmuxWindow": (string) 
+        - "running": (bool) 
 - cURL:
   ```sh
   curl -X POST 'http://localhost:7788/ticket/update' \
@@ -1959,6 +2105,8 @@
   	Restorable bool `json:"restorable"`
   	NextStatuses []string `json:"nextStatuses"`
   	Images []TicketImage `json:"images"`
+  	UnreadCommentCount int `json:"unreadCommentCount"`
+  	AgentAttachment *AgentAttachment `json:"agentAttachment"`
   }
 
   type TicketImage struct {
@@ -1967,6 +2115,13 @@
   	ContentType string `json:"contentType"`
   	Size int64 `json:"size"`
   	Url string `json:"url"`
+  }
+
+  type AgentAttachment struct {
+  	Agent string `json:"agent"`
+  	TmuxSession string `json:"tmuxSession"`
+  	TmuxWindow string `json:"tmuxWindow"`
+  	Running bool `json:"running"`
   }
 
   // Edit a ticket title, home and description; omitted or null imageIds keeps attached Ticket Images, [] removes all, a list replaces the ordered set
@@ -2015,6 +2170,8 @@
     restorable?: boolean;
     nextStatuses?: string[];
     images?: TicketImage[];
+    unreadCommentCount?: number;
+    agentAttachment?: AgentAttachment;
   }
 
   export interface TicketImage {
@@ -2023,6 +2180,13 @@
     contentType?: string;
     size?: number;
     url?: string;
+  }
+
+  export interface AgentAttachment {
+    agent?: string;
+    tmuxSession?: string;
+    tmuxWindow?: string;
+    running?: boolean;
   }
   ```
 
@@ -2242,6 +2406,196 @@
   }
   ```
 
+## POST /ticket/comments/read
+
+- Description: Mark a ticket's comments read
+- JSON Request:
+    - "id": (string) 
+- JSON Response:
+    - "errorCode": (string) error code
+    - "msg": (string) message
+    - "error": (bool) whether the request was successful
+    - "data": (MarkCommentsReadRes) response data
+      - "id": (string) 
+      - "unreadCommentCount": (int) 
+- cURL:
+  ```sh
+  curl -X POST 'http://localhost:7788/ticket/comments/read' \
+    -H 'Content-Type: application/json' \
+    -d '{"id":""}'
+  ```
+
+- Miso HTTP Client (experimental, demo may not work):
+  ```go
+  type TicketIDReq struct {
+  	RecordId string `json:"id"`
+  }
+
+  type MarkCommentsReadRes struct {
+  	RecordId string `json:"id"`
+  	UnreadCommentCount int `json:"unreadCommentCount"`
+  }
+
+  // Mark a ticket's comments read
+  func MarkCommentsRead(rail miso.Rail, req TicketIDReq) (MarkCommentsReadRes, error) {
+  	var res miso.GnResp[MarkCommentsReadRes]
+  	err := miso.NewDynClient(rail, "/ticket/comments/read", "ticketbox").
+  		PostJson(req).
+  		Json(&res)
+  	if err != nil {
+  		var dat MarkCommentsReadRes
+  		return dat, err
+  	}
+  	return res.Data, nil
+  }
+  ```
+
+- JSON Request / Response Object In TypeScript:
+  ```ts
+  export interface TicketIDReq {
+    id?: string;
+  }
+
+  export interface Resp {
+    errorCode?: string;            // error code
+    msg?: string;                  // message
+    error?: boolean;               // whether the request was successful
+    data?: MarkCommentsReadRes;
+  }
+
+  export interface MarkCommentsReadRes {
+    id?: string;
+    unreadCommentCount?: number;
+  }
+  ```
+
+- Angular HttpClient Demo:
+  ```ts
+  import { MatSnackBar } from "@angular/material/snack-bar";
+  import { HttpClient } from "@angular/common/http";
+
+  constructor(
+    private snackBar: MatSnackBar,
+    private http: HttpClient
+  ) {}
+
+  markCommentsRead() {
+    let req: TicketIDReq | null = null;
+    this.http.post<any>(`/ticketbox/ticket/comments/read`, req)
+      .subscribe({
+        next: (resp) => {
+          if (resp.error) {
+            this.snackBar.open(resp.msg, "ok", { duration: 6000 })
+            return;
+          }
+          let dat: MarkCommentsReadRes = resp.data;
+        },
+        error: (err) => {
+          console.log(err)
+          this.snackBar.open("Request failed, unknown error", "ok", { duration: 3000 })
+        }
+      });
+  }
+  ```
+
+## GET /ticket/attachment
+
+- Description: Fetch a ticket's current Agent Attachment
+- Query Parameter:
+  - "id": 
+- JSON Response:
+    - "errorCode": (string) error code
+    - "msg": (string) message
+    - "error": (bool) whether the request was successful
+    - "data": (TicketAttachmentRes) response data
+      - "agentAttachment": (*ticket.AgentAttachment) 
+        - "agent": (string) 
+        - "tmuxSession": (string) 
+        - "tmuxWindow": (string) 
+        - "running": (bool) 
+- cURL:
+  ```sh
+  curl -X GET 'http://localhost:7788/ticket/attachment?id='
+  ```
+
+- Miso HTTP Client (experimental, demo may not work):
+  ```go
+  type TicketAttachmentRes struct {
+  	AgentAttachment *AgentAttachment `json:"agentAttachment"`
+  }
+
+  type AgentAttachment struct {
+  	Agent string `json:"agent"`
+  	TmuxSession string `json:"tmuxSession"`
+  	TmuxWindow string `json:"tmuxWindow"`
+  	Running bool `json:"running"`
+  }
+
+  // Fetch a ticket's current Agent Attachment
+  func GetTicketAttachment(rail miso.Rail, id string) (TicketAttachmentRes, error) {
+  	var res miso.GnResp[TicketAttachmentRes]
+  	err := miso.NewDynClient(rail, "/ticket/attachment", "ticketbox").
+  		AddQuery("id", id).
+  		Get().
+  		Json(&res)
+  	if err != nil {
+  		var dat TicketAttachmentRes
+  		return dat, err
+  	}
+  	return res.Data, nil
+  }
+  ```
+
+- JSON Request / Response Object In TypeScript:
+  ```ts
+  export interface Resp {
+    errorCode?: string;            // error code
+    msg?: string;                  // message
+    error?: boolean;               // whether the request was successful
+    data?: TicketAttachmentRes;
+  }
+
+  export interface TicketAttachmentRes {
+    agentAttachment?: AgentAttachment;
+  }
+
+  export interface AgentAttachment {
+    agent?: string;
+    tmuxSession?: string;
+    tmuxWindow?: string;
+    running?: boolean;
+  }
+  ```
+
+- Angular HttpClient Demo:
+  ```ts
+  import { MatSnackBar } from "@angular/material/snack-bar";
+  import { HttpClient } from "@angular/common/http";
+
+  constructor(
+    private snackBar: MatSnackBar,
+    private http: HttpClient
+  ) {}
+
+  getTicketAttachment() {
+    let id: any | null = null;
+    this.http.get<any>(`/ticketbox/ticket/attachment?id=${id}`)
+      .subscribe({
+        next: (resp) => {
+          if (resp.error) {
+            this.snackBar.open(resp.msg, "ok", { duration: 6000 })
+            return;
+          }
+          let dat: TicketAttachmentRes = resp.data;
+        },
+        error: (err) => {
+          console.log(err)
+          this.snackBar.open("Request failed, unknown error", "ok", { duration: 3000 })
+        }
+      });
+  }
+  ```
+
 ## GET /ticket/list
 
 - Description: List tickets, paged and filtered
@@ -2287,6 +2641,12 @@
           - "contentType": (string) 
           - "size": (int64) 
           - "url": (string) 
+        - "unreadCommentCount": (int) 
+        - "agentAttachment": (*ticket.AgentAttachment) 
+          - "agent": (string) 
+          - "tmuxSession": (string) 
+          - "tmuxWindow": (string) 
+          - "running": (bool) 
 - cURL:
   ```sh
   curl -X GET 'http://localhost:7788/ticket/list?page=&size=&q=&home=&status='
@@ -2327,6 +2687,8 @@
   	Restorable bool `json:"restorable"`
   	NextStatuses []string `json:"nextStatuses"`
   	Images []TicketImage `json:"images"`
+  	UnreadCommentCount int `json:"unreadCommentCount"`
+  	AgentAttachment *AgentAttachment `json:"agentAttachment"`
   }
 
   type TicketImage struct {
@@ -2335,6 +2697,13 @@
   	ContentType string `json:"contentType"`
   	Size int64 `json:"size"`
   	Url string `json:"url"`
+  }
+
+  type AgentAttachment struct {
+  	Agent string `json:"agent"`
+  	TmuxSession string `json:"tmuxSession"`
+  	TmuxWindow string `json:"tmuxWindow"`
+  	Running bool `json:"running"`
   }
 
   // List tickets, paged and filtered
@@ -2398,6 +2767,8 @@
     restorable?: boolean;
     nextStatuses?: string[];
     images?: TicketImage[];
+    unreadCommentCount?: number;
+    agentAttachment?: AgentAttachment;
   }
 
   export interface TicketImage {
@@ -2406,6 +2777,13 @@
     contentType?: string;
     size?: number;
     url?: string;
+  }
+
+  export interface AgentAttachment {
+    agent?: string;
+    tmuxSession?: string;
+    tmuxWindow?: string;
+    running?: boolean;
   }
   ```
 
@@ -2487,6 +2865,12 @@
           - "contentType": (string) 
           - "size": (int64) 
           - "url": (string) 
+        - "unreadCommentCount": (int) 
+        - "agentAttachment": (*ticket.AgentAttachment) 
+          - "agent": (string) 
+          - "tmuxSession": (string) 
+          - "tmuxWindow": (string) 
+          - "running": (bool) 
 - cURL:
   ```sh
   curl -X GET 'http://localhost:7788/ticket/deleted?page=&size=&q=&home=&status='
@@ -2527,6 +2911,8 @@
   	Restorable bool `json:"restorable"`
   	NextStatuses []string `json:"nextStatuses"`
   	Images []TicketImage `json:"images"`
+  	UnreadCommentCount int `json:"unreadCommentCount"`
+  	AgentAttachment *AgentAttachment `json:"agentAttachment"`
   }
 
   type TicketImage struct {
@@ -2535,6 +2921,13 @@
   	ContentType string `json:"contentType"`
   	Size int64 `json:"size"`
   	Url string `json:"url"`
+  }
+
+  type AgentAttachment struct {
+  	Agent string `json:"agent"`
+  	TmuxSession string `json:"tmuxSession"`
+  	TmuxWindow string `json:"tmuxWindow"`
+  	Running bool `json:"running"`
   }
 
   // List deleted tickets, paged and filtered
@@ -2598,6 +2991,8 @@
     restorable?: boolean;
     nextStatuses?: string[];
     images?: TicketImage[];
+    unreadCommentCount?: number;
+    agentAttachment?: AgentAttachment;
   }
 
   export interface TicketImage {
@@ -2606,6 +3001,13 @@
     contentType?: string;
     size?: number;
     url?: string;
+  }
+
+  export interface AgentAttachment {
+    agent?: string;
+    tmuxSession?: string;
+    tmuxWindow?: string;
+    running?: boolean;
   }
   ```
 
@@ -2671,6 +3073,12 @@
         - "contentType": (string) 
         - "size": (int64) 
         - "url": (string) 
+      - "unreadCommentCount": (int) 
+      - "agentAttachment": (*ticket.AgentAttachment) 
+        - "agent": (string) 
+        - "tmuxSession": (string) 
+        - "tmuxWindow": (string) 
+        - "running": (bool) 
 - cURL:
   ```sh
   curl -X POST 'http://localhost:7788/ticket/delete' \
@@ -2699,6 +3107,8 @@
   	Restorable bool `json:"restorable"`
   	NextStatuses []string `json:"nextStatuses"`
   	Images []TicketImage `json:"images"`
+  	UnreadCommentCount int `json:"unreadCommentCount"`
+  	AgentAttachment *AgentAttachment `json:"agentAttachment"`
   }
 
   type TicketImage struct {
@@ -2707,6 +3117,13 @@
   	ContentType string `json:"contentType"`
   	Size int64 `json:"size"`
   	Url string `json:"url"`
+  }
+
+  type AgentAttachment struct {
+  	Agent string `json:"agent"`
+  	TmuxSession string `json:"tmuxSession"`
+  	TmuxWindow string `json:"tmuxWindow"`
+  	Running bool `json:"running"`
   }
 
   // Delete a ticket
@@ -2751,6 +3168,8 @@
     restorable?: boolean;
     nextStatuses?: string[];
     images?: TicketImage[];
+    unreadCommentCount?: number;
+    agentAttachment?: AgentAttachment;
   }
 
   export interface TicketImage {
@@ -2759,6 +3178,13 @@
     contentType?: string;
     size?: number;
     url?: string;
+  }
+
+  export interface AgentAttachment {
+    agent?: string;
+    tmuxSession?: string;
+    tmuxWindow?: string;
+    running?: boolean;
   }
   ```
 
@@ -2820,6 +3246,12 @@
         - "contentType": (string) 
         - "size": (int64) 
         - "url": (string) 
+      - "unreadCommentCount": (int) 
+      - "agentAttachment": (*ticket.AgentAttachment) 
+        - "agent": (string) 
+        - "tmuxSession": (string) 
+        - "tmuxWindow": (string) 
+        - "running": (bool) 
 - cURL:
   ```sh
   curl -X POST 'http://localhost:7788/ticket/restore' \
@@ -2848,6 +3280,8 @@
   	Restorable bool `json:"restorable"`
   	NextStatuses []string `json:"nextStatuses"`
   	Images []TicketImage `json:"images"`
+  	UnreadCommentCount int `json:"unreadCommentCount"`
+  	AgentAttachment *AgentAttachment `json:"agentAttachment"`
   }
 
   type TicketImage struct {
@@ -2856,6 +3290,13 @@
   	ContentType string `json:"contentType"`
   	Size int64 `json:"size"`
   	Url string `json:"url"`
+  }
+
+  type AgentAttachment struct {
+  	Agent string `json:"agent"`
+  	TmuxSession string `json:"tmuxSession"`
+  	TmuxWindow string `json:"tmuxWindow"`
+  	Running bool `json:"running"`
   }
 
   // Restore a deleted ticket
@@ -2900,6 +3341,8 @@
     restorable?: boolean;
     nextStatuses?: string[];
     images?: TicketImage[];
+    unreadCommentCount?: number;
+    agentAttachment?: AgentAttachment;
   }
 
   export interface TicketImage {
@@ -2908,6 +3351,13 @@
     contentType?: string;
     size?: number;
     url?: string;
+  }
+
+  export interface AgentAttachment {
+    agent?: string;
+    tmuxSession?: string;
+    tmuxWindow?: string;
+    running?: boolean;
   }
   ```
 

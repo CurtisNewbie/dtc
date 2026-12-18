@@ -27,8 +27,28 @@ func (failLauncher) ListSessions(string) ([]Session, error) {
 	return nil, errors.New("unexpected ListSessions call")
 }
 
-func (failLauncher) NewWindow(WindowRequest) error {
-	return errors.New("unexpected NewWindow call")
+func (failLauncher) NewWindow(WindowRequest) (string, error) {
+	return "", errors.New("unexpected NewWindow call")
+}
+
+func (failLauncher) ListWindows(string) ([]AgentWindow, error) {
+	return nil, errors.New("unexpected ListWindows call")
+}
+
+func (failLauncher) ListClients(string) ([]string, error) {
+	return nil, errors.New("unexpected ListClients call")
+}
+
+func (failLauncher) SelectWindow(string, string, string) error {
+	return errors.New("unexpected SelectWindow call")
+}
+
+func (failLauncher) SwitchClient(string, string, string) error {
+	return errors.New("unexpected SwitchClient call")
+}
+
+func (failLauncher) KillWindow(string, string) error {
+	return errors.New("unexpected KillWindow call")
 }
 
 func newSpawnTestDB(t *testing.T) *gorm.DB {

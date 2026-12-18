@@ -190,6 +190,23 @@
   #home-option-table th:nth-child(3), #home-option-table td:nth-child(3) { width: 20%; }
   #home-option-table th:nth-child(4), #home-option-table td:nth-child(4) { width: 25%; }
   td.cut, td.time { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .title-cell { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; }
+  .title-cell-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .unread-badge {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--danger);
+    color: var(--on-solid);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+  }
   td.empty { color: var(--text-muted); text-align: center; }
   .ticket-row { cursor: pointer; }
   #ticket-table input[type="checkbox"] { cursor: pointer; }
@@ -398,6 +415,8 @@
   #view-dialog { width: min(56rem, 94vw); }
   #view-dialog.t-comments { width: min(72rem, 94vw); }
   .view-details { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .agent-attachment { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+  .agent-attachment .detail { width: 100%; }
   #view-dialog.t-comments .dialog-body {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
@@ -867,6 +886,15 @@
         </label>
         <div id="v-images" class="image-thumbnails" hidden></div>
       </div>
+      <div id="v-agent-attachment" class="agent-attachment" hidden>
+        <dl class="detail">
+          <dt>Agent</dt><dd id="v-agent-name"></dd>
+          <dt>Tmux Session</dt><dd id="v-agent-tmux-session"></dd>
+          <dt>Tmux Window</dt><dd id="v-agent-tmux-window"></dd>
+          <dt>Status</dt><dd id="v-agent-running"></dd>
+        </dl>
+        <button id="v-agent-show" class="primary" type="button" hidden>Show Agent</button>
+      </div>
       <dl class="detail">
         <dt hidden>Followed Remark</dt><dd id="v-followed-remark" hidden></dd>
         <dt hidden>Done Remark</dt><dd id="v-done-remark" hidden></dd>
@@ -1044,6 +1072,7 @@
   var openedTicket = null;
   var openedViewTicket = null;
   var viewCommentsSeq = 0;
+  var viewAttachmentSeq = 0;
   var viewCopyFeedbackTimer = null;
   var listSeq = 0;
   var ticketEvents = null;
@@ -1325,7 +1354,41 @@
     var tickets = data.tickets || [];
     spawnSelection = TicketboxTicketLogic.pruneSpawnSelection(tickets, spawnSelection);
     renderTable(tickets);
+    syncOpenViewAgentAttachment(tickets);
     renderPager();
+  }
+
+  function syncOpenViewAgentAttachment(tickets) {
+    if (!openedViewTicket || !byId('view-dialog').open) {
+      return;
+    }
+    var match = null;
+    (tickets || []).forEach(function (ticket) {
+      if (ticket && ticket.id === openedViewTicket.id) {
+        match = ticket;
+      }
+    });
+    if (!match) {
+      return;
+    }
+    openedViewTicket.agentAttachment = match.agentAttachment || null;
+    renderViewAgentAttachment(openedViewTicket.agentAttachment);
+  }
+
+  async function loadViewAgentAttachment(ticketId) {
+    var seq = ++viewAttachmentSeq;
+    var data;
+    try {
+      data = await requestData('/ticket/attachment?id=' + encodeURIComponent(ticketId));
+    } catch (err) {
+      console.warn('Failed to load Agent Attachment for ticket ' + ticketId, err);
+      return;
+    }
+    if (seq !== viewAttachmentSeq || !byId('view-dialog').open || !openedViewTicket || openedViewTicket.id !== ticketId) {
+      return;
+    }
+    openedViewTicket.agentAttachment = data && data.agentAttachment ? data.agentAttachment : null;
+    renderViewAgentAttachment(openedViewTicket.agentAttachment);
   }
 
   function renderTab() {
@@ -1392,7 +1455,7 @@
         }
         openView(ticket);
       });
-      TicketboxTicketLogic.ticketTableRow(ticket).forEach(function (item) {
+      TicketboxTicketLogic.ticketTableRow(ticket, deleted).forEach(function (item) {
         row.appendChild(ticketTableCell(item, ticket, deleted, tickets));
       });
       tbody.appendChild(row);
@@ -1413,6 +1476,9 @@
       return selectCell(ticket, tickets);
     }
     if (item.kind === TicketboxTicketLogic.CELL_KIND_TEXT) {
+      if (item.unreadBadge) {
+        return titleCell(item.value, item.tooltip, item.unreadBadge);
+      }
       return cutCell(item.value, item.tooltip);
     }
     if (item.kind === TicketboxTicketLogic.CELL_KIND_STATUS) {
@@ -1515,6 +1581,27 @@
     cell.className = 'cut';
     cell.textContent = text;
     cell.title = tooltip == null ? text : tooltip;
+    return cell;
+  }
+
+  function titleCell(text, tooltip, badge) {
+    var cell = document.createElement('td');
+    cell.className = 'cut';
+    cell.title = tooltip == null ? text : tooltip;
+    var wrap = document.createElement('span');
+    wrap.className = 'title-cell';
+    var label = document.createElement('span');
+    label.className = 'title-cell-text';
+    label.textContent = text;
+    wrap.appendChild(label);
+    if (badge && badge.visible) {
+      var circle = document.createElement('span');
+      circle.className = 'unread-badge';
+      circle.textContent = String(badge.count);
+      circle.setAttribute('aria-label', badge.count + (badge.count === 1 ? ' unread comment' : ' unread comments'));
+      wrap.appendChild(circle);
+    }
+    cell.appendChild(wrap);
     return cell;
   }
 
@@ -3669,18 +3756,29 @@
 
   async function loadViewComments(ticketId) {
     var seq = ++viewCommentsSeq;
+    var deleted = !!(openedViewTicket && openedViewTicket.restorable);
     renderViewComments([]);
     try {
-      var data = await requestData('/ticket/comments?id=' + encodeURIComponent(ticketId));
-      if (!viewCommentsCurrent(seq, ticketId)) {
-        return;
-      }
-      renderViewComments(data && data.comments);
+      await TicketboxTicketLogic.loadTicketComments(
+        ticketId,
+        function (id) {
+          return requestData('/ticket/comments?id=' + encodeURIComponent(id));
+        },
+        function (id) {
+          return postJson('/ticket/comments/read', { id: id });
+        },
+        function () {
+          return viewCommentsCurrent(seq, ticketId);
+        },
+        function (comments) {
+          renderViewComments(comments);
+        },
+        deleted
+      );
     } catch (err) {
       if (!viewCommentsCurrent(seq, ticketId)) {
         return;
       }
-      renderViewComments([]);
       showError('v-error', err.message);
     }
   }
@@ -3732,6 +3830,23 @@
     byId('v-done-remark').textContent = ticket.doneRemark || '';
     setDetailRow('v-done-remark', !!ticket.doneRemark);
     renderViewImages(ticket.images);
+    renderViewAgentAttachment(ticket.agentAttachment);
+  }
+
+  function renderViewAgentAttachment(attachment) {
+    var view = TicketboxTicketLogic.agentAttachmentView(attachment);
+    byId('v-agent-attachment').hidden = !view.visible;
+    byId('v-agent-name').textContent = view.agent;
+    byId('v-agent-tmux-session').textContent = view.tmuxSession;
+    byId('v-agent-tmux-window').textContent = view.tmuxWindow;
+    byId('v-agent-running').textContent = view.stateLabel;
+    syncAgentShowButton(attachment);
+  }
+
+  function syncAgentShowButton(attachment) {
+    var state = TicketboxTicketLogic.agentShowButtonState(attachment, viewActionPending);
+    byId('v-agent-show').hidden = !state.visible;
+    byId('v-agent-show').disabled = state.disabled;
   }
 
   function setViewCopyFeedback(copied) {
@@ -3846,7 +3961,25 @@
 
   function closeView() {
     viewCommentsSeq++;
+    viewAttachmentSeq++;
     byId('view-dialog').close();
+  }
+
+  async function showAgent() {
+    var ticket = openedViewTicket;
+    if (TicketboxTicketLogic.agentShowRequestAction(ticket, viewActionPending) !== 'show') {
+      return;
+    }
+    showError('v-error', '');
+    setViewActionPending(true);
+    try {
+      await postJson('/ticket/agent/show', { id: ticket.id });
+    } catch (err) {
+      showError('v-error', TicketboxTicketLogic.agentShowErrorMessage(err));
+      return;
+    } finally {
+      setViewActionPending(false);
+    }
   }
 
   async function spawnTicket() {
@@ -3911,6 +4044,7 @@
     byId('v-close').disabled = pending;
     byId('v-agent').disabled = pending;
     byId('v-spawn').disabled = pending;
+    syncAgentShowButton(openedViewTicket ? openedViewTicket.agentAttachment : null);
     Array.prototype.forEach.call(document.querySelectorAll('#tickets .row-actions button'), function (button) {
       button.disabled = pending;
     });
@@ -4673,8 +4807,10 @@
     byId('view-dialog').addEventListener('close', function () {
       openedViewTicket = null;
       viewCommentsSeq++;
+      viewAttachmentSeq++;
       clearViewCopyFeedback();
       renderViewComments([]);
+      renderViewAgentAttachment(null);
       showError('v-error', '');
     });
     byId('create-form').addEventListener('submit', submitCreate);
@@ -4685,6 +4821,7 @@
     byId('t-close').addEventListener('click', closeEdit);
     byId('v-close').addEventListener('click', closeView);
     byId('v-spawn').addEventListener('click', spawnTicket);
+    byId('v-agent-show').addEventListener('click', showAgent);
     byId('bulk-spawn').addEventListener('click', spawnSelected);
     byId('v-copy-record-id').addEventListener('click', copyViewRecordId);
     ['v-agent', 'bulk-agent'].forEach(function (selectId) {
@@ -4731,6 +4868,22 @@
     ticketEvents = new EventSource('/ticket/events');
     ticketEvents.addEventListener('tickets-changed', function () {
       if (TicketboxTicketLogic.autoRefreshEligible(state.tab, TicketboxTicketLogic.TRIGGER_EVENT)) {
+        refresh(state.page, true);
+      }
+    });
+    ticketEvents.addEventListener('agent-attachments-changed', function (event) {
+      var ids = TicketboxTicketLogic.agentAttachmentsChangedTicketIds(event.data);
+      if (ids.length === 0) {
+        return;
+      }
+      var viewAffected = byId('view-dialog').open && openedViewTicket &&
+        ids.indexOf(openedViewTicket.id) !== -1;
+      if (viewAffected) {
+        loadViewAgentAttachment(openedViewTicket.id);
+      }
+      var shouldRefresh = TicketboxTicketLogic.autoRefreshEligible(state.tab, TicketboxTicketLogic.TRIGGER_EVENT) ||
+        (viewAffected && state.tab !== TicketboxTicketLogic.TAB_HOMES);
+      if (shouldRefresh) {
         refresh(state.page, true);
       }
     });

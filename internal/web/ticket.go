@@ -1,9 +1,11 @@
 package web
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 
+	"github.com/CurtisNewbie/ticketbox/internal/spawn"
 	"github.com/CurtisNewbie/ticketbox/internal/ticket"
 	"github.com/curtisnewbie/miso/middleware/sqlite"
 	"github.com/curtisnewbie/miso/miso"
@@ -62,8 +64,21 @@ type ListTicketCommentsReq struct {
 	RecordId string `json:"id" form:"id"`
 }
 
+type TicketAttachmentReq struct {
+	RecordId string `json:"id" form:"id"`
+}
+
+type TicketAttachmentRes struct {
+	AgentAttachment *ticket.AgentAttachment `json:"agentAttachment"`
+}
+
 type ListTicketCommentsRes struct {
 	Comments []ticket.Comment `json:"comments"`
+}
+
+type MarkCommentsReadRes struct {
+	RecordId           string `json:"id"`
+	UnreadCommentCount int    `json:"unreadCommentCount"`
 }
 
 // misoapi-http: GET /ticket/events
@@ -72,6 +87,10 @@ type ListTicketCommentsRes struct {
 func TicketEvents(inb *miso.Inbound) {
 	changes, unsubscribe := ticket.SubscribeTicketChanges()
 	defer unsubscribe()
+	agentChanges, unsubscribeAgent := ticket.SubscribeAgentAttachmentChanges()
+	defer unsubscribeAgent()
+	agentStateChanges, unsubscribeAgentState := ticket.SubscribeAgentAttachmentStateChanges()
+	defer unsubscribeAgentState()
 
 	w := inb.Writer()
 	w.Header().Set("Content-Type", "text/event-stream")
@@ -81,6 +100,21 @@ func TicketEvents(inb *miso.Inbound) {
 	flusher, _ := w.(http.Flusher)
 	if flusher != nil {
 		flusher.Flush()
+	}
+	writeAgentAttachmentsChanged := func(ticketIds []string) bool {
+		payload, err := json.Marshal(ticket.AgentAttachmentsChanged{TicketIds: ticketIds})
+		if err != nil {
+			inb.Rail().Warnf("failed to encode agent attachment change event: %v", err)
+			return true
+		}
+		if _, err := w.Write([]byte("event: " + ticket.EventAgentAttachmentsChanged + "\ndata: " + string(payload) + "\n\n")); err != nil {
+			inb.Rail().Warnf("failed to write agent attachment change event: %v", err)
+			return false
+		}
+		if flusher != nil {
+			flusher.Flush()
+		}
+		return true
 	}
 
 	ctx := inb.Request().Context()
@@ -98,6 +132,20 @@ func TicketEvents(inb *miso.Inbound) {
 			}
 			if flusher != nil {
 				flusher.Flush()
+			}
+		case ticketIds, ok := <-agentChanges:
+			if !ok || ctx.Err() != nil {
+				return
+			}
+			if !writeAgentAttachmentsChanged(ticketIds) {
+				return
+			}
+		case ticketIds, ok := <-agentStateChanges:
+			if !ok || ctx.Err() != nil {
+				return
+			}
+			if !writeAgentAttachmentsChanged(ticketIds) {
+				return
 			}
 		}
 	}
@@ -149,6 +197,26 @@ func ListTicketComments(inb *miso.Inbound, req ListTicketCommentsReq) (ListTicke
 	return ListTicketCommentsRes{Comments: comments}, nil
 }
 
+// misoapi-http: POST /ticket/comments/read
+// misoapi-desc: Mark a ticket's comments read
+func MarkCommentsRead(inb *miso.Inbound, req TicketIDReq) (MarkCommentsReadRes, error) {
+	res, err := ticket.MarkCommentsRead(inb.Rail(), sqlite.GetDB(), req.RecordId)
+	if err != nil {
+		return MarkCommentsReadRes{}, err
+	}
+	return MarkCommentsReadRes{RecordId: res.RecordId, UnreadCommentCount: res.UnreadCommentCount}, nil
+}
+
+// misoapi-http: GET /ticket/attachment
+// misoapi-desc: Fetch a ticket's current Agent Attachment
+func GetTicketAttachment(inb *miso.Inbound, req TicketAttachmentReq) (TicketAttachmentRes, error) {
+	attachment, err := spawn.GetAgentAttachment(inb.Rail(), sqlite.GetDB(), req.RecordId, spawnChecker)
+	if err != nil {
+		return TicketAttachmentRes{}, err
+	}
+	return TicketAttachmentRes{AgentAttachment: attachment}, nil
+}
+
 // misoapi-http: GET /ticket/list
 // misoapi-desc: List tickets, paged and filtered
 func ListTickets(inb *miso.Inbound, req ListTicketReq) (ListTicketRes, error) {
@@ -181,11 +249,7 @@ func listTickets(rail miso.Rail, req ListTicketReq, deleted bool) (ListTicketRes
 		Home:     strings.TrimSpace(req.Home),
 		Statuses: req.Statuses,
 	}
-	list := ticket.List
-	if deleted {
-		list = ticket.ListDeleted
-	}
-	res, err := list(rail, sqlite.GetDB(), param)
+	res, err := spawn.ListTickets(rail, sqlite.GetDB(), param, deleted, spawnChecker)
 	if err != nil {
 		return ListTicketRes{}, err
 	}
