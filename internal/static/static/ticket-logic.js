@@ -34,6 +34,8 @@
   var IMAGE_PLACEHOLDER_PREFIX = '[image';
   var IMAGE_PLACEHOLDER_SUFFIX = ']';
   var IMAGE_PLACEHOLDER_DIGITS = '[1-9]\\d*';
+  var FOCUS_TAG_BODY = 'BODY';
+  var FOCUS_TAG_DIALOG = 'DIALOG';
   var CELL_KIND_SELECT = 'select';
   var CELL_KIND_TEXT = 'text';
   var CELL_KIND_STATUS = 'status';
@@ -813,6 +815,20 @@
     };
   }
 
+  function shouldRestoreDescriptionFocus(active, description, enqueueFocus) {
+    if (!active) {
+      return true;
+    }
+    if (description && active === description) {
+      return true;
+    }
+    if (enqueueFocus != null && active === enqueueFocus) {
+      return true;
+    }
+    var tag = typeof active.tagName === 'string' ? active.tagName.toUpperCase() : '';
+    return tag === FOCUS_TAG_BODY || tag === FOCUS_TAG_DIALOG;
+  }
+
   function matchesCtrlJ(event) {
     if (!event || typeof event.key !== 'string') {
       return false;
@@ -1042,6 +1058,9 @@
       captureInsertion: function () {
         return hooks.captureInsertion();
       },
+      restoreFocus: function (task) {
+        hooks.restoreFocus(task);
+      },
       reset: function (images) {
         var state = config.state;
         state.generation++;
@@ -1154,6 +1173,7 @@
     imageSelectionInsertion: imageSelectionInsertion,
     insertImagePlaceholders: insertImagePlaceholders,
     insertNewline: insertNewline,
+    shouldRestoreDescriptionFocus: shouldRestoreDescriptionFocus,
     matchesCtrlJ: matchesCtrlJ,
     removeImagePlaceholder: removeImagePlaceholder,
     ticketImages: ticketImages,

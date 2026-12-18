@@ -345,7 +345,8 @@
   .home-suggestion { padding: 6px 8px; border-radius: 4px; cursor: pointer; overflow-wrap: anywhere; }
   .home-suggestion:hover, .home-suggestion[aria-selected="true"] { background: var(--surface-alt); }
   .home-suggestion-note { padding: 6px 8px; color: var(--text-muted); }
-  #f-description, #t-edit-description, #v-description { min-height: 16rem; resize: none; overflow-y: hidden; flex-shrink: 0; }
+  #f-description, #t-edit-description { min-height: 16rem; resize: none; overflow-y: hidden; flex-shrink: 0; }
+  #v-description { min-height: 0; resize: none; overflow-y: hidden; flex-shrink: 0; }
   textarea.image-drop-active { border-color: var(--accent); outline: 2px dashed var(--accent); outline-offset: -2px; }
   .image-attach { display: flex; flex-direction: column; gap: 8px; }
   .image-thumbnails { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -895,7 +896,7 @@
           <input id="v-home" type="text" readonly autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="off">
         </label>
         <label>Description
-          <textarea id="v-description" rows="22" readonly autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="off"></textarea>
+          <textarea id="v-description" rows="1" readonly autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="off"></textarea>
         </label>
         <div id="v-images" class="image-thumbnails" hidden></div>
       </div>
@@ -1117,12 +1118,16 @@
   var createImageState = newImageUploadState();
   var editImageState = newImageUploadState();
 
+  function imageTaskBatch(task) {
+    return task && task.batch ? task.batch : null;
+  }
+
   function insertUploadedImagePlaceholder(config, number, task) {
     var textarea = byId(config.textareaId);
     if (!textarea) {
       return;
     }
-    var batch = task && task.batch;
+    var batch = imageTaskBatch(task);
     var result = TicketboxTicketLogic.insertImagePlaceholders(
       textarea.value,
       batch ? batch.insertion : null,
@@ -1138,6 +1143,19 @@
     autoGrowTextarea(textarea);
   }
 
+  function restoreDescriptionFocus(textarea, insertion, enqueueFocus) {
+    if (!textarea || textarea.disabled) {
+      return;
+    }
+    if (!TicketboxTicketLogic.shouldRestoreDescriptionFocus(document.activeElement, textarea, enqueueFocus)) {
+      return;
+    }
+    textarea.focus();
+    if (insertion && typeof textarea.setSelectionRange === 'function') {
+      textarea.setSelectionRange(insertion.start, insertion.end);
+    }
+  }
+
   function makeImageFlow(config) {
     return TicketboxTicketLogic.imageFlow(config, {
       captureInsertion: function () {
@@ -1146,6 +1164,14 @@
           return null;
         }
         return TicketboxTicketLogic.imageSelectionInsertion(textarea.selectionStart, textarea.selectionEnd);
+      },
+      restoreFocus: function (task) {
+        var batch = imageTaskBatch(task);
+        restoreDescriptionFocus(
+          byId(config.textareaId),
+          batch ? batch.insertion : null,
+          batch ? batch.focus : null
+        );
       },
       resetFileInput: function () {
         var fileInput = byId(config.fileInputId);
@@ -4463,7 +4489,7 @@
       return;
     }
     var gen = flow.state.generation;
-    var batch = { insertion: flow.captureInsertion() };
+    var batch = { insertion: flow.captureInsertion(), focus: document.activeElement };
     for (var i = 0; i < files.length; i++) {
       flow.state.queue.push({ file: files[i], batch: batch });
       flow.state.pending++;
@@ -4493,6 +4519,7 @@
   async function uploadImageFile(flow, task, gen) {
     var form = new FormData();
     form.append('file', task.file);
+    var uploadedImage = null;
     try {
       var image = await requestData('/ticket/image', {
         method: 'POST',
@@ -4502,6 +4529,7 @@
         return;
       }
       flow.onUploaded(image, task);
+      uploadedImage = image;
     } catch (err) {
       if (gen !== flow.state.generation) {
         return;
@@ -4512,6 +4540,9 @@
         flow.state.pending = Math.max(0, flow.state.pending - 1);
         flow.syncSaveState();
         flow.render();
+        if (uploadedImage) {
+          flow.restoreFocus(task);
+        }
       }
     }
   }

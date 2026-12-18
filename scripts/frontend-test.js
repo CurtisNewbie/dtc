@@ -1031,7 +1031,8 @@ function makeImageFlowHarness(overrides) {
     resetFileInput: () => calls.push(['resetFileInput']),
     insertPlaceholder: (number, task) => calls.push(['insertPlaceholder', number, task]),
     clearError: () => calls.push(['clearError']),
-    showError: (message) => calls.push(['showError', message])
+    showError: (message) => calls.push(['showError', message]),
+    restoreFocus: (task) => calls.push(['restoreFocus', task])
   };
   return {
     flow: logic.imageFlow(config, hooks),
@@ -1069,6 +1070,13 @@ test('imageFlow captureInsertion delegates to the textarea selection hook', () =
   const harness = makeImageFlowHarness();
   assert.deepEqual(harness.flow.captureInsertion(), { start: 1, end: 2, inserted: 0 });
   assert.deepEqual(harness.calls, [['captureInsertion']]);
+});
+
+test('imageFlow restoreFocus delegates to the focus restoration hook', () => {
+  const harness = makeImageFlowHarness();
+  const task = { file: {}, batch: { insertion: { start: 2, end: 2, inserted: 1 }, focus: {} } };
+  harness.flow.restoreFocus(task);
+  assert.deepEqual(harness.calls, [['restoreFocus', task]]);
 });
 
 test('imageFlow reset cancels generation, clears pending queue, resets the file input, normalizes images and rerenders', () => {
@@ -1131,6 +1139,24 @@ test('insertNewline inserts a newline at the caret, including empty text and end
 test('insertNewline replaces the selection and places the caret after the newline', () => {
   assert.deepEqual(logic.insertNewline('abcd', 1, 3), { text: 'a\nd', start: 2, end: 2 });
   assert.deepEqual(logic.insertNewline('abcd', 1, 4), { text: 'a\n', start: 2, end: 2 });
+});
+
+test('shouldRestoreDescriptionFocus restores from body, dialog, description or unchanged enqueue focus', () => {
+  const description = { tagName: 'TEXTAREA', id: 'f-description' };
+  const pickButton = { tagName: 'BUTTON', id: 'f-image-pick' };
+  const homeInput = { tagName: 'INPUT', id: 'f-home' };
+  const titleInput = { tagName: 'INPUT', id: 'f-title' };
+  assert.equal(logic.shouldRestoreDescriptionFocus({ tagName: 'BODY' }, description, homeInput), true);
+  assert.equal(logic.shouldRestoreDescriptionFocus({ tagName: 'DIALOG' }, description, pickButton), true);
+  assert.equal(logic.shouldRestoreDescriptionFocus(description, description, description), true);
+  assert.equal(logic.shouldRestoreDescriptionFocus(pickButton, description, pickButton), true);
+  assert.equal(logic.shouldRestoreDescriptionFocus(homeInput, description, homeInput), true);
+  assert.equal(logic.shouldRestoreDescriptionFocus(titleInput, description, pickButton), false);
+  assert.equal(logic.shouldRestoreDescriptionFocus(homeInput, description, pickButton), false);
+  assert.equal(logic.shouldRestoreDescriptionFocus(pickButton, description, homeInput), false);
+  assert.equal(logic.shouldRestoreDescriptionFocus({ tagName: 'SELECT' }, description, pickButton), false);
+  assert.equal(logic.shouldRestoreDescriptionFocus({ tagName: 'TEXTAREA', id: 'other' }, description, pickButton), false);
+  assert.equal(logic.shouldRestoreDescriptionFocus(titleInput, description), false);
 });
 
 test('matchesCtrlJ matches only Control+J without Meta, Alt or Shift', () => {
@@ -1277,6 +1303,67 @@ test('defaultNewTicketStatus selects the server-marked default among creatable s
   assert.equal(logic.defaultNewTicketStatus([{ value: 'followed', label: 'Followed', creatable: false, default: false }]), '');
   assert.equal(logic.defaultNewTicketStatus([]), '');
   assert.equal(logic.defaultNewTicketStatus(null), '');
+});
+
+test('View description fits text from a one-line floor without 16rem minimum while Create and Edit keep 16rem minimum', () => {
+  const index = fs.readFileSync(path.join(__dirname, '..', 'internal/static/static/index.htm'), 'utf8');
+  const viewDescription = index.match(/<textarea[^>]*id="v-description"[^>]*>/);
+  assert.ok(viewDescription, 'missing View description textarea');
+  const rows = viewDescription[0].match(/\brows="(\d+)"/);
+  assert.ok(rows, 'View description should declare rows');
+  assert.equal(rows[1], '1', 'View description must not reserve multiline rows');
+  assert.match(viewDescription[0], /\breadonly\b/);
+  const cssRule = (selector) => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const match = index.match(new RegExp(escaped + '\\s*\\{([^}]*)\\}'));
+    assert.ok(match, 'missing CSS rule for ' + selector);
+    return match[1];
+  };
+  assert.match(cssRule('#f-description, #t-edit-description'), /min-height:\s*16rem/);
+  const viewRule = cssRule('#v-description');
+  assert.equal(/min-height:\s*16rem/.test(viewRule), false);
+  assert.match(viewRule, /resize:\s*none/);
+  assert.match(viewRule, /overflow-y:\s*hidden/);
+  [...index.matchAll(/#[^{}]*\{[^}]*\}/g)].forEach((match) => {
+    if (match[0].includes('16rem')) {
+      assert.equal(/#v-description\b/.test(match[0]), false, 'View description must not inherit the 16rem rule');
+    }
+  });
+});
+
+test('frontend auto-grows the View description on open, comment render and resize while Create and Edit keep auto-grow', () => {
+  const index = fs.readFileSync(path.join(__dirname, '..', 'internal/static/static/index.htm'), 'utf8');
+  const autoGrow = index.match(/function autoGrowTextarea\(textarea\) \{[\s\S]*?\n  \}/);
+  assert.ok(autoGrow, 'missing autoGrowTextarea');
+  assert.match(autoGrow[0], /textarea\.style\.height = 'auto'/);
+  assert.match(autoGrow[0], /textarea\.style\.height = textarea\.scrollHeight \+ border \+ 'px'/);
+  const openDescriptions = index.match(/function autoGrowOpenDescriptions\(\) \{[\s\S]*?\n  \}/);
+  assert.ok(openDescriptions, 'missing autoGrowOpenDescriptions');
+  assert.match(openDescriptions[0], /byId\('create-dialog'\)\.open[\s\S]*?autoGrowDescription\('f-description'\)/);
+  assert.match(openDescriptions[0], /byId\('view-dialog'\)\.open[\s\S]*?autoGrowDescription\('v-description'\)/);
+  assert.match(openDescriptions[0], /byId\('edit-dialog'\)\.open[\s\S]*?autoGrowDescription\('t-edit-description'\)/);
+  assert.match(index, /window\.addEventListener\('resize', autoGrowOpenDescriptions\)/);
+  assert.match(index, /function openView\(ticket\) \{[\s\S]*?autoGrowDescription\('v-description'\);[\s\S]*?\}/);
+  assert.match(index, /function renderViewComments\(comments\) \{[\s\S]*?if \(byId\('view-dialog'\)\.open\) \{\s*autoGrowDescription\('v-description'\);\s*\}[\s\S]*?\}/);
+  assert.match(index, /createDescription\.addEventListener\('input', function \(\) \{\s*autoGrowTextarea\(createDescription\);\s*\}\)/);
+  assert.match(index, /editDescription\.addEventListener\('input', function \(\) \{\s*autoGrowTextarea\(editDescription\);\s*\}\)/);
+  const createDescription = index.match(/<textarea[^>]*id="f-description"[^>]*>/);
+  assert.ok(createDescription, 'missing Create description textarea');
+  assert.match(createDescription[0], /\brows="22"/);
+  const editDescription = index.match(/<textarea[^>]*id="t-edit-description"[^>]*>/);
+  assert.ok(editDescription, 'missing Edit description textarea');
+  assert.match(editDescription[0], /\brows="22"/);
+});
+
+test('frontend captures enqueue focus and restores description focus after successful image upload', () => {
+  const index = fs.readFileSync(path.join(__dirname, '..', 'internal/static/static/index.htm'), 'utf8');
+  assert.match(index, /var batch = \{ insertion: flow\.captureInsertion\(\), focus: document\.activeElement \};/);
+  assert.match(index, /function imageTaskBatch\(task\) \{[\s\S]*?task && task\.batch[\s\S]*?\}/);
+  assert.match(index, /function restoreDescriptionFocus\(textarea, insertion, enqueueFocus\) \{[\s\S]*?TicketboxTicketLogic\.shouldRestoreDescriptionFocus\(document\.activeElement, textarea, enqueueFocus\)[\s\S]*?textarea\.focus\(\);[\s\S]*?textarea\.setSelectionRange\(insertion\.start, insertion\.end\);/);
+  assert.match(index, /restoreFocus: function \(task\) \{[\s\S]*?imageTaskBatch\(task\)[\s\S]*?restoreDescriptionFocus\(/);
+  assert.match(index, /flow\.onUploaded\(image, task\);[\s\S]*?uploadedImage = image;/);
+  assert.match(index, /if \(uploadedImage\) \{\s*flow\.restoreFocus\(task\);\s*\}/);
+  assert.equal(/flow\.restoreDescriptionFocus =/.test(index), false, 'focus restoration should be a flow hook, not an attached method');
 });
 
 test('New Ticket dialog orders Home, Title, Status, Description and leaves Description optional', () => {
