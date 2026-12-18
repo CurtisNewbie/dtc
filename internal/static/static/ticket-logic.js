@@ -244,6 +244,28 @@
     return err && err.message ? err.message : 'Spawn failed';
   }
 
+  function agentAttachmentTooltip(agent, tmuxSession, tmuxWindow) {
+    var parts = [];
+    if (agent !== '') {
+      parts.push(agent);
+    }
+    var tmux = '';
+    if (tmuxSession !== '' && tmuxWindow !== '') {
+      tmux = tmuxSession + ':' + tmuxWindow;
+    } else if (tmuxSession !== '') {
+      tmux = tmuxSession;
+    } else if (tmuxWindow !== '') {
+      tmux = tmuxWindow;
+    }
+    if (tmux !== '') {
+      parts.push(tmux);
+    }
+    if (parts.length === 0) {
+      parts.push('agent');
+    }
+    return parts.join(' \u00b7 ');
+  }
+
   function agentAttachmentView(attachment) {
     if (!attachment || typeof attachment !== 'object') {
       return {
@@ -253,17 +275,24 @@
         tmuxWindow: '',
         running: false,
         stateLabel: '',
+        indicatorLabel: '',
+        tooltip: '',
         showButtonVisible: false
       };
     }
     var running = attachment.running === true;
+    var agent = typeof attachment.agent === 'string' ? attachment.agent : '';
+    var tmuxSession = typeof attachment.tmuxSession === 'string' ? attachment.tmuxSession : '';
+    var tmuxWindow = typeof attachment.tmuxWindow === 'string' ? attachment.tmuxWindow : '';
     return {
       visible: true,
-      agent: typeof attachment.agent === 'string' ? attachment.agent : '',
-      tmuxSession: typeof attachment.tmuxSession === 'string' ? attachment.tmuxSession : '',
-      tmuxWindow: typeof attachment.tmuxWindow === 'string' ? attachment.tmuxWindow : '',
+      agent: agent,
+      tmuxSession: tmuxSession,
+      tmuxWindow: tmuxWindow,
       running: running,
       stateLabel: running ? 'Running' : 'Not Running',
+      indicatorLabel: running ? 'Agent Working' : 'Agent Attached',
+      tooltip: agentAttachmentTooltip(agent, tmuxSession, tmuxWindow),
       showButtonVisible: running
     };
   }
@@ -415,6 +444,19 @@
     return new Date(value).toLocaleString();
   }
 
+  function formatShortTime(value, now) {
+    var date = new Date(value);
+    if (isNaN(date.getTime())) {
+      return formatTime(value);
+    }
+    var options = { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' };
+    var reference = now === undefined ? new Date() : new Date(now);
+    if (date.getFullYear() !== reference.getFullYear()) {
+      options.year = 'numeric';
+    }
+    return date.toLocaleString(undefined, options);
+  }
+
   function shortRecordId(recordId) {
     var value = typeof recordId === 'string' ? recordId : '';
     return value.length > 8 ? value.slice(value.length - 8) : value;
@@ -436,6 +478,39 @@
 
   function agentWorking(attachment) {
     return !!(attachment && typeof attachment === 'object' && attachment.running === true);
+  }
+
+  function statusGroups(tickets, statuses) {
+    var list = Array.isArray(tickets) ? tickets : [];
+    var metadata = Array.isArray(statuses) ? statuses : [];
+    var buckets = {};
+    var order = [];
+    metadata.forEach(function (status) {
+      if (!status || typeof status.value !== 'string') {
+        return;
+      }
+      if (!Object.prototype.hasOwnProperty.call(buckets, status.value)) {
+        buckets[status.value] = [];
+        order.push(status.value);
+      }
+    });
+    list.forEach(function (ticket) {
+      var status = ticket && typeof ticket.status === 'string' ? ticket.status : '';
+      if (!Object.prototype.hasOwnProperty.call(buckets, status)) {
+        buckets[status] = [];
+        order.push(status);
+      }
+      buckets[status].push(ticket);
+    });
+    var groups = [];
+    order.forEach(function (status) {
+      var items = buckets[status];
+      if (items.length === 0) {
+        return;
+      }
+      groups.push({ status: status, tickets: items, count: items.length });
+    });
+    return groups;
   }
 
   function ticketTableRow(ticket, deleted) {
@@ -1138,6 +1213,8 @@
     rowActions: rowActions,
     unreadBadgeView: unreadBadgeView,
     agentWorking: agentWorking,
+    statusGroups: statusGroups,
+    titleTooltip: titleTooltip,
     ticketTableRow: ticketTableRow,
     ticketListUrl: ticketListUrl,
     ticketFiltersActive: ticketFiltersActive,
@@ -1147,6 +1224,7 @@
     refreshErrorVisible: refreshErrorVisible,
     backdropCloseEligible: backdropCloseEligible,
     formatTime: formatTime,
+    formatShortTime: formatShortTime,
     commentPanel: commentPanel,
     loadTicketComments: loadTicketComments,
     homeOptionSearchKeyword: homeOptionSearchKeyword,

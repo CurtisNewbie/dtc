@@ -301,6 +301,63 @@ test('statusTone maps the five statuses and falls back to gray', () => {
   assert.equal(logic.statusTone(undefined), 'gray');
 });
 
+test('statusGroups lists non-empty groups in metadata order with page-local counts and preserved ticket order', () => {
+  const statuses = [
+    { value: 'draft', label: 'Draft' },
+    { value: 'ready', label: 'Ready' },
+    { value: 'followed', label: 'Followed' },
+    { value: 'done', label: 'Done' },
+    { value: 'closed', label: 'Closed' }
+  ];
+  const readyFirst = { id: 'r1', status: 'ready' };
+  const done = { id: 'd1', status: 'done' };
+  const readySecond = { id: 'r2', status: 'ready' };
+  const closed = { id: 'c1', status: 'closed' };
+  assert.deepEqual(logic.statusGroups([readyFirst, done, readySecond, closed], statuses), [
+    { status: 'ready', tickets: [readyFirst, readySecond], count: 2 },
+    { status: 'done', tickets: [done], count: 1 },
+    { status: 'closed', tickets: [closed], count: 1 }
+  ]);
+  assert.deepEqual(logic.statusGroups([], statuses), []);
+  assert.deepEqual(logic.statusGroups([readyFirst], null), [
+    { status: 'ready', tickets: [readyFirst], count: 1 }
+  ]);
+});
+
+test('statusGroups appends unknown statuses in first-appearance order after known statuses', () => {
+  const statuses = [
+    { value: 'draft', label: 'Draft' },
+    { value: 'ready', label: 'Ready' }
+  ];
+  const unknownA = { id: 'a1', status: 'blocked' };
+  const unknownB = { id: 'b1', status: 'archived' };
+  const unknownA2 = { id: 'a2', status: 'blocked' };
+  const ready = { id: 'r1', status: 'ready' };
+  assert.deepEqual(logic.statusGroups([unknownA, unknownB, ready, unknownA2], statuses), [
+    { status: 'ready', tickets: [ready], count: 1 },
+    { status: 'blocked', tickets: [unknownA, unknownA2], count: 2 },
+    { status: 'archived', tickets: [unknownB], count: 1 }
+  ]);
+});
+
+test('formatShortTime omits the year for the current year and includes it for other years', () => {
+  const now = new Date(2026, 5, 15, 12, 0).getTime();
+  const sameYear = new Date(2026, 4, 3, 9, 5).getTime();
+  const otherYear = new Date(2025, 11, 31, 23, 59).getTime();
+  assert.equal(
+    logic.formatShortTime(sameYear, now),
+    new Date(sameYear).toLocaleString(undefined, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  );
+  assert.equal(
+    logic.formatShortTime(otherYear, now),
+    new Date(otherYear).toLocaleString(undefined, { month: 'numeric', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  );
+});
+
+test('formatShortTime falls back to formatTime for invalid values', () => {
+  assert.equal(logic.formatShortTime('not-a-date'), logic.formatTime('not-a-date'));
+});
+
 test('homeOptionSearchKeyword trims input and treats missing values as empty', () => {
   assert.equal(logic.homeOptionSearchKeyword('  TICKETBOX  '), 'TICKETBOX');
   assert.equal(logic.homeOptionSearchKeyword('   '), '');
@@ -1407,6 +1464,8 @@ test('agentAttachmentView hides the section when absent and exposes details and 
     tmuxWindow: '',
     running: false,
     stateLabel: '',
+    indicatorLabel: '',
+    tooltip: '',
     showButtonVisible: false
   });
   assert.deepEqual(logic.agentAttachmentView(undefined).visible, false);
@@ -1422,6 +1481,8 @@ test('agentAttachmentView hides the section when absent and exposes details and 
     tmuxWindow: 'ticketbox-title',
     running: true,
     stateLabel: 'Running',
+    indicatorLabel: 'Agent Working',
+    tooltip: 'opencode \u00b7 dev:ticketbox-title',
     showButtonVisible: true
   });
   assert.deepEqual(logic.agentAttachmentView({
@@ -1436,8 +1497,23 @@ test('agentAttachmentView hides the section when absent and exposes details and 
     tmuxWindow: 'ticketbox-title',
     running: false,
     stateLabel: 'Not Running',
+    indicatorLabel: 'Agent Attached',
+    tooltip: 'opencode \u00b7 dev:ticketbox-title',
     showButtonVisible: false
   });
+});
+
+test('agentAttachmentView joins only present tooltip parts', () => {
+  assert.equal(logic.agentAttachmentView({ running: true }).indicatorLabel, 'Agent Working');
+  assert.equal(logic.agentAttachmentView({ running: false }).indicatorLabel, 'Agent Attached');
+  assert.equal(logic.agentAttachmentView({ agent: 'opencode' }).tooltip, 'opencode');
+  assert.equal(logic.agentAttachmentView({ agent: 'opencode', tmuxSession: 'dev' }).tooltip, 'opencode \u00b7 dev');
+  assert.equal(logic.agentAttachmentView({ agent: 'opencode', tmuxWindow: 'win' }).tooltip, 'opencode \u00b7 win');
+  assert.equal(logic.agentAttachmentView({ agent: 'opencode', tmuxSession: 'dev', tmuxWindow: 'win' }).tooltip, 'opencode \u00b7 dev:win');
+  assert.equal(logic.agentAttachmentView({ tmuxSession: 'dev', tmuxWindow: 'win' }).tooltip, 'dev:win');
+  assert.equal(logic.agentAttachmentView({ tmuxSession: 'dev' }).tooltip, 'dev');
+  assert.equal(logic.agentAttachmentView({ tmuxWindow: 'win' }).tooltip, 'win');
+  assert.equal(logic.agentAttachmentView({}).tooltip, 'agent');
 });
 
 test('agentShowButtonState shows only while running and disables while a request is pending', () => {
@@ -1537,7 +1613,8 @@ test('frontend shows a small rotating Agent working spinner in the Title cell an
   assert.ok(reduced, 'missing prefers-reduced-motion rule for agent spinner');
   assert.match(reduced[0], /\.agent-spinner\s*\{[^}]*animation:\s*none/);
   assert.equal(/\.agent-spinner\s*\{[^}]*display:\s*none/.test(index), false);
-  assert.match(index, /if \(agentWorking\) \{[\s\S]*?spinner\.className = 'agent-spinner';[\s\S]*?\}/);
+  assert.match(index, /function agentSpinnerNode\(\) \{[\s\S]*?spinner\.className = 'agent-spinner';[\s\S]*?\}/);
+  assert.match(index, /if \(agentWorking\) \{\s*var spinner = agentSpinnerNode\(\);\s*spinner\.title = 'Agent working';\s*wrap\.appendChild\(spinner\);\s*\}/);
   assert.match(index, /spinner\.setAttribute\('aria-label', 'Agent working'\)/);
   assert.match(index, /spinner\.title = 'Agent working'/);
 });

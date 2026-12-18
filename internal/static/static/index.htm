@@ -712,6 +712,147 @@
     gap: 16px;
     min-width: 0;
   }
+  .narrow-list { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .narrow-empty {
+    margin: 0;
+    padding: 32px 16px;
+    border: 1px dashed var(--border-dashed);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--text-muted);
+    text-align: center;
+  }
+  .narrow-group {
+    min-width: 0;
+    border: 1px solid var(--border-soft);
+    border-radius: 10px;
+    background: var(--surface);
+  }
+  .narrow-group-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 8px 10px;
+    border: none;
+    border-bottom: 1px solid var(--border-inner);
+    border-radius: 10px 10px 0 0;
+    background: var(--surface-muted);
+    color: var(--text);
+    text-align: left;
+  }
+  .narrow-group-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .narrow-group-head[aria-expanded="false"] { border-bottom: none; border-radius: 10px; }
+  .narrow-group-head .status-pill { flex: none; }
+  .narrow-group-count { min-width: 0; color: var(--text-muted); font-size: 12px; white-space: nowrap; }
+  .narrow-group-chevron {
+    flex: none;
+    margin-left: auto;
+    color: var(--text-muted);
+    font-size: 12px;
+    transition: transform .15s ease;
+  }
+  .narrow-group-head[aria-expanded="false"] .narrow-group-chevron { transform: rotate(-90deg); }
+  .narrow-group-rows { margin: 0; padding: 0; list-style: none; overflow: hidden; border-radius: 0 0 10px 10px; }
+  .narrow-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    min-width: 0;
+    padding: 10px 10px 10px 12px;
+    cursor: pointer;
+  }
+  .narrow-row + .narrow-row { border-top: 1px solid var(--border-inner); }
+  .narrow-row:hover { background: var(--surface-muted); }
+  .narrow-check {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    margin: 1px 0 0 -3px;
+    cursor: pointer;
+  }
+  .narrow-check input { width: 16px; height: 16px; margin: 0; cursor: pointer; accent-color: var(--accent); }
+  .narrow-check input:disabled { opacity: .3; cursor: not-allowed; }
+  .narrow-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .narrow-row-title-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .narrow-row-title {
+    flex: 1;
+    min-width: 0;
+    display: block;
+    padding: 0;
+    border: none;
+    border-radius: 3px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .narrow-row-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .narrow-row-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; min-width: 0; }
+  .narrow-home {
+    min-width: 0;
+    max-width: 100%;
+    padding: 1px 6px;
+    overflow: hidden;
+    border: 1px solid var(--border-soft);
+    border-radius: 4px;
+    background: var(--surface-alt);
+    color: var(--text-muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    font-size: 11px;
+    line-height: 18px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .narrow-agent {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    max-width: 100%;
+    color: var(--text-muted);
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  .narrow-agent-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .narrow-agent-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+  .narrow-time {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: 11.5px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .narrow-time-label { color: var(--text-faint); }
+  .narrow-action { flex: none; margin-top: 2px; padding: 3px 9px; font-size: 12px; line-height: 18px; }
+  @media (prefers-reduced-motion: reduce) {
+    .narrow-group-chevron { transition: none; }
+  }
+  @media (max-width: 48rem) {
+    html.narrow-list-mode main { padding: 12px; }
+    html.narrow-list-mode #tickets-view .filters { gap: 8px; }
+    html.narrow-list-mode #tickets-view .filters input[type="search"] { flex: 1 1 100%; min-width: 0; }
+    html.narrow-list-mode #tickets-view .filters select#filter-home { flex: 1 1 8.5rem; min-width: 8.5rem; }
+    html.narrow-list-mode #tickets-view .filters button { padding: 6px 10px; }
+    html.narrow-list-mode #tickets-view .filters #new-ticket { margin-left: auto; }
+    html.narrow-list-mode #tickets-view .pager { justify-content: space-between; }
+    html.narrow-list-mode #tickets-view .bulk-spawn-bar label { flex: 1 1 auto; }
+    html.narrow-list-mode #tickets-view .bulk-spawn-bar select { flex: 1; min-width: 0; }
+  }
 </style>
 <script src="ticket-logic.js"></script>
 <script>
@@ -765,7 +906,7 @@
     <p id="bulk-spawn-error" class="error" hidden></p>
   </div>
 
-  <div class="table-wrap">
+  <div id="ticket-table-wrap" class="table-wrap">
     <table id="ticket-table">
       <thead>
         <tr id="ticket-table-head"></tr>
@@ -773,6 +914,8 @@
       <tbody id="tickets"></tbody>
     </table>
   </div>
+
+  <div id="narrow-ticket-list" class="narrow-list" hidden></div>
 
   <footer class="pager">
     <button id="prev" type="button" disabled>Previous</button>
@@ -1110,6 +1253,9 @@
   var spawnSelection = [];
   var spawnPending = false;
   var currentTickets = [];
+  var NARROW_MEDIA_QUERY = '(max-width: 48rem)';
+  var narrowMedia = window.matchMedia(NARROW_MEDIA_QUERY);
+  var collapsedNarrowGroups = Object.create(null);
 
   function newImageUploadState() {
     return { generation: 0, pending: 0, queue: [], running: false };
@@ -1442,6 +1588,7 @@
     byId('homes-view').hidden = !homes;
     byId('ticket-table').classList.toggle('deleted', deleted);
     renderCreateAction();
+    applyNarrowLayout();
   }
 
   function renderCreateAction() {
@@ -1485,6 +1632,7 @@
       row.appendChild(cell);
       tbody.appendChild(row);
       renderBulkSpawnBar();
+      renderNarrowIfActive(tickets);
       return;
     }
     tickets.forEach(function (ticket) {
@@ -1502,6 +1650,189 @@
       tbody.appendChild(row);
     });
     renderBulkSpawnBar();
+    renderNarrowIfActive(tickets);
+  }
+
+  function narrowModeActive() {
+    return narrowMedia.matches &&
+      (state.tab === TicketboxTicketLogic.TAB_TICKETS || state.tab === TicketboxTicketLogic.TAB_DELETED);
+  }
+
+  function applyNarrowLayout() {
+    var narrow = narrowModeActive();
+    document.documentElement.classList.toggle('narrow-list-mode', narrow);
+    byId('ticket-table-wrap').hidden = narrow;
+    byId('narrow-ticket-list').hidden = !narrow;
+    return narrow;
+  }
+
+  function renderNarrowIfActive(tickets) {
+    if (applyNarrowLayout()) {
+      renderNarrowList(tickets);
+    }
+  }
+
+  function onNarrowMediaChange() {
+    if (applyNarrowLayout()) {
+      renderNarrowList(currentTickets);
+    }
+  }
+
+  function renderNarrowList(tickets) {
+    var root = byId('narrow-ticket-list');
+    var deleted = state.tab === TicketboxTicketLogic.TAB_DELETED;
+    var list = Array.isArray(tickets) ? tickets : [];
+    root.textContent = '';
+    if (list.length === 0) {
+      var empty = document.createElement('p');
+      empty.className = 'narrow-empty';
+      empty.textContent = deleted ? 'No deleted tickets.' : 'No tickets yet.';
+      root.appendChild(empty);
+      return;
+    }
+    TicketboxTicketLogic.statusGroups(list, state.statuses).forEach(function (group) {
+      root.appendChild(narrowGroup(group, list, deleted));
+    });
+  }
+
+  function narrowGroup(group, allTickets, deleted) {
+    var collapsed = !!collapsedNarrowGroups[group.status];
+    var section = document.createElement('section');
+    section.className = 'narrow-group';
+    var head = document.createElement('button');
+    head.type = 'button';
+    head.className = 'narrow-group-head';
+    head.setAttribute('aria-expanded', String(!collapsed));
+    head.appendChild(statusPill(group.status, statusLabel(group.status)));
+    var count = document.createElement('span');
+    count.className = 'narrow-group-count';
+    count.textContent = group.count + (group.count === 1 ? ' ticket' : ' tickets');
+    head.appendChild(count);
+    var chevron = document.createElement('span');
+    chevron.className = 'narrow-group-chevron';
+    chevron.setAttribute('aria-hidden', 'true');
+    chevron.textContent = '\u25be';
+    head.appendChild(chevron);
+    var rows = document.createElement('ul');
+    rows.className = 'narrow-group-rows';
+    rows.hidden = collapsed;
+    head.addEventListener('click', function () {
+      collapsedNarrowGroups[group.status] = !collapsedNarrowGroups[group.status];
+      var nowCollapsed = !!collapsedNarrowGroups[group.status];
+      head.setAttribute('aria-expanded', String(!nowCollapsed));
+      rows.hidden = nowCollapsed;
+    });
+    group.tickets.forEach(function (ticket) {
+      rows.appendChild(narrowRow(ticket, allTickets, deleted));
+    });
+    section.appendChild(head);
+    section.appendChild(rows);
+    return section;
+  }
+
+  function narrowRow(ticket, tickets, deleted) {
+    var row = document.createElement('li');
+    row.className = 'narrow-row';
+    row.addEventListener('click', function (event) {
+      if (event.target && event.target.closest && event.target.closest('button, input, label')) {
+        return;
+      }
+      openView(ticket);
+    });
+    var selection = TicketboxTicketLogic.spawnRowSelection(ticket, tickets, spawnSelection);
+    if (selection.visible) {
+      var check = document.createElement('label');
+      check.className = 'narrow-check';
+      check.addEventListener('click', function (event) {
+        event.stopPropagation();
+      });
+      check.appendChild(spawnCheckbox(ticket, tickets, selection));
+      row.appendChild(check);
+    }
+    var main = document.createElement('div');
+    main.className = 'narrow-row-main';
+    var titleLine = document.createElement('div');
+    titleLine.className = 'narrow-row-title-line';
+    var title = document.createElement('button');
+    title.type = 'button';
+    title.className = 'narrow-row-title';
+    title.textContent = ticket.title || '';
+    title.title = TicketboxTicketLogic.titleTooltip(ticket.title, ticket.id);
+    title.addEventListener('click', function (event) {
+      event.stopPropagation();
+      openView(ticket);
+    });
+    titleLine.appendChild(title);
+    var badgeView = TicketboxTicketLogic.unreadBadgeView(deleted ? 0 : ticket.unreadCommentCount);
+    if (badgeView.visible) {
+      titleLine.appendChild(unreadBadgeNode(badgeView));
+    }
+    main.appendChild(titleLine);
+    var meta = document.createElement('div');
+    meta.className = 'narrow-row-meta';
+    meta.appendChild(narrowHomeChip(ticket));
+    var agent = narrowAgentIndicator(ticket, deleted);
+    if (agent) {
+      meta.appendChild(agent);
+    }
+    meta.appendChild(narrowTime('Created', ticket.createdAt));
+    meta.appendChild(narrowTime('Updated', ticket.updatedAt));
+    main.appendChild(meta);
+    row.appendChild(main);
+    TicketboxTicketLogic.rowActions(ticket, deleted).forEach(function (action) {
+      var button = actionButtonNode(ticket, action, true);
+      if (button) {
+        row.appendChild(button);
+      }
+    });
+    return row;
+  }
+
+  function narrowHomeChip(ticket) {
+    var home = typeof ticket.home === 'string' ? ticket.home : '';
+    var chip = document.createElement('span');
+    chip.className = 'narrow-home';
+    chip.textContent = home;
+    chip.title = home;
+    return chip;
+  }
+
+  function narrowAgentIndicator(ticket, deleted) {
+    if (deleted) {
+      return null;
+    }
+    var view = TicketboxTicketLogic.agentAttachmentView(ticket.agentAttachment);
+    if (!view.visible) {
+      return null;
+    }
+    var wrap = document.createElement('span');
+    wrap.className = 'narrow-agent';
+    if (view.running) {
+      wrap.appendChild(agentSpinnerNode());
+    } else {
+      var dot = document.createElement('span');
+      dot.className = 'narrow-agent-dot';
+      dot.setAttribute('aria-hidden', 'true');
+      wrap.appendChild(dot);
+    }
+    var label = document.createElement('span');
+    label.className = 'narrow-agent-label';
+    label.textContent = view.indicatorLabel;
+    wrap.appendChild(label);
+    wrap.title = view.tooltip;
+    return wrap;
+  }
+
+  function narrowTime(label, value) {
+    var span = document.createElement('span');
+    span.className = 'narrow-time';
+    span.title = TicketboxTicketLogic.formatTime(value);
+    var prefix = document.createElement('span');
+    prefix.className = 'narrow-time-label';
+    prefix.textContent = label;
+    span.appendChild(prefix);
+    span.appendChild(document.createTextNode(' ' + TicketboxTicketLogic.formatShortTime(value)));
+    return span;
   }
 
   function renderBulkSpawnBar() {
@@ -1564,6 +1895,11 @@
     if (!selection.visible) {
       return cell;
     }
+    cell.appendChild(spawnCheckbox(ticket, tickets, selection));
+    return cell;
+  }
+
+  function spawnCheckbox(ticket, tickets, selection) {
     var box = document.createElement('input');
     box.type = 'checkbox';
     box.checked = selection.checked;
@@ -1593,8 +1929,58 @@
       showError('bulk-spawn-error', '');
       renderTable(tickets);
     });
-    cell.appendChild(box);
-    return cell;
+    return box;
+  }
+
+  function actionButtonNode(ticket, action, narrow) {
+    var button = document.createElement('button');
+    button.type = 'button';
+    if (action === ACTION_EDIT) {
+      button.textContent = 'Edit';
+      button.addEventListener('click', function (event) {
+        if (narrow) {
+          event.stopPropagation();
+        }
+        if (viewActionPending) {
+          return;
+        }
+        openEdit(ticket);
+      });
+    } else if (action === ACTION_RESTORE) {
+      button.textContent = 'Restore';
+      button.addEventListener('click', function (event) {
+        if (narrow) {
+          event.stopPropagation();
+        }
+        if (viewActionPending) {
+          return;
+        }
+        restoreTicket(ticket);
+      });
+    } else {
+      return null;
+    }
+    if (narrow) {
+      button.className = 'narrow-action';
+    }
+    button.disabled = viewActionPending;
+    return button;
+  }
+
+  function unreadBadgeNode(badge) {
+    var circle = document.createElement('span');
+    circle.className = 'unread-badge';
+    circle.textContent = String(badge.count);
+    circle.setAttribute('aria-label', badge.count + (badge.count === 1 ? ' unread comment' : ' unread comments'));
+    return circle;
+  }
+
+  function agentSpinnerNode() {
+    var spinner = document.createElement('span');
+    spinner.className = 'agent-spinner';
+    spinner.setAttribute('role', 'img');
+    spinner.setAttribute('aria-label', 'Agent working');
+    return spinner;
   }
 
   function actionsCell(ticket, deleted) {
@@ -1602,16 +1988,10 @@
     var wrap = document.createElement('div');
     wrap.className = 'row-actions';
     TicketboxTicketLogic.rowActions(ticket, deleted).forEach(function (action) {
-      var button = document.createElement('button');
-      button.type = 'button';
-      if (action === ACTION_EDIT) {
-        button.textContent = 'Edit';
-        button.addEventListener('click', function () { openEdit(ticket); });
-      } else if (action === ACTION_RESTORE) {
-        button.textContent = 'Restore';
-        button.addEventListener('click', function () { restoreTicket(ticket); });
+      var button = actionButtonNode(ticket, action, false);
+      if (button) {
+        wrap.appendChild(button);
       }
-      wrap.appendChild(button);
     });
     cell.appendChild(wrap);
     return cell;
@@ -1636,19 +2016,12 @@
     label.textContent = text;
     wrap.appendChild(label);
     if (agentWorking) {
-      var spinner = document.createElement('span');
-      spinner.className = 'agent-spinner';
-      spinner.setAttribute('role', 'img');
-      spinner.setAttribute('aria-label', 'Agent working');
+      var spinner = agentSpinnerNode();
       spinner.title = 'Agent working';
       wrap.appendChild(spinner);
     }
     if (badge && badge.visible) {
-      var circle = document.createElement('span');
-      circle.className = 'unread-badge';
-      circle.textContent = String(badge.count);
-      circle.setAttribute('aria-label', badge.count + (badge.count === 1 ? ' unread comment' : ' unread comments'));
-      wrap.appendChild(circle);
+      wrap.appendChild(unreadBadgeNode(badge));
     }
     cell.appendChild(wrap);
     return cell;
@@ -4101,9 +4474,12 @@
     byId('v-agent').disabled = pending;
     byId('v-spawn').disabled = pending;
     syncAgentShowButton(openedViewTicket ? openedViewTicket.agentAttachment : null);
-    Array.prototype.forEach.call(document.querySelectorAll('#tickets .row-actions button'), function (button) {
-      button.disabled = pending;
-    });
+    Array.prototype.forEach.call(
+      document.querySelectorAll('#tickets .row-actions button, #narrow-ticket-list .narrow-action'),
+      function (button) {
+        button.disabled = pending;
+      }
+    );
   }
 
   async function deleteTicket() {
@@ -4662,6 +5038,7 @@
   function init() {
     applyTheme(currentTheme());
     renderTicketTableHead();
+    applyNarrowLayout();
     homeAutocompletes.create = setupHomeAutocomplete('f-home', 'f-home-suggestions');
     homeAutocompletes.edit = setupHomeAutocomplete('t-edit-home', 't-edit-home-suggestions');
     setupCreateStatusDropdown();
@@ -4738,6 +5115,11 @@
       target.dispatchEvent(new Event('input', { bubbles: true }));
     });
     window.addEventListener('resize', autoGrowOpenDescriptions);
+    if (narrowMedia.addEventListener) {
+      narrowMedia.addEventListener('change', onNarrowMediaChange);
+    } else if (narrowMedia.addListener) {
+      narrowMedia.addListener(onNarrowMediaChange);
+    }
     byId('filter-q').addEventListener('input', function () {
       renderReset();
       clearTimeout(keywordTimer);
