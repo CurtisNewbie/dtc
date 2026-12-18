@@ -37,6 +37,8 @@ type fakeLauncher struct {
 	agentWindows     []spawn.AgentWindow
 	listWindowsErr   error
 	listWindowsCalls int
+	processes        []spawn.AgentProcess
+	listProcessesErr error
 	clients          []string
 	clientsErr       error
 	selectCalls      []string
@@ -96,6 +98,13 @@ func (f *fakeLauncher) ListWindows(string) ([]spawn.AgentWindow, error) {
 		return nil, f.listWindowsErr
 	}
 	return append([]spawn.AgentWindow(nil), f.agentWindows...), nil
+}
+
+func (f *fakeLauncher) ListProcesses() ([]spawn.AgentProcess, error) {
+	if f.listProcessesErr != nil {
+		return nil, f.listProcessesErr
+	}
+	return append([]spawn.AgentProcess(nil), f.processes...), nil
 }
 
 func (f *fakeLauncher) ListClients(string) ([]string, error) {

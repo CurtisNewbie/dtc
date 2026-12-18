@@ -35,6 +35,10 @@ func (failLauncher) ListWindows(string) ([]AgentWindow, error) {
 	return nil, errors.New("unexpected ListWindows call")
 }
 
+func (failLauncher) ListProcesses() ([]AgentProcess, error) {
+	return nil, errors.New("unexpected ListProcesses call")
+}
+
 func (failLauncher) ListClients(string) ([]string, error) {
 	return nil, errors.New("unexpected ListClients call")
 }

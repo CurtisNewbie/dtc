@@ -1,6 +1,7 @@
 package ticket
 
 import (
+	"regexp"
 	"strings"
 
 	"github.com/curtisnewbie/miso/errs"
@@ -182,6 +183,68 @@ func FindAgentSpawn(rail miso.Rail, db *gorm.DB, ticketId string) (AgentSpawn, b
 		return AgentSpawn{}, false, nil
 	}
 	return spawn, true, nil
+}
+
+type RemarkAgentTicket struct {
+	TicketId  string
+	SessionId string
+}
+
+var remarkSessionPattern = regexp.MustCompile(`(?:^|[^A-Za-z0-9_-])session=(ses_[A-Za-z0-9_-]+)`)
+
+// RemarkSessionId returns the opencode session id carried by a followed remark as
+// session=ses_..., or empty when the remark has no such token.
+func RemarkSessionId(remark string) string {
+	match := remarkSessionPattern.FindStringSubmatch(remark)
+	if len(match) < 2 {
+		return ""
+	}
+	return match[1]
+}
+
+func remarkAttachmentSessionId(t Ticket) string {
+	if t.Deleted || t.Status != StatusFollowed {
+		return ""
+	}
+	if t.AgentSpawnId != nil && strings.TrimSpace(*t.AgentSpawnId) != "" {
+		return ""
+	}
+	return RemarkSessionId(t.FollowedRemark)
+}
+
+func ListRemarkAgentTickets(rail miso.Rail, db *gorm.DB) ([]RemarkAgentTicket, error) {
+	type row struct {
+		RecordId       string `gorm:"column:record_id"`
+		FollowedRemark string `gorm:"column:followed_remark"`
+	}
+	rows := make([]row, 0)
+	if _, err := dbquery.NewQuery(rail, db).
+		Table(TableTicket).
+		Select("record_id, followed_remark").
+		Eq("deleted", false).
+		Eq("status", StatusFollowed).
+		Where("agent_spawn_id IS NULL OR agent_spawn_id = ''").
+		Order("record_id").
+		Scan(&rows); err != nil {
+		return nil, errs.Wrapf(err, "failed to list remark agent tickets")
+	}
+	result := make([]RemarkAgentTicket, 0, len(rows))
+	for _, row := range rows {
+		if sessionId := RemarkSessionId(row.FollowedRemark); sessionId != "" {
+			result = append(result, RemarkAgentTicket{TicketId: row.RecordId, SessionId: sessionId})
+		}
+	}
+	return result, nil
+}
+
+// FindRemarkAgentSession returns the fallback remark session id for a ticket, empty when the
+// ticket has no fallback Agent Attachment, and TICKET_NOT_FOUND when the ticket does not exist.
+func FindRemarkAgentSession(rail miso.Rail, db *gorm.DB, ticketId string) (string, error) {
+	t, err := loadTicket(rail, db, ticketId)
+	if err != nil {
+		return "", err
+	}
+	return remarkAttachmentSessionId(t), nil
 }
 
 func AgentSpawnTicketIds(rail miso.Rail, db *gorm.DB, spawnId string) ([]string, error) {

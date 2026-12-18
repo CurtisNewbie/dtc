@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -55,6 +56,84 @@ func fakeLoginShell(t *testing.T, pathValue string) string {
 	return shell
 }
 
+func TestParseAgentWindowsParsesPanesFromSixColumnLines(t *testing.T) {
+	out := strings.Join([]string{
+		"dev\t@1\twindow one\t0\t100\t/dev/ttys001",
+		"dev\t@1\twindow one\t1\t101\tttys002",
+		"dev\t@2\twindow two\t0\t200\t/dev/ttys003",
+		"dev\t@3\twindow three\t1\t300\t/dev/ttys004",
+		"dev\t@3\twindow three\t1\t301\t/dev/ttys005",
+	}, "\n")
+	got, err := parseAgentWindows(out)
+	if err != nil {
+		t.Fatalf("parseAgentWindows: %v", err)
+	}
+	want := []AgentWindow{
+		{
+			Session: "dev", WindowId: "@1", WindowName: "window one", Dead: false,
+			Panes: []AgentPane{{Pid: 100, Tty: "/dev/ttys001"}, {Pid: 101, Tty: "ttys002"}},
+		},
+		{
+			Session: "dev", WindowId: "@2", WindowName: "window two", Dead: false,
+			Panes: []AgentPane{{Pid: 200, Tty: "/dev/ttys003"}},
+		},
+		{
+			Session: "dev", WindowId: "@3", WindowName: "window three", Dead: true,
+			Panes: []AgentPane{{Pid: 300, Tty: "/dev/ttys004"}, {Pid: 301, Tty: "/dev/ttys005"}},
+		},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("windows = %+v, want %+v", got, want)
+	}
+	for _, bad := range []string{
+		"dev\t@1\twindow\t0\tnotapid\t/dev/ttys001",
+		"dev\t@1\twindow\t0\t100",
+	} {
+		if _, err := parseAgentWindows(bad); err == nil {
+			t.Fatalf("parseAgentWindows(%q) succeeded, want error", bad)
+		}
+	}
+}
+
+func TestParseAgentProcessesSkipsMalformedLines(t *testing.T) {
+	out := strings.Join([]string{
+		"  123   1 ttys001 /opt/homebrew/bin/opencode --session ses_abc --prompt hi there\r",
+		"  124 100 ?? -zsh",
+		"",
+		"not a process line",
+		"  125 100 ttys002 opencode --session ses_other",
+	}, "\n")
+	got := parseAgentProcesses(out)
+	want := []AgentProcess{
+		{Pid: 123, Ppid: 1, Tty: "ttys001", Args: "/opt/homebrew/bin/opencode --session ses_abc --prompt hi there"},
+		{Pid: 124, Ppid: 100, Tty: "??", Args: "-zsh"},
+		{Pid: 125, Ppid: 100, Tty: "ttys002", Args: "opencode --session ses_other"},
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("processes = %+v, want %+v", got, want)
+	}
+}
+
+func TestListProcessesCallsFakePSAndParsesOutput(t *testing.T) {
+	dir := t.TempDir()
+	script := "#!/bin/sh\nprintf '  123   1 ttys001 /opt/bin/opencode --session ses_abc --prompt hi\\n'\nprintf '  456 100 ?? -zsh\\n'\n"
+	if err := os.WriteFile(filepath.Join(dir, "ps"), []byte(script), 0o755); err != nil {
+		t.Fatalf("write fake ps: %v", err)
+	}
+	t.Setenv("PATH", dir)
+	got, err := SystemLauncher{}.ListProcesses()
+	if err != nil {
+		t.Fatalf("ListProcesses: %v", err)
+	}
+	want := []AgentProcess{
+		{Pid: 123, Ppid: 1, Tty: "ttys001", Args: "/opt/bin/opencode --session ses_abc --prompt hi"},
+		{Pid: 456, Ppid: 100, Tty: "??", Args: "-zsh"},
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("processes = %+v, want %+v", got, want)
+	}
+}
+
 func TestParseAgentWindowsParsesPanesAndMergesDuplicateWindowDeadState(t *testing.T) {
 	out := strings.Join([]string{
 		"dev\t@1\twindow one\t0",
@@ -72,7 +151,7 @@ func TestParseAgentWindowsParsesPanesAndMergesDuplicateWindowDeadState(t *testin
 		{Session: "dev", WindowId: "@2", WindowName: "window two", Dead: true},
 		{Session: "other", WindowId: "@3", WindowName: "window three", Dead: false},
 	}
-	if !slices.Equal(got, want) {
+	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("windows = %+v, want %+v", got, want)
 	}
 	empty, err := parseAgentWindows("\n \r\n")
@@ -99,7 +178,7 @@ func TestListWindowsCallsFakeTmuxAndParsesOutput(t *testing.T) {
 		t.Fatalf("ListWindows: %v", err)
 	}
 	want := []AgentWindow{{Session: "dev", WindowId: "@1", WindowName: "win"}}
-	if !slices.Equal(got, want) {
+	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("windows = %+v, want %+v", got, want)
 	}
 }

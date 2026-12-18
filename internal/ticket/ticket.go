@@ -287,19 +287,33 @@ func Transition(rail miso.Rail, db *gorm.DB, recordId string, target string, rem
 		return Entry{}, errs.NewErrfCode(ErrCodeInvalidTransition, "Cannot change status from %s to %s", t.Status, target)
 	}
 	now := atom.Now()
-	images, err := updateTicketWithAttachmentClear(rail, db, &t, clearsAgentAttachmentOnStatus(target), func(q *dbquery.Query) *dbquery.Query {
+	clearAttachment := clearsAgentAttachmentOnStatus(target)
+	beforeRemarkSession := remarkAttachmentSessionId(t)
+	afterTransition := t
+	afterTransition.Status = target
+	if target == StatusFollowed {
+		afterTransition.FollowedRemark = remark
+	}
+	if clearAttachment {
+		afterTransition.AgentSpawnId = nil
+	}
+	afterRemarkSession := remarkAttachmentSessionId(afterTransition)
+	images, cleared, err := updateTicketWithAttachmentClear(rail, db, &t, clearAttachment, func(q *dbquery.Query) *dbquery.Query {
 		update := q.Set("status", target).Set("updated_at", now)
 		return applyRemark(update, &t, target, remark)
 	}, "failed to update status of ticket %s")
 	if err != nil {
 		return Entry{}, err
 	}
+	if cleared || beforeRemarkSession != afterRemarkSession {
+		NotifyAgentAttachmentsChanged([]string{t.RecordId})
+	}
 	t.Status = target
 	t.UpdatedAt = now
 	return toEntry(t, images), nil
 }
 
-func updateTicketWithAttachmentClear(rail miso.Rail, db *gorm.DB, t *Ticket, clearAttachment bool, buildUpdate func(*dbquery.Query) *dbquery.Query, failureMsg string) ([]TicketImage, error) {
+func updateTicketWithAttachmentClear(rail miso.Rail, db *gorm.DB, t *Ticket, clearAttachment bool, buildUpdate func(*dbquery.Query) *dbquery.Query, failureMsg string) ([]TicketImage, bool, error) {
 	clearedSpawnId := ""
 	if clearAttachment && t.AgentSpawnId != nil && *t.AgentSpawnId != "" {
 		clearedSpawnId = *t.AgentSpawnId
@@ -325,15 +339,15 @@ func updateTicketWithAttachmentClear(rail miso.Rail, db *gorm.DB, t *Ticket, cle
 		return loadErr
 	})
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	if clearedSpawnId != "" {
-		NotifyAgentAttachmentsChanged([]string{t.RecordId})
+	cleared := clearedSpawnId != ""
+	if cleared {
 		t.AgentSpawnId = nil
 		t.AgentAttachment = nil
 	}
 	notifyTicketChanged()
-	return images, nil
+	return images, cleared, nil
 }
 
 // applyRemark writes the note to the column its target owns and to the entry being returned; a
@@ -499,11 +513,19 @@ func setDeleted(rail miso.Rail, db *gorm.DB, recordId string, deleted bool) (Ent
 		return toEntry(t, images), nil
 	}
 	now := atom.Now()
-	images, err := updateTicketWithAttachmentClear(rail, db, &t, true, func(q *dbquery.Query) *dbquery.Query {
+	beforeRemarkSession := remarkAttachmentSessionId(t)
+	afterChange := t
+	afterChange.Deleted = deleted
+	afterChange.AgentSpawnId = nil
+	afterRemarkSession := remarkAttachmentSessionId(afterChange)
+	images, cleared, err := updateTicketWithAttachmentClear(rail, db, &t, true, func(q *dbquery.Query) *dbquery.Query {
 		return q.Set("deleted", deleted).Set("updated_at", now)
 	}, "failed to update delete flag of ticket %s")
 	if err != nil {
 		return Entry{}, err
+	}
+	if cleared || beforeRemarkSession != afterRemarkSession {
+		NotifyAgentAttachmentsChanged([]string{t.RecordId})
 	}
 	t.Deleted = deleted
 	t.UpdatedAt = now

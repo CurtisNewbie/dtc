@@ -35,6 +35,8 @@ type fakeTmuxLauncher struct {
 	listWindowsErr   error
 	listWindowsCalls int
 	listWindowsCh    chan struct{}
+	processes        []AgentProcess
+	listProcessesErr error
 	clients          []string
 	clientsErr       error
 	clientCalls      int
@@ -86,6 +88,13 @@ func (f *fakeTmuxLauncher) ListWindows(tmuxPath string) ([]AgentWindow, error) {
 		return nil, f.listWindowsErr
 	}
 	return append([]AgentWindow(nil), f.agentWindows...), nil
+}
+
+func (f *fakeTmuxLauncher) ListProcesses() ([]AgentProcess, error) {
+	if f.listProcessesErr != nil {
+		return nil, f.listProcessesErr
+	}
+	return append([]AgentProcess(nil), f.processes...), nil
 }
 
 func (f *fakeTmuxLauncher) ListClients(tmuxPath string) ([]string, error) {

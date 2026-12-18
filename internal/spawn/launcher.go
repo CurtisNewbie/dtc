@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -14,7 +15,7 @@ import (
 
 const sessionListFormat = "#{session_activity}\t#{session_last_attached}\t#{session_created}\t#{session_name}"
 
-const windowListFormat = "#{session_name}\t#{window_id}\t#{window_name}\t#{pane_dead}"
+const windowListFormat = "#{session_name}\t#{window_id}\t#{window_name}\t#{pane_dead}\t#{pane_pid}\t#{pane_tty}"
 
 const clientListFormat = "#{client_tty}"
 
@@ -196,8 +197,8 @@ func parseAgentWindows(out string) ([]AgentWindow, error) {
 		if strings.TrimSpace(line) == "" {
 			continue
 		}
-		parts := strings.SplitN(line, "\t", 4)
-		if len(parts) != 4 {
+		parts := strings.SplitN(line, "\t", 6)
+		if len(parts) != 4 && len(parts) != 6 {
 			return nil, errs.NewErrf("invalid tmux window line %q", line)
 		}
 		dead, err := parsePaneDead(parts[3])
@@ -210,15 +211,34 @@ func parseAgentWindows(out string) ([]AgentWindow, error) {
 			WindowName: parts[2],
 			Dead:       dead,
 		}
+		if len(parts) == 6 {
+			pid, err := parsePanePid(parts[4])
+			if err != nil {
+				return nil, err
+			}
+			window.Panes = []AgentPane{{Pid: pid, Tty: strings.TrimSpace(parts[5])}}
+		}
 		key := windowKey(window.Session, window.WindowId)
 		if idx, ok := indexByKey[key]; ok {
 			windows[idx].Dead = windows[idx].Dead && window.Dead
+			if len(window.Panes) > 0 {
+				windows[idx].Panes = append(windows[idx].Panes, window.Panes...)
+			}
 			continue
 		}
 		indexByKey[key] = len(windows)
 		windows = append(windows, window)
 	}
 	return windows, nil
+}
+
+func parsePanePid(value string) (int, error) {
+	value = strings.TrimSpace(value)
+	pid, err := strconv.Atoi(value)
+	if err != nil {
+		return 0, errs.Wrapf(err, "invalid tmux pane pid %q", value)
+	}
+	return pid, nil
 }
 
 func parsePaneDead(value string) (bool, error) {
@@ -230,6 +250,42 @@ func parsePaneDead(value string) (bool, error) {
 		return true, nil
 	}
 	return false, errs.NewErrf("invalid tmux pane dead value %q", value)
+}
+
+var agentProcessLine = regexp.MustCompile(`^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*?)\s*$`)
+
+func (SystemLauncher) ListProcesses() ([]AgentProcess, error) {
+	out, err := exec.Command("ps", "-Ao", "pid=,ppid=,tty=,args=").CombinedOutput()
+	if err != nil {
+		detail := strings.TrimSpace(string(out))
+		if detail != "" {
+			return nil, errs.Wrapf(err, "ps failed: %s", detail)
+		}
+		return nil, errs.Wrapf(err, "ps failed")
+	}
+	return parseAgentProcesses(string(out)), nil
+}
+
+func parseAgentProcesses(out string) []AgentProcess {
+	processes := make([]AgentProcess, 0)
+	for _, line := range strings.Split(out, "\n") {
+		match := agentProcessLine.FindStringSubmatch(line)
+		if match == nil {
+			continue
+		}
+		pid, pidErr := strconv.Atoi(match[1])
+		ppid, ppidErr := strconv.Atoi(match[2])
+		if pidErr != nil || ppidErr != nil {
+			continue
+		}
+		processes = append(processes, AgentProcess{
+			Pid:  pid,
+			Ppid: ppid,
+			Tty:  match[3],
+			Args: match[4],
+		})
+	}
+	return processes
 }
 
 func (SystemLauncher) ListClients(tmuxPath string) ([]string, error) {

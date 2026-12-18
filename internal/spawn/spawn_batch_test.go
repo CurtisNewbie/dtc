@@ -48,6 +48,10 @@ func (f *recordingLauncher) ListWindows(string) ([]AgentWindow, error) {
 	return nil, nil
 }
 
+func (f *recordingLauncher) ListProcesses() ([]AgentProcess, error) {
+	return nil, nil
+}
+
 func (f *recordingLauncher) ListClients(string) ([]string, error) {
 	return nil, nil
 }

@@ -81,11 +81,24 @@ type WindowRequest struct {
 	Command    string
 }
 
+type AgentPane struct {
+	Pid int
+	Tty string
+}
+
 type AgentWindow struct {
 	Session    string
 	WindowId   string
 	WindowName string
 	Dead       bool
+	Panes      []AgentPane
+}
+
+type AgentProcess struct {
+	Pid  int
+	Ppid int
+	Tty  string
+	Args string
 }
 
 type Launcher interface {
@@ -93,6 +106,7 @@ type Launcher interface {
 	ListSessions(tmuxPath string) ([]Session, error)
 	NewWindow(req WindowRequest) (string, error)
 	ListWindows(tmuxPath string) ([]AgentWindow, error)
+	ListProcesses() ([]AgentProcess, error)
 	ListClients(tmuxPath string) ([]string, error)
 	SelectWindow(tmuxPath, session, windowId string) error
 	SwitchClient(tmuxPath, client, session string) error

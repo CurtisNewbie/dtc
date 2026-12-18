@@ -46,9 +46,47 @@ func ShowAgent(rail miso.Rail, db *gorm.DB, ticketId string, launcher Launcher, 
 	if err != nil {
 		return ShowResult{}, err
 	}
-	if !attached {
+	if attached {
+		return showStoredAgent(rail, db, id, spawn, launcher, terminal, checker)
+	}
+	sessionId, err := ticket.FindRemarkAgentSession(rail, db, id)
+	if err != nil {
+		return ShowResult{}, err
+	}
+	if sessionId == "" {
 		return ShowResult{}, codedErr(ErrCodeAgentNotAttached, "Ticket %s has no Agent Attachment", id)
 	}
+	state, ok := checker.remark(sessionId)
+	if !ok || !state.Running {
+		return ShowResult{}, codedErr(ErrCodeAgentNotRunning, "Agent for ticket %s is not running", id)
+	}
+	if state.TmuxSession != "" && state.TmuxWindowId != "" {
+		tmuxPath, err := launcher.ResolveBinary("tmux")
+		if err != nil {
+			return ShowResult{}, codedWrapErr(ErrCodeAgentShowFailed, err, "tmux is unavailable: %v", err)
+		}
+		windows, err := launcher.ListWindows(tmuxPath)
+		if err != nil {
+			return ShowResult{}, codedWrapErr(ErrCodeAgentShowFailed, err, "Failed to list tmux windows: %v", err)
+		}
+		if !liveWindowKeys(windows)[windowKey(state.TmuxSession, state.TmuxWindowId)] {
+			if err := checker.MarkRemarkStopped(rail, db, sessionId); err != nil {
+				rail.Warnf("Failed to mark remark Agent Attachment %s stopped: %v", sessionId, err)
+			}
+			return ShowResult{}, codedErr(ErrCodeAgentNotRunning, "Agent for ticket %s is not running", id)
+		}
+		return showTmuxTarget(tmuxPath, state.TmuxSession, state.TmuxWindowId, launcher, terminal)
+	}
+	if state.Tty == "" {
+		return ShowResult{}, codedErr(ErrCodeAgentShowFailed, "Agent for ticket %s has no terminal to show", id)
+	}
+	if err := terminal.ActivateClient(state.Tty); err != nil {
+		return ShowResult{}, codedWrapErr(ErrCodeAgentShowFailed, err, "Failed to activate terminal app: %v", err)
+	}
+	return ShowResult{Action: ActionTerminal}, nil
+}
+
+func showStoredAgent(rail miso.Rail, db *gorm.DB, id string, spawn ticket.AgentSpawn, launcher Launcher, terminal TerminalLauncher, checker *Checker) (ShowResult, error) {
 	tmuxPath, err := launcher.ResolveBinary("tmux")
 	if err != nil {
 		return ShowResult{}, codedWrapErr(ErrCodeAgentShowFailed, err, "tmux is unavailable: %v", err)
@@ -66,16 +104,20 @@ func ShowAgent(rail miso.Rail, db *gorm.DB, ticketId string, launcher Launcher, 
 		}
 		return ShowResult{}, codedErr(ErrCodeAgentNotRunning, "Agent for ticket %s is not running", id)
 	}
+	return showTmuxTarget(tmuxPath, spawn.TmuxSession, spawn.TmuxWindowId, launcher, terminal)
+}
+
+func showTmuxTarget(tmuxPath, session, windowId string, launcher Launcher, terminal TerminalLauncher) (ShowResult, error) {
 	clients, err := launcher.ListClients(tmuxPath)
 	if err != nil {
 		return ShowResult{}, codedWrapErr(ErrCodeAgentShowFailed, err, "Failed to list tmux clients: %v", err)
 	}
 	if len(clients) > 0 {
-		if err := launcher.SelectWindow(tmuxPath, spawn.TmuxSession, spawn.TmuxWindowId); err != nil {
+		if err := launcher.SelectWindow(tmuxPath, session, windowId); err != nil {
 			return ShowResult{}, codedWrapErr(ErrCodeAgentShowFailed, err, "Failed to select tmux window: %v", err)
 		}
 		for _, client := range clients {
-			if err := launcher.SwitchClient(tmuxPath, client, spawn.TmuxSession); err != nil {
+			if err := launcher.SwitchClient(tmuxPath, client, session); err != nil {
 				return ShowResult{}, codedWrapErr(ErrCodeAgentShowFailed, err, "Failed to switch tmux client: %v", err)
 			}
 		}
@@ -86,7 +128,7 @@ func ShowAgent(rail miso.Rail, db *gorm.DB, ticketId string, launcher Launcher, 
 		}
 		return ShowResult{Action: ActionTmux}, nil
 	}
-	if err := terminal.OpenTerminal(tmuxPath, spawn.TmuxSession, spawn.TmuxWindowId); err != nil {
+	if err := terminal.OpenTerminal(tmuxPath, session, windowId); err != nil {
 		return ShowResult{}, codedWrapErr(ErrCodeAgentShowFailed, err, "Failed to open Terminal: %v", err)
 	}
 	return ShowResult{Action: ActionTerminal}, nil
@@ -103,12 +145,30 @@ func ListTickets(rail miso.Rail, db *gorm.DB, p ticket.ListParam, deleted bool, 
 	if err != nil {
 		return ticket.ListResult{}, err
 	}
-	if checker == nil {
-		return res, nil
-	}
 	for i := range res.Tickets {
-		if res.Tickets[i].AgentAttachment != nil && res.Tickets[i].AgentSpawnId != "" {
-			res.Tickets[i].AgentAttachment.Running = checker.Running(res.Tickets[i].AgentSpawnId)
+		entry := &res.Tickets[i]
+		if entry.AgentAttachment != nil && entry.AgentSpawnId != "" {
+			if checker != nil {
+				entry.AgentAttachment.Running = checker.Running(entry.AgentSpawnId)
+			}
+			continue
+		}
+		if deleted || entry.Status != ticket.StatusFollowed || entry.AgentSpawnId != "" || entry.AgentAttachment != nil {
+			continue
+		}
+		sessionId := ticket.RemarkSessionId(entry.FollowedRemark)
+		if sessionId == "" {
+			continue
+		}
+		var state remarkAgentState
+		if checker != nil {
+			state, _ = checker.remark(sessionId)
+		}
+		entry.AgentAttachment = &ticket.AgentAttachment{
+			Agent:       AgentOpencode,
+			TmuxSession: state.TmuxSession,
+			TmuxWindow:  state.TmuxWindowName,
+			Running:     state.Running,
 		}
 	}
 	return res, nil
@@ -126,13 +186,26 @@ func GetAgentAttachment(rail miso.Rail, db *gorm.DB, ticketId string, checker *C
 	if err != nil {
 		return nil, err
 	}
-	if !attached {
+	if attached {
+		return &ticket.AgentAttachment{
+			Agent:       spawn.Agent,
+			TmuxSession: spawn.TmuxSession,
+			TmuxWindow:  spawn.TmuxWindowName,
+			Running:     checker.Running(spawn.RecordId),
+		}, nil
+	}
+	sessionId, err := ticket.FindRemarkAgentSession(rail, db, id)
+	if err != nil {
+		return nil, err
+	}
+	if sessionId == "" {
 		return nil, nil
 	}
+	state, _ := checker.remark(sessionId)
 	return &ticket.AgentAttachment{
-		Agent:       spawn.Agent,
-		TmuxSession: spawn.TmuxSession,
-		TmuxWindow:  spawn.TmuxWindowName,
-		Running:     checker.Running(spawn.RecordId),
+		Agent:       AgentOpencode,
+		TmuxSession: state.TmuxSession,
+		TmuxWindow:  state.TmuxWindowName,
+		Running:     state.Running,
 	}, nil
 }
