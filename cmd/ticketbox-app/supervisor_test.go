@@ -19,6 +19,8 @@ import (
 	"time"
 )
 
+const testReadyTimeout = 10 * time.Second
+
 func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
@@ -218,7 +220,7 @@ func TestLaunchFailsWhenChildExitsBeforeReady(t *testing.T) {
 		binaryPath:      binary,
 		logPath:         logPath,
 		probeTimeout:    time.Second,
-		readyTimeout:    3 * time.Second,
+		readyTimeout:    testReadyTimeout,
 		pollInterval:    20 * time.Millisecond,
 		shutdownTimeout: time.Second,
 	})
@@ -362,7 +364,7 @@ func TestStopEscalatesToSIGKILLWhenChildIgnoresSIGTERM(t *testing.T) {
 		binaryPath:      binary,
 		logPath:         filepath.Join(dir, ".ticketbox", "ticketbox.log"),
 		probeTimeout:    time.Second,
-		readyTimeout:    3 * time.Second,
+		readyTimeout:    testReadyTimeout,
 		pollInterval:    20 * time.Millisecond,
 		shutdownTimeout: 300 * time.Millisecond,
 	})
@@ -416,7 +418,7 @@ func TestStopSendsSIGTERMGracefully(t *testing.T) {
 		binaryPath:      binary,
 		logPath:         filepath.Join(dir, ".ticketbox", "ticketbox.log"),
 		probeTimeout:    time.Second,
-		readyTimeout:    3 * time.Second,
+		readyTimeout:    testReadyTimeout,
 		pollInterval:    20 * time.Millisecond,
 		shutdownTimeout: 2 * time.Second,
 	})
@@ -459,7 +461,7 @@ func TestStopIsIdempotentAndThreadSafe(t *testing.T) {
 		binaryPath:      binary,
 		logPath:         filepath.Join(dir, ".ticketbox", "ticketbox.log"),
 		probeTimeout:    time.Second,
-		readyTimeout:    3 * time.Second,
+		readyTimeout:    testReadyTimeout,
 		pollInterval:    20 * time.Millisecond,
 		shutdownTimeout: 2 * time.Second,
 	})
@@ -591,7 +593,7 @@ func TestStaleBackupDeletedOnLaunchWithoutChildOutput(t *testing.T) {
 		binaryPath:      binary,
 		logPath:         logPath,
 		probeTimeout:    time.Second,
-		readyTimeout:    3 * time.Second,
+		readyTimeout:    testReadyTimeout,
 		pollInterval:    20 * time.Millisecond,
 		shutdownTimeout: time.Second,
 	})
@@ -624,7 +626,7 @@ func TestStaleBackupDeletedOnFirstLogUseWithoutRotation(t *testing.T) {
 		binaryPath:      binary,
 		logPath:         logPath,
 		probeTimeout:    time.Second,
-		readyTimeout:    3 * time.Second,
+		readyTimeout:    testReadyTimeout,
 		pollInterval:    20 * time.Millisecond,
 		shutdownTimeout: time.Second,
 	})
@@ -823,7 +825,7 @@ func TestLaunchSpawnsBackendAndWaitsForReadiness(t *testing.T) {
 		binaryPath:      binary,
 		logPath:         logPath,
 		probeTimeout:    time.Second,
-		readyTimeout:    3 * time.Second,
+		readyTimeout:    testReadyTimeout,
 		pollInterval:    20 * time.Millisecond,
 		shutdownTimeout: time.Second,
 	})

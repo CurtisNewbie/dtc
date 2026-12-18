@@ -43,6 +43,10 @@ go run .                # backend only: http://127.0.0.1:7788, frontend at /stat
 open bin/Ticketbox.app  # desktop app; starts bundled ticketbox and stops it on close
 ```
 
+Go 1.26.5 is installed at `/Users/photon/sdk/go1.26.5/bin`. When `go` is not on `PATH`, prefix
+commands — including commits, whose hook runs `./scripts/check.sh` — with
+`PATH="/Users/photon/sdk/go1.26.5/bin:$PATH"`.
+
 `Ticketbox.app` is the desktop app. On launch it starts its bundled ticketbox backend, which writes output to
 `~/.ticketbox/ticketbox.log` with rotation (10 MiB per file, at most 3 backups, backups older than 30 days
 deleted), and closing the app stops that backend. If `http://127.0.0.1:7788` already responds, the
