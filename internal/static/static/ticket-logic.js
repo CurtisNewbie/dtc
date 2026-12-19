@@ -303,6 +303,9 @@
         return;
       }
       var count = nonNegativeCount(entry.count);
+      if (count === 0) {
+        return;
+      }
       var label = typeof entry.label === 'string' && entry.label !== '' ? entry.label : entry.value;
       var presentation = sessionStatusPresentation(entry.value) || { tone: 'gray', icon: '', glyph: '', highlight: false };
       states.push({
@@ -312,7 +315,7 @@
         tone: presentation.tone,
         icon: presentation.icon,
         glyph: presentation.glyph,
-        highlight: presentation.highlight && count > 0,
+        highlight: presentation.highlight,
         accessibleLabel: label + ': ' + count
       });
     });

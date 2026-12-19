@@ -2057,7 +2057,7 @@ test('agentSummaryBarView keeps server order and labels, maps tone and icon, and
   ]);
 });
 
-test('agentSummaryBarView models the zero state and keeps all four zero counts', () => {
+test('agentSummaryBarView hides the entire bar when all four state counts are zero', () => {
   const data = {
     attached: 0,
     states: [
@@ -2067,32 +2067,56 @@ test('agentSummaryBarView models the zero state and keeps all four zero counts',
       { value: 'error', label: 'Error', count: 0 }
     ]
   };
-  const model = logic.agentSummaryBarView(logic.TAB_TICKETS, data);
-  assert.equal(model.attached, 0);
-  assert.equal(model.attachedLabel, '0 Agents Attached');
-  assert.equal(model.attachedCaption, 'Agents Attached');
-  assert.deepEqual(model.states.map((state) => [state.value, state.count, state.highlight]), [
-    ['waiting', 0, false],
-    ['working', 0, false],
-    ['idle', 0, false],
-    ['error', 0, false]
+  assert.equal(logic.agentSummaryBarView(logic.TAB_TICKETS, data), null);
+  assert.equal(logic.agentSummaryBarView(logic.TAB_TICKETS, Object.assign({}, data, { attached: 3 })), null);
+});
+
+test('agentSummaryBarView omits zero-count states and keeps non-zero states in server order with labels, tone and waiting highlight', () => {
+  const data = {
+    attached: 3,
+    states: [
+      { value: 'waiting', label: 'Waiting for Confirmation', count: 0 },
+      { value: 'working', label: 'Working', count: 2 },
+      { value: 'idle', label: 'Idle', count: 0 },
+      { value: 'error', label: 'Error', count: 1 }
+    ]
+  };
+  assert.deepEqual(logic.agentSummaryBarView(logic.TAB_TICKETS, data), {
+    attached: 3,
+    attachedLabel: '3 Agents Attached',
+    attachedCaption: 'Agents Attached',
+    states: [
+      { value: 'working', label: 'Working', count: 2, tone: 'working', icon: 'spinner', glyph: '', highlight: false, accessibleLabel: 'Working: 2' },
+      { value: 'error', label: 'Error', count: 1, tone: 'error', icon: 'cross', glyph: '\u00d7', highlight: false, accessibleLabel: 'Error: 1' }
+    ]
+  });
+  const waitingOnly = {
+    attached: 2,
+    states: [
+      { value: 'waiting', label: 'Waiting for Confirmation', count: 2 },
+      { value: 'working', label: 'Working', count: 0 },
+      { value: 'idle', label: 'Idle', count: 0 },
+      { value: 'error', label: 'Error', count: 0 }
+    ]
+  };
+  assert.deepEqual(logic.agentSummaryBarView(logic.TAB_TICKETS, waitingOnly).states, [
+    { value: 'waiting', label: 'Waiting for Confirmation', count: 2, tone: 'waiting', icon: 'alert', glyph: '!', highlight: true, accessibleLabel: 'Waiting for Confirmation: 2' }
   ]);
 });
 
-test('agentSummaryBarView degrades malformed counts and labels without dropping server entries', () => {
+test('agentSummaryBarView omits malformed and non-positive counts while keeping non-zero server entries', () => {
   const model = logic.agentSummaryBarView(logic.TAB_TICKETS, {
     attached: -3,
     states: [
       { value: 'waiting', label: '', count: -1 },
       { value: 'working', label: 'Working', count: '2' },
+      { value: 'idle', label: 'Idle', count: 0 },
       { value: 'mystery', label: 'Mystery', count: 4 },
       null
     ]
   });
   assert.equal(model.attached, 0);
   assert.deepEqual(model.states.map((state) => [state.value, state.label, state.count, state.tone, state.icon]), [
-    ['waiting', 'waiting', 0, 'waiting', 'alert'],
-    ['working', 'Working', 0, 'working', 'spinner'],
     ['mystery', 'Mystery', 4, 'gray', '']
   ]);
 });
