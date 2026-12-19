@@ -52,6 +52,9 @@ commands — including commits, whose hook runs `./scripts/check.sh` — with
 deleted), and closing the app stops that backend. If `http://127.0.0.1:7788` already responds, the
 app shows a local error page naming the URL instead of starting a second backend.
 
+After merging a change into `main`, install the new build and restart the desktop app so the user can
+review it: quit Ticketbox, run `./scripts/install.sh`, then `open /Applications/Ticketbox.app`.
+
 To check the embedded frontend in a browser against isolated data, build first (`go build -o <tmp>/ticketbox .`; `go run .`
 with an overridden `HOME` tries to download the Go toolchain there), then run
 `HOME=<tmp> MISO_SERVER_PORT=17788 MISO_TICKETBOX_OPEN_URL=false <tmp>/ticketbox`; its SQLite file is
