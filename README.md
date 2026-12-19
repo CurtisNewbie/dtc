@@ -3,8 +3,11 @@
 ticketbox — a local ticket box.
 
 A ticket records an idea together with the approach already decided for working on it, so the idea
-is not lost. Tickets are stored in a local SQLite database (`~/.ticketbox/ticketbox.db`); the service listens on
-`127.0.0.1:7788` only. An agent can read tickets, update them and append comments on request.
+is not lost. Tickets are stored in a local SQLite database (`~/.ticketbox/ticketbox.db`). The bundled
+config makes the server listen on `0.0.0.0:7788`, and the desktop app opens
+`http://127.0.0.1:7788`. Loopback requests need no credentials, and requests from other devices get
+`401` until Remote access is turned on. An agent can read tickets, update them and append comments on
+request.
 
 The app manages saved Home Options that autocomplete the free-text Home field on Tickets, alongside
 the Tickets and Deleted tabs.
@@ -54,6 +57,22 @@ page names that log file.
 
 `Ticketbox.app` is built and ad-hoc signed for local use only. There is no Developer ID signing,
 notarization, or DMG packaging.
+
+## Remote access
+
+The Remote access switch is in the Remote tab of the desktop app and is off by default. While it is
+off, only loopback requests are accepted. Requests from other devices get `401`, every Remote Session
+is revoked, and the active One-time Link is invalidated.
+
+Turn the switch on to allow access from other devices on the same local network. The Remote tab then
+shows a One-time Link as a QR code and a copyable URL. Opening the link on a phone within its
+two-minute lifetime creates a 24-hour Remote Session, and the link stops working. Remote devices can
+read and update tickets, while the Remote tab and session management stay local only. Remote Sessions
+use an HttpOnly cookie and can be signed out on the remote device or revoked from the local Remote
+tab. Turning the switch off revokes every Remote Session and clears the active One-time Link.
+
+Remote access uses plain HTTP on a trusted local network, without TLS. Do not expose the port to an
+untrusted network unless a TLS-terminating proxy or tunnel sits in front of it.
 
 ## Data
 
