@@ -1,0 +1,369 @@
+// Seam: web HTTP handlers — GET /ticket/agent-summary, additive Agent Attachment session
+// status fields in /ticket/list and /ticket/attachment, and the agent-attachments-changed SSE
+// event on session status change over the miso gin router.
+package web
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/CurtisNewbie/ticketbox/internal/spawn"
+	"github.com/CurtisNewbie/ticketbox/internal/ticket"
+	"github.com/curtisnewbie/miso/miso"
+	"github.com/gin-gonic/gin"
+)
+
+type webFakeOpenCodeSession struct {
+	ID        string
+	ParentID  string
+	Outcome   string
+	Directory string
+	HasParent bool
+}
+
+type webFakeOpenCode struct {
+	mu              sync.Mutex
+	server          *httptest.Server
+	password        string
+	sessions        []webFakeOpenCodeSession
+	active          []string
+	formItems       map[string][]string
+	permissionItems map[string][]string
+	requests        int
+}
+
+func newWebFakeOpenCode(t *testing.T) *webFakeOpenCode {
+	t.Helper()
+	f := &webFakeOpenCode{
+		password:        "web-secret",
+		formItems:       map[string][]string{},
+		permissionItems: map[string][]string{},
+	}
+	f.server = httptest.NewServer(http.HandlerFunc(f.serveHTTP))
+	t.Cleanup(f.server.Close)
+	return f
+}
+
+func (f *webFakeOpenCode) serveHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	f.requests++
+	username, password, ok := r.BasicAuth()
+	if !ok || username != "opencode" || password != f.password {
+		f.mu.Unlock()
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	dir := r.URL.Query().Get("location[directory]")
+	sessions := append([]webFakeOpenCodeSession(nil), f.sessions...)
+	active := append([]string(nil), f.active...)
+	formItems := append([]string(nil), f.formItems[dir]...)
+	permissionItems := append([]string(nil), f.permissionItems[dir]...)
+	f.mu.Unlock()
+
+	w.Header().Set("Content-Type", "application/json")
+	switch r.URL.Path {
+	case "/api/info":
+		_, _ = w.Write([]byte(`{}`))
+	case "/api/session":
+		data := make([]map[string]any, 0, len(sessions))
+		for _, s := range sessions {
+			item := map[string]any{
+				"id":       s.ID,
+				"outcome":  s.Outcome,
+				"location": map[string]any{"directory": s.Directory},
+			}
+			if s.HasParent {
+				item["parentID"] = s.ParentID
+			}
+			data = append(data, item)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+	case "/api/session/active":
+		data := make(map[string]any, len(active))
+		for _, id := range active {
+			data[id] = true
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+	case "/api/form":
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": webPendingPayload(formItems)})
+	case "/api/permission/request":
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": webPendingPayload(permissionItems)})
+	default:
+		w.WriteHeader(http.StatusNotFound)
+	}
+}
+
+func webPendingPayload(ids []string) []map[string]any {
+	items := make([]map[string]any, 0, len(ids))
+	for _, id := range ids {
+		items = append(items, map[string]any{"sessionID": id})
+	}
+	return items
+}
+
+func (f *webFakeOpenCode) set(fn func(*webFakeOpenCode)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	fn(f)
+}
+
+func installWebServiceFile(t *testing.T, oc *webFakeOpenCode) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	path := filepath.Join(home, ".local", "state", "opencode", "service.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("mkdir service dir: %v", err)
+	}
+	payload, err := json.Marshal(map[string]any{"url": oc.server.URL, "password": oc.password, "pid": 4321})
+	if err != nil {
+		t.Fatalf("marshal service file: %v", err)
+	}
+	if err := os.WriteFile(path, payload, 0o600); err != nil {
+		t.Fatalf("write service file: %v", err)
+	}
+}
+
+func spawnOneForSession(t *testing.T, engine *gin.Engine, launcher *fakeLauncher, windowId string) (ticket.Entry, string) {
+	t.Helper()
+	launcher.windowId = windowId
+	tk := createSpawnTicket(t, engine, "ticketbox", ticket.StatusReady)
+	resp := spawnResult(t, engine, tk.RecordId)
+	if resp.Error {
+		t.Fatalf("spawn %s: %+v", windowId, resp)
+	}
+	return tk, resp.Data.SessionId
+}
+
+func TestAgentSummaryEndpointReturnsZerosWhenNothingAttached(t *testing.T) {
+	prepare(t)
+	engine := newRouter()
+	launcher := newFakeLauncher()
+	terminal := &fakeTerminal{}
+	withSpawnAgentRig(t, launcher, terminal)
+
+	resp := decodeResp[spawn.AgentSummary](t, serve(t, engine, http.MethodGet, "/ticket/agent-summary", ""))
+	if resp.Error {
+		t.Fatalf("GET /ticket/agent-summary: %+v", resp)
+	}
+	if resp.Data.Attached != 0 {
+		t.Fatalf("attached = %d, want 0", resp.Data.Attached)
+	}
+	want := []spawn.AgentSummaryState{
+		{Value: "waiting", Label: "Waiting for Confirmation", Count: 0},
+		{Value: "working", Label: "Working", Count: 0},
+		{Value: "idle", Label: "Idle", Count: 0},
+		{Value: "error", Label: "Error", Count: 0},
+	}
+	if !reflect.DeepEqual(resp.Data.States, want) {
+		t.Fatalf("states = %+v, want %+v", resp.Data.States, want)
+	}
+}
+
+func TestAttachmentResponsesCarrySessionStatusFieldsAdditively(t *testing.T) {
+	prepare(t)
+	engine := newRouter()
+	launcher := newFakeLauncher()
+	terminal := &fakeTerminal{}
+	withSpawnAgentRig(t, launcher, terminal)
+	oc := newWebFakeOpenCode(t)
+	installWebServiceFile(t, oc)
+	createSpawnHomeOption(t, engine, "ticketbox", t.TempDir(), "")
+	launcher.sessions = []spawn.Session{{Name: "dev", Activity: 1}}
+	launcher.agentWindows = []spawn.AgentWindow{{Session: "dev", WindowId: "@7", WindowName: "ticketbox-t"}}
+	tk, sessionId := spawnOneForSession(t, engine, launcher, "@7")
+	if err := spawnChecker.Check(miso.EmptyRail(), testDB, launcher); err != nil {
+		t.Fatalf("checker check: %v", err)
+	}
+	oc.set(func(f *webFakeOpenCode) {
+		f.sessions = []webFakeOpenCodeSession{{ID: sessionId, Directory: "/web-dir"}}
+		f.formItems["/web-dir"] = []string{sessionId}
+	})
+	if err := spawnChecker.CheckSessionStatus(miso.EmptyRail(), testDB); err != nil {
+		t.Fatalf("CheckSessionStatus: %v", err)
+	}
+
+	rawList := serve(t, engine, http.MethodGet, "/ticket/list", "")
+	for _, want := range []string{`"sessionStatus":"waiting"`, `"sessionStatusLabel":"Waiting for Confirmation"`} {
+		if !strings.Contains(rawList.Body.String(), want) {
+			t.Fatalf("list body = %s, want %s", rawList.Body.String(), want)
+		}
+	}
+	list := decodeResp[ListTicketRes](t, rawList)
+	if list.Error {
+		t.Fatalf("list: %+v", list)
+	}
+	var got *ticket.AgentAttachment
+	for _, entry := range list.Data.Tickets {
+		if entry.RecordId == tk.RecordId {
+			got = entry.AgentAttachment
+		}
+	}
+	if got == nil {
+		t.Fatal("list agentAttachment = nil")
+	}
+	if got.Agent != "opencode" || got.TmuxSession != "dev" || got.TmuxWindow != "ticketbox-t" || !got.Running ||
+		got.SessionStatus != "waiting" || got.SessionStatusLabel != "Waiting for Confirmation" {
+		t.Fatalf("list attachment = %+v, want existing fields plus waiting status", got)
+	}
+	rawAttachment := serve(t, engine, http.MethodGet, "/ticket/attachment?id="+tk.RecordId, "")
+	attachmentResp := decodeResp[ticketAttachmentData](t, rawAttachment)
+	if attachmentResp.Error || attachmentResp.Data.AgentAttachment == nil {
+		t.Fatalf("attachment response = %+v, want attachment", attachmentResp)
+	}
+	att := attachmentResp.Data.AgentAttachment
+	if att.Agent != "opencode" || att.TmuxSession != "dev" || att.TmuxWindow != "ticketbox-t" || !att.Running ||
+		att.SessionStatus != "waiting" || att.SessionStatusLabel != "Waiting for Confirmation" {
+		t.Fatalf("attachment = %+v, want existing fields plus waiting status", att)
+	}
+
+	launcher.agentWindows = nil
+	if err := spawnChecker.Check(miso.EmptyRail(), testDB, launcher); err != nil {
+		t.Fatalf("checker check stopped: %v", err)
+	}
+	if err := spawnChecker.CheckSessionStatus(miso.EmptyRail(), testDB); err != nil {
+		t.Fatalf("CheckSessionStatus stopped: %v", err)
+	}
+	rawStopped := serve(t, engine, http.MethodGet, "/ticket/attachment?id="+tk.RecordId, "")
+	for _, want := range []string{`"sessionStatus":""`, `"sessionStatusLabel":""`} {
+		if !strings.Contains(rawStopped.Body.String(), want) {
+			t.Fatalf("stopped attachment body = %s, want %s", rawStopped.Body.String(), want)
+		}
+	}
+	stopped := decodeResp[ticketAttachmentData](t, rawStopped)
+	att = stopped.Data.AgentAttachment
+	if att == nil || att.Running || att.SessionStatus != "" || att.SessionStatusLabel != "" ||
+		att.Agent != "opencode" || att.TmuxSession != "dev" || att.TmuxWindow != "ticketbox-t" {
+		t.Fatalf("stopped attachment = %+v, want existing fields with running false and empty status", att)
+	}
+}
+
+func TestAgentSummaryEndpointCountsWholeBoxDistinctRunningKnownAgents(t *testing.T) {
+	prepare(t)
+	engine := newRouter()
+	launcher := newFakeLauncher()
+	terminal := &fakeTerminal{}
+	withSpawnAgentRig(t, launcher, terminal)
+	oc := newWebFakeOpenCode(t)
+	installWebServiceFile(t, oc)
+	createSpawnHomeOption(t, engine, "ticketbox", t.TempDir(), "")
+	launcher.sessions = []spawn.Session{{Name: "dev", Activity: 1}}
+
+	firstBatch := createSpawnTicket(t, engine, "ticketbox", ticket.StatusReady)
+	secondBatch := createSpawnTicket(t, engine, "ticketbox", ticket.StatusReady)
+	launcher.windowId = "@1"
+	batchResp := spawnIdsBody(t, engine, []string{firstBatch.RecordId, secondBatch.RecordId}, "opencode")
+	if batchResp.Error {
+		t.Fatalf("spawn batch: %+v", batchResp)
+	}
+	batchSession := batchResp.Data.SessionId
+	_, waitSession := spawnOneForSession(t, engine, launcher, "@2")
+	_, errSession := spawnOneForSession(t, engine, launcher, "@3")
+	_, offSession := spawnOneForSession(t, engine, launcher, "@4")
+	spawnOneForSession(t, engine, launcher, "@5")
+
+	remarkIdle := createSpawnTicket(t, engine, "ticketbox", ticket.StatusReady)
+	if resp := postStatusRemark(t, engine, remarkIdle.RecordId, ticket.StatusFollowed, "session=ses_web_idle"); resp.Error {
+		t.Fatalf("remark idle: %+v", resp)
+	}
+	remarkDup := createSpawnTicket(t, engine, "ticketbox", ticket.StatusReady)
+	if resp := postStatusRemark(t, engine, remarkDup.RecordId, ticket.StatusFollowed, "session="+batchSession); resp.Error {
+		t.Fatalf("remark duplicate: %+v", resp)
+	}
+	deletedTk := createSpawnTicket(t, engine, "ticketbox", ticket.StatusReady)
+	if resp := postStatusRemark(t, engine, deletedTk.RecordId, ticket.StatusFollowed, "session=ses_web_deleted"); resp.Error {
+		t.Fatalf("remark deleted: %+v", resp)
+	}
+	if resp := postID(t, engine, "/ticket/delete", deletedTk.RecordId); resp.Error {
+		t.Fatalf("delete remark ticket: %+v", resp)
+	}
+
+	launcher.agentWindows = []spawn.AgentWindow{
+		{Session: "dev", WindowId: "@1", WindowName: "win"},
+		{Session: "dev", WindowId: "@2", WindowName: "win"},
+		{Session: "dev", WindowId: "@3", WindowName: "win"},
+		{Session: "dev", WindowId: "@5", WindowName: "win"},
+	}
+	launcher.processes = []spawn.AgentProcess{
+		{Pid: 701, Ppid: 1, Tty: "ttys001", Args: "opencode --session " + batchSession},
+		{Pid: 702, Ppid: 1, Tty: "ttys002", Args: "opencode --session ses_web_idle"},
+		{Pid: 703, Ppid: 1, Tty: "ttys003", Args: "opencode --session ses_web_deleted"},
+	}
+	if err := spawnChecker.Check(miso.EmptyRail(), testDB, launcher); err != nil {
+		t.Fatalf("checker check: %v", err)
+	}
+	oc.set(func(f *webFakeOpenCode) {
+		f.sessions = []webFakeOpenCodeSession{
+			{ID: batchSession, Directory: "/dir-batch"},
+			{ID: waitSession, Directory: "/dir-wait"},
+			{ID: errSession, Outcome: "failed", Directory: "/dir-err"},
+			{ID: offSession, Directory: "/dir-off"},
+			{ID: "ses_web_idle", Directory: "/dir-idle"},
+			{ID: "ses_web_deleted", Directory: "/dir-deleted"},
+		}
+		f.active = []string{batchSession, offSession, "ses_web_deleted"}
+		f.formItems["/dir-wait"] = []string{waitSession}
+	})
+	if err := spawnChecker.CheckSessionStatus(miso.EmptyRail(), testDB); err != nil {
+		t.Fatalf("CheckSessionStatus: %v", err)
+	}
+
+	resp := decodeResp[spawn.AgentSummary](t, serve(t, engine, http.MethodGet, "/ticket/agent-summary", ""))
+	if resp.Error {
+		t.Fatalf("GET /ticket/agent-summary: %+v", resp)
+	}
+	if resp.Data.Attached != 4 {
+		t.Fatalf("attached = %d, want 4", resp.Data.Attached)
+	}
+	want := []spawn.AgentSummaryState{
+		{Value: "waiting", Label: "Waiting for Confirmation", Count: 1},
+		{Value: "working", Label: "Working", Count: 1},
+		{Value: "idle", Label: "Idle", Count: 1},
+		{Value: "error", Label: "Error", Count: 1},
+	}
+	if !reflect.DeepEqual(resp.Data.States, want) {
+		t.Fatalf("states = %+v, want %+v", resp.Data.States, want)
+	}
+}
+
+func TestTicketEventsEmitsAgentAttachmentsChangedOnSessionStatusChange(t *testing.T) {
+	prepare(t)
+	engine := newRouter()
+	launcher := newFakeLauncher()
+	terminal := &fakeTerminal{}
+	withSpawnAgentRig(t, launcher, terminal)
+	oc := newWebFakeOpenCode(t)
+	installWebServiceFile(t, oc)
+	createSpawnHomeOption(t, engine, "ticketbox", t.TempDir(), "")
+	launcher.sessions = []spawn.Session{{Name: "dev", Activity: 1}}
+	launcher.agentWindows = []spawn.AgentWindow{{Session: "dev", WindowId: "@7", WindowName: "ticketbox-t"}}
+	tk, sessionId := spawnOneForSession(t, engine, launcher, "@7")
+	if err := spawnChecker.Check(miso.EmptyRail(), testDB, launcher); err != nil {
+		t.Fatalf("checker check: %v", err)
+	}
+	oc.set(func(f *webFakeOpenCode) {
+		f.sessions = []webFakeOpenCodeSession{{ID: sessionId, Directory: "/dir-event"}}
+		f.active = []string{sessionId}
+	})
+	if err := spawnChecker.CheckSessionStatus(miso.EmptyRail(), testDB); err != nil {
+		t.Fatalf("working CheckSessionStatus: %v", err)
+	}
+	srv := newTicketServer(t)
+	sub := openTicketEvents(t, srv.URL)
+
+	oc.set(func(f *webFakeOpenCode) {
+		f.active = nil
+		f.sessions = []webFakeOpenCodeSession{{ID: sessionId, Outcome: "failed", Directory: "/dir-event"}}
+	})
+	if err := spawnChecker.CheckSessionStatus(miso.EmptyRail(), testDB); err != nil {
+		t.Fatalf("error CheckSessionStatus: %v", err)
+	}
+	expectAgentAttachmentsChanged(t, sub, []string{tk.RecordId})
+}

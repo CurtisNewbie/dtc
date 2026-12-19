@@ -266,6 +266,129 @@
     return parts.join(' \u00b7 ');
   }
 
+  var SESSION_STATUS_PRESENTATION = {
+    waiting: { tone: 'waiting', icon: 'alert', glyph: '!', highlight: true },
+    working: { tone: 'working', icon: 'spinner', glyph: '', highlight: false },
+    idle: { tone: 'idle', icon: 'dot', glyph: '', highlight: false },
+    error: { tone: 'error', icon: 'cross', glyph: '\u00d7', highlight: false }
+  };
+
+  function sessionStatusPresentation(value) {
+    if (typeof value !== 'string' || !Object.prototype.hasOwnProperty.call(SESSION_STATUS_PRESENTATION, value)) {
+      return null;
+    }
+    var presentation = SESSION_STATUS_PRESENTATION[value];
+    return {
+      tone: presentation.tone,
+      icon: presentation.icon,
+      glyph: presentation.glyph,
+      highlight: presentation.highlight
+    };
+  }
+
+  function nonNegativeCount(value) {
+    return typeof value === 'number' && isFinite(value) && value > 0 ? Math.floor(value) : 0;
+  }
+
+  function agentSummaryBarView(tab, data) {
+    if (tab !== TAB_TICKETS) {
+      return null;
+    }
+    if (!data || typeof data !== 'object' || !Array.isArray(data.states)) {
+      return null;
+    }
+    var states = [];
+    data.states.forEach(function (entry) {
+      if (!entry || typeof entry !== 'object' || typeof entry.value !== 'string' || entry.value === '') {
+        return;
+      }
+      var count = nonNegativeCount(entry.count);
+      var label = typeof entry.label === 'string' && entry.label !== '' ? entry.label : entry.value;
+      var presentation = sessionStatusPresentation(entry.value) || { tone: 'gray', icon: '', glyph: '', highlight: false };
+      states.push({
+        value: entry.value,
+        label: label,
+        count: count,
+        tone: presentation.tone,
+        icon: presentation.icon,
+        glyph: presentation.glyph,
+        highlight: presentation.highlight && count > 0,
+        accessibleLabel: label + ': ' + count
+      });
+    });
+    if (states.length === 0) {
+      return null;
+    }
+    var attached = nonNegativeCount(data.attached);
+    return {
+      attached: attached,
+      attachedLabel: attached + ' Agents Attached',
+      attachedCaption: 'Agents Attached',
+      states: states
+    };
+  }
+
+  async function loadAgentSummary(tab, loadSummary) {
+    if (tab !== TAB_TICKETS) {
+      return null;
+    }
+    try {
+      return await loadSummary();
+    } catch (err) {
+      console.warn('Failed to load Agent summary', err);
+      return null;
+    }
+  }
+
+  function agentSessionStatusView(attachment, deleted) {
+    if (deleted || !attachment || typeof attachment !== 'object' || attachment.running !== true) {
+      return {
+        visible: false,
+        kind: 'none',
+        value: '',
+        label: '',
+        tone: '',
+        icon: '',
+        glyph: '',
+        accessibleLabel: '',
+        tooltip: ''
+      };
+    }
+    var agent = typeof attachment.agent === 'string' ? attachment.agent : '';
+    var tmuxSession = typeof attachment.tmuxSession === 'string' ? attachment.tmuxSession : '';
+    var tmuxWindow = typeof attachment.tmuxWindow === 'string' ? attachment.tmuxWindow : '';
+    var baseTooltip = agentAttachmentTooltip(agent, tmuxSession, tmuxWindow);
+    var status = typeof attachment.sessionStatus === 'string' ? attachment.sessionStatus : '';
+    var presentation = sessionStatusPresentation(status);
+    if (!presentation) {
+      return {
+        visible: true,
+        kind: 'attached',
+        value: '',
+        label: 'Agent Attached',
+        tone: '',
+        icon: '',
+        glyph: '',
+        accessibleLabel: 'Agent Attached',
+        tooltip: baseTooltip
+      };
+    }
+    var label = typeof attachment.sessionStatusLabel === 'string' && attachment.sessionStatusLabel !== ''
+      ? attachment.sessionStatusLabel
+      : status;
+    return {
+      visible: true,
+      kind: 'pill',
+      value: status,
+      label: label,
+      tone: presentation.tone,
+      icon: presentation.icon,
+      glyph: presentation.glyph,
+      accessibleLabel: label,
+      tooltip: label + ' \u00b7 ' + baseTooltip
+    };
+  }
+
   function agentAttachmentView(attachment) {
     if (!attachment || typeof attachment !== 'object') {
       return {
@@ -275,7 +398,6 @@
         tmuxWindow: '',
         running: false,
         stateLabel: '',
-        indicatorLabel: '',
         tooltip: '',
         showButtonVisible: false
       };
@@ -284,14 +406,18 @@
     var agent = typeof attachment.agent === 'string' ? attachment.agent : '';
     var tmuxSession = typeof attachment.tmuxSession === 'string' ? attachment.tmuxSession : '';
     var tmuxWindow = typeof attachment.tmuxWindow === 'string' ? attachment.tmuxWindow : '';
+    var statusView = agentSessionStatusView(attachment, false);
+    var stateLabel = 'Not Running';
+    if (running) {
+      stateLabel = statusView.kind === 'pill' ? statusView.label : 'Status Unavailable';
+    }
     return {
       visible: true,
       agent: agent,
       tmuxSession: tmuxSession,
       tmuxWindow: tmuxWindow,
       running: running,
-      stateLabel: running ? 'Running' : 'Not Running',
-      indicatorLabel: running ? 'Agent Working' : 'Agent Attached',
+      stateLabel: stateLabel,
       tooltip: agentAttachmentTooltip(agent, tmuxSession, tmuxWindow),
       showButtonVisible: running
     };
@@ -476,10 +602,6 @@
     return { visible: n > 0, count: n };
   }
 
-  function agentWorking(attachment) {
-    return !!(attachment && typeof attachment === 'object' && attachment.running === true);
-  }
-
   function statusGroups(tickets, statuses) {
     var list = Array.isArray(tickets) ? tickets : [];
     var metadata = Array.isArray(statuses) ? statuses : [];
@@ -524,7 +646,8 @@
       if (column.key === COLUMN_KEY_TITLE) {
         cell.tooltip = titleTooltip(source.title, source.id);
         cell.unreadBadge = unreadBadgeView(deleted ? 0 : source.unreadCommentCount);
-        cell.agentWorking = deleted ? false : agentWorking(source.agentAttachment);
+        var statusView = agentSessionStatusView(source.agentAttachment, deleted);
+        cell.agentStatus = statusView.visible ? statusView : null;
       }
       return cell;
     });
@@ -1200,6 +1323,10 @@
     spawnRequestAction: spawnRequestAction,
     spawnPayload: spawnPayload,
     agentAttachmentView: agentAttachmentView,
+    sessionStatusPresentation: sessionStatusPresentation,
+    agentSummaryBarView: agentSummaryBarView,
+    loadAgentSummary: loadAgentSummary,
+    agentSessionStatusView: agentSessionStatusView,
     agentShowButtonState: agentShowButtonState,
     agentShowRequestAction: agentShowRequestAction,
     agentShowErrorMessage: agentShowErrorMessage,
@@ -1212,7 +1339,6 @@
     statusChangeOutcome: statusChangeOutcome,
     rowActions: rowActions,
     unreadBadgeView: unreadBadgeView,
-    agentWorking: agentWorking,
     statusGroups: statusGroups,
     titleTooltip: titleTooltip,
     ticketTableRow: ticketTableRow,

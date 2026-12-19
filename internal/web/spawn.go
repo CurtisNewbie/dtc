@@ -34,6 +34,12 @@ func ShowAgentTicket(inb *miso.Inbound, req TicketIDReq) (spawn.ShowResult, erro
 	return spawn.ShowAgent(inb.Rail(), sqlite.GetDB(), req.RecordId, spawnLauncher, spawnTerminal, spawnChecker)
 }
 
+// misoapi-http: GET /ticket/agent-summary
+// misoapi-desc: Summarize attached agents by session status across the ticket box
+func GetAgentSummary(inb *miso.Inbound) (spawn.AgentSummary, error) {
+	return spawnChecker.Summarize(inb.Rail(), sqlite.GetDB())
+}
+
 func StartAgentChecker(rail miso.Rail) func() {
 	return spawnChecker.Start(rail, sqlite.GetDB(), spawnLauncher)
 }

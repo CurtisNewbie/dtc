@@ -15,10 +15,12 @@ import (
 const TableAgentSpawn = "agent_spawn"
 
 type AgentAttachment struct {
-	Agent       string `json:"agent"`
-	TmuxSession string `json:"tmuxSession"`
-	TmuxWindow  string `json:"tmuxWindow"`
-	Running     bool   `json:"running"`
+	Agent              string `json:"agent"`
+	TmuxSession        string `json:"tmuxSession"`
+	TmuxWindow         string `json:"tmuxWindow"`
+	Running            bool   `json:"running"`
+	SessionStatus      string `json:"sessionStatus"`
+	SessionStatusLabel string `json:"sessionStatusLabel"`
 }
 
 type AgentSpawn struct {
@@ -119,6 +121,14 @@ func RecordAgentAttachments(rail miso.Rail, db *gorm.DB, p RecordAgentAttachment
 }
 
 func ListAttachedAgents(rail miso.Rail, db *gorm.DB) ([]AttachedAgent, error) {
+	return listAttachedAgents(rail, db, false)
+}
+
+func ListAttachedAgentsNonDeleted(rail miso.Rail, db *gorm.DB) ([]AttachedAgent, error) {
+	return listAttachedAgents(rail, db, true)
+}
+
+func listAttachedAgents(rail miso.Rail, db *gorm.DB, nonDeletedOnly bool) ([]AttachedAgent, error) {
 	type row struct {
 		RecordId       string    `gorm:"column:record_id"`
 		Agent          string    `gorm:"column:agent"`
@@ -130,10 +140,14 @@ func ListAttachedAgents(rail miso.Rail, db *gorm.DB) ([]AttachedAgent, error) {
 		TicketId       string    `gorm:"column:ticket_id"`
 	}
 	rows := make([]row, 0)
-	if _, err := dbquery.NewQuery(rail, db).
+	q := dbquery.NewQuery(rail, db).
 		Table(TableAgentSpawn + " spawn").
 		Select("spawn.record_id, spawn.agent, spawn.session_id, spawn.tmux_session, spawn.tmux_window_id, spawn.tmux_window_name, spawn.created_at, ticket.record_id AS ticket_id").
-		Joins("JOIN " + TableTicket + " ticket ON ticket.agent_spawn_id = spawn.record_id").
+		Joins("JOIN " + TableTicket + " ticket ON ticket.agent_spawn_id = spawn.record_id")
+	if nonDeletedOnly {
+		q = q.Eq("ticket.deleted", false)
+	}
+	if _, err := q.
 		Order("spawn.record_id").
 		Order("ticket.record_id").
 		Scan(&rows); err != nil {

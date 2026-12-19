@@ -15,16 +15,22 @@ import (
 const CheckInterval = 3 * time.Second
 
 type Checker struct {
-	mu           sync.RWMutex
-	checkMu      sync.Mutex
-	states       map[string]bool
-	remarkStates map[string]remarkAgentState
+	mu                   sync.RWMutex
+	checkMu              sync.Mutex
+	states               map[string]bool
+	remarkStates         map[string]remarkAgentState
+	sessionStatuses      map[string]string
+	spawnStatuses        map[string]string
+	sessionStatusTickets map[string][]string
 }
 
 func NewChecker() *Checker {
 	return &Checker{
-		states:       make(map[string]bool),
-		remarkStates: make(map[string]remarkAgentState),
+		states:               make(map[string]bool),
+		remarkStates:         make(map[string]remarkAgentState),
+		sessionStatuses:      make(map[string]string),
+		spawnStatuses:        make(map[string]string),
+		sessionStatusTickets: make(map[string][]string),
 	}
 }
 
@@ -207,7 +213,13 @@ func (c *Checker) Start(rail miso.Rail, db *gorm.DB, launcher Launcher) func() {
 	if err := c.Check(rail, db, launcher); err != nil {
 		rail.Warnf("Agent Attachment startup check failed: %v", err)
 	}
+	if err := c.checkSessionStatus(ctx, rail, db); err != nil {
+		rail.Warnf("Agent session status startup check failed: %v", err)
+	}
+	var wg sync.WaitGroup
+	wg.Add(2)
 	go func() {
+		defer wg.Done()
 		defer unsubscribe()
 		ticker := time.NewTicker(CheckInterval)
 		defer ticker.Stop()
@@ -229,7 +241,25 @@ func (c *Checker) Start(rail miso.Rail, db *gorm.DB, launcher Launcher) func() {
 			}
 		}
 	}()
-	return cancel
+	go func() {
+		defer wg.Done()
+		ticker := time.NewTicker(SessionStatusCheckInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if err := c.checkSessionStatus(ctx, rail, db); err != nil {
+					rail.Warnf("Agent session status check failed: %v", err)
+				}
+			}
+		}
+	}()
+	return func() {
+		cancel()
+		wg.Wait()
+	}
 }
 
 func windowKey(session, windowId string) string {

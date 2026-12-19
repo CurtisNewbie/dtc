@@ -150,6 +150,7 @@ func ListTickets(rail miso.Rail, db *gorm.DB, p ticket.ListParam, deleted bool, 
 		if entry.AgentAttachment != nil && entry.AgentSpawnId != "" {
 			if checker != nil {
 				entry.AgentAttachment.Running = checker.Running(entry.AgentSpawnId)
+				applyAttachmentSessionStatus(entry.AgentAttachment, checker.spawnStatus(entry.AgentSpawnId))
 			}
 			continue
 		}
@@ -170,6 +171,9 @@ func ListTickets(rail miso.Rail, db *gorm.DB, p ticket.ListParam, deleted bool, 
 			TmuxWindow:  state.TmuxWindowName,
 			Running:     state.Running,
 		}
+		if checker != nil {
+			applyAttachmentSessionStatus(entry.AgentAttachment, checker.sessionStatus(sessionId))
+		}
 	}
 	return res, nil
 }
@@ -187,12 +191,14 @@ func GetAgentAttachment(rail miso.Rail, db *gorm.DB, ticketId string, checker *C
 		return nil, err
 	}
 	if attached {
-		return &ticket.AgentAttachment{
+		attachment := &ticket.AgentAttachment{
 			Agent:       spawn.Agent,
 			TmuxSession: spawn.TmuxSession,
 			TmuxWindow:  spawn.TmuxWindowName,
 			Running:     checker.Running(spawn.RecordId),
-		}, nil
+		}
+		applyAttachmentSessionStatus(attachment, checker.spawnStatus(spawn.RecordId))
+		return attachment, nil
 	}
 	sessionId, err := ticket.FindRemarkAgentSession(rail, db, id)
 	if err != nil {
@@ -202,10 +208,12 @@ func GetAgentAttachment(rail miso.Rail, db *gorm.DB, ticketId string, checker *C
 		return nil, nil
 	}
 	state, _ := checker.remark(sessionId)
-	return &ticket.AgentAttachment{
+	attachment := &ticket.AgentAttachment{
 		Agent:       AgentOpencode,
 		TmuxSession: state.TmuxSession,
 		TmuxWindow:  state.TmuxWindowName,
 		Running:     state.Running,
-	}, nil
+	}
+	applyAttachmentSessionStatus(attachment, checker.sessionStatus(sessionId))
+	return attachment, nil
 }

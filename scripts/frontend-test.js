@@ -88,7 +88,7 @@ test('embedded ticket table passes item.tooltip to cutCell and titleCell and the
   );
   assert.match(
     indexSource,
-    /if \(item\.kind === TicketboxTicketLogic\.CELL_KIND_TEXT\) \{\s*if \(item\.unreadBadge\) \{\s*return titleCell\(item\.value, item\.tooltip, item\.unreadBadge, item\.agentWorking\);\s*\}\s*return cutCell\(item\.value, item\.tooltip\);\s*\}/
+    /if \(item\.kind === TicketboxTicketLogic\.CELL_KIND_TEXT\) \{\s*if \(item\.unreadBadge\) \{\s*return titleCell\(item\.value, item\.tooltip, item\.unreadBadge, item\.agentStatus\);\s*\}\s*return cutCell\(item\.value, item\.tooltip\);\s*\}/
   );
   assert.match(
     indexSource,
@@ -96,7 +96,7 @@ test('embedded ticket table passes item.tooltip to cutCell and titleCell and the
   );
   assert.match(
     indexSource,
-    /function titleCell\(text, tooltip, badge, agentWorking\) \{[\s\S]*?cell\.title = tooltip == null \? text : tooltip;[\s\S]*?\}/
+    /function titleCell\(text, tooltip, badge, agentStatus\) \{[\s\S]*?cell\.title = tooltip == null \? text : tooltip;[\s\S]*?\}/
   );
 });
 
@@ -610,7 +610,7 @@ test('ticket table rows map updatedAt to the Updated At cell and omit createdAt'
   };
   const expected = [
     { key: 'select', kind: logic.CELL_KIND_SELECT, value: null },
-    { key: 'title', kind: logic.CELL_KIND_TEXT, value: 'Title', tooltip: 'Title \u00b7 t-1', unreadBadge: { visible: false, count: 0 }, agentWorking: false },
+    { key: 'title', kind: logic.CELL_KIND_TEXT, value: 'Title', tooltip: 'Title \u00b7 t-1', unreadBadge: { visible: false, count: 0 }, agentStatus: null },
     { key: 'status', kind: logic.CELL_KIND_STATUS, value: 'draft' },
     { key: 'home', kind: logic.CELL_KIND_TEXT, value: 'ticketbox' },
     { key: 'updatedAt', kind: logic.CELL_KIND_TIME, value: 1700000060000 },
@@ -635,7 +635,7 @@ test('ticket table title tooltip appends the last 8 record id chars and leaves o
     value: 'Fix login bug',
     tooltip: 'Fix login bug \u00b7 6MMWX122',
     unreadBadge: { visible: false, count: 0 },
-    agentWorking: false
+    agentStatus: null
   });
   assert.deepEqual(row[2], { key: 'status', kind: logic.CELL_KIND_STATUS, value: 'draft' });
   assert.deepEqual(row[3], { key: 'home', kind: logic.CELL_KIND_TEXT, value: 'ticketbox' });
@@ -1456,7 +1456,7 @@ test('New Ticket uses a custom Status dropdown with a hidden value, while Edit T
   assert.match(editDialog, /<select id="t-status-select"/);
 });
 
-test('agentAttachmentView hides the section when absent and exposes details and Show Agent visibility', () => {
+test('agentAttachmentView hides the section when absent and exposes details, status and Show Agent visibility', () => {
   assert.deepEqual(logic.agentAttachmentView(null), {
     visible: false,
     agent: '',
@@ -1464,7 +1464,6 @@ test('agentAttachmentView hides the section when absent and exposes details and 
     tmuxWindow: '',
     running: false,
     stateLabel: '',
-    indicatorLabel: '',
     tooltip: '',
     showButtonVisible: false
   });
@@ -1480,8 +1479,7 @@ test('agentAttachmentView hides the section when absent and exposes details and 
     tmuxSession: 'dev',
     tmuxWindow: 'ticketbox-title',
     running: true,
-    stateLabel: 'Running',
-    indicatorLabel: 'Agent Working',
+    stateLabel: 'Status Unavailable',
     tooltip: 'opencode \u00b7 dev:ticketbox-title',
     showButtonVisible: true
   });
@@ -1497,15 +1495,29 @@ test('agentAttachmentView hides the section when absent and exposes details and 
     tmuxWindow: 'ticketbox-title',
     running: false,
     stateLabel: 'Not Running',
-    indicatorLabel: 'Agent Attached',
     tooltip: 'opencode \u00b7 dev:ticketbox-title',
     showButtonVisible: false
+  });
+  assert.deepEqual(logic.agentAttachmentView({
+    agent: 'opencode',
+    tmuxSession: 'dev',
+    tmuxWindow: 'ticketbox-title',
+    running: true,
+    sessionStatus: 'waiting',
+    sessionStatusLabel: 'Waiting for Confirmation'
+  }), {
+    visible: true,
+    agent: 'opencode',
+    tmuxSession: 'dev',
+    tmuxWindow: 'ticketbox-title',
+    running: true,
+    stateLabel: 'Waiting for Confirmation',
+    tooltip: 'opencode \u00b7 dev:ticketbox-title',
+    showButtonVisible: true
   });
 });
 
 test('agentAttachmentView joins only present tooltip parts', () => {
-  assert.equal(logic.agentAttachmentView({ running: true }).indicatorLabel, 'Agent Working');
-  assert.equal(logic.agentAttachmentView({ running: false }).indicatorLabel, 'Agent Attached');
   assert.equal(logic.agentAttachmentView({ agent: 'opencode' }).tooltip, 'opencode');
   assert.equal(logic.agentAttachmentView({ agent: 'opencode', tmuxSession: 'dev' }).tooltip, 'opencode \u00b7 dev');
   assert.equal(logic.agentAttachmentView({ agent: 'opencode', tmuxWindow: 'win' }).tooltip, 'opencode \u00b7 win');
@@ -1589,34 +1601,61 @@ test('ticket table Title cell carries unread badge visibility and count', () => 
   assert.deepEqual(logic.ticketTableRow(Object.assign({}, base, { unreadCommentCount: '2' }))[1].unreadBadge, { visible: false, count: 0 });
 });
 
-test('agentWorking and the Title cell expose running Agent Attachment state only for non-deleted rows', () => {
-  assert.equal(logic.agentWorking(null), false);
-  assert.equal(logic.agentWorking(undefined), false);
-  assert.equal(logic.agentWorking({}), false);
-  assert.equal(logic.agentWorking({ running: false }), false);
-  assert.equal(logic.agentWorking({ running: 'true' }), false);
-  assert.equal(logic.agentWorking({ running: true }), true);
+test('ticketTableRow exposes the Title cell Agent status pill only for running non-deleted attachments', () => {
   const base = { id: 't1', title: 'Title', status: 'followed', home: 'ticketbox', updatedAt: 1700000060000 };
-  assert.equal(logic.ticketTableRow(base)[1].agentWorking, false);
-  assert.equal(logic.ticketTableRow(Object.assign({}, base, { agentAttachment: {} }))[1].agentWorking, false);
-  assert.equal(logic.ticketTableRow(Object.assign({}, base, { agentAttachment: { running: false } }))[1].agentWorking, false);
-  assert.equal(logic.ticketTableRow(Object.assign({}, base, { agentAttachment: { running: true } }))[1].agentWorking, true);
-  assert.equal(logic.ticketTableRow(Object.assign({}, base, { agentAttachment: { running: true } }), true)[1].agentWorking, false);
+  assert.equal(logic.ticketTableRow(base)[1].agentStatus, null);
+  assert.equal(logic.ticketTableRow(Object.assign({}, base, {
+    agentAttachment: { running: false, sessionStatus: 'waiting', sessionStatusLabel: 'Waiting for Confirmation' }
+  }))[1].agentStatus, null);
+  assert.deepEqual(logic.ticketTableRow(Object.assign({}, base, {
+    agentAttachment: {
+      agent: 'opencode',
+      tmuxSession: 'dev',
+      tmuxWindow: 'win',
+      running: true,
+      sessionStatus: 'waiting',
+      sessionStatusLabel: 'Waiting for Confirmation'
+    }
+  }))[1].agentStatus, {
+    visible: true,
+    kind: 'pill',
+    value: 'waiting',
+    label: 'Waiting for Confirmation',
+    tone: 'waiting',
+    icon: 'alert',
+    glyph: '!',
+    accessibleLabel: 'Waiting for Confirmation',
+    tooltip: 'Waiting for Confirmation \u00b7 opencode \u00b7 dev:win'
+  });
+  const unknownRunning = logic.ticketTableRow(Object.assign({}, base, {
+    agentAttachment: { agent: 'opencode', running: true, sessionStatus: '', sessionStatusLabel: '' }
+  }))[1].agentStatus;
+  assert.equal(unknownRunning.kind, 'attached');
+  assert.equal(unknownRunning.label, 'Agent Attached');
+  assert.equal(unknownRunning.tone, '');
+  assert.equal(unknownRunning.icon, '');
+  assert.equal(logic.ticketTableRow(Object.assign({}, base, {
+    agentAttachment: { running: true, sessionStatus: 'working', sessionStatusLabel: 'Working' }
+  }), true)[1].agentStatus, null);
 });
 
-test('frontend shows a small rotating Agent working spinner in the Title cell and keeps it under reduced motion', () => {
+test('frontend styles the session state pill, its state tones and icons, and keeps the working spinner under reduced motion', () => {
   const index = fs.readFileSync(path.join(__dirname, '..', 'internal/static/static/index.htm'), 'utf8');
-  assert.match(index, /\.agent-spinner\s*\{[^}]*border-radius:\s*50%/);
-  assert.match(index, /\.agent-spinner\s*\{[^}]*animation:\s*agent-spinner/);
+  assert.match(index, /\.session-pill\s*\{[^}]*display:\s*inline-flex/);
+  assert.match(index, /\.session-pill\s*\{[^}]*border-radius:\s*999px/);
+  assert.match(index, /\.session-tone-waiting\s*\{[^}]*--session-bg:\s*var\(--session-waiting-bg\)/);
+  assert.match(index, /\.session-tone-working\s*\{[^}]*--session-bg:\s*var\(--status-blue-bg\)/);
+  assert.match(index, /\.session-tone-idle\s*\{[^}]*--session-bg:\s*var\(--status-green-bg\)/);
+  assert.match(index, /\.session-tone-error\s*\{[^}]*--session-bg:\s*var\(--status-red-bg\)/);
+  assert.match(index, /\.session-pill\.session-tone-waiting\s*\{[^}]*font-weight:\s*600/);
+  assert.match(index, /\.session-spinner\s*\{[^}]*border-radius:\s*50%/);
+  assert.match(index, /\.session-spinner\s*\{[^}]*animation:\s*agent-spinner/);
   assert.match(index, /@keyframes agent-spinner\s*\{[\s\S]*?rotate\(360deg\)/);
-  const reduced = index.match(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\n  \}/);
-  assert.ok(reduced, 'missing prefers-reduced-motion rule for agent spinner');
-  assert.match(reduced[0], /\.agent-spinner\s*\{[^}]*animation:\s*none/);
-  assert.equal(/\.agent-spinner\s*\{[^}]*display:\s*none/.test(index), false);
-  assert.match(index, /function agentSpinnerNode\(\) \{[\s\S]*?spinner\.className = 'agent-spinner';[\s\S]*?\}/);
-  assert.match(index, /if \(agentWorking\) \{\s*var spinner = agentSpinnerNode\(\);\s*spinner\.title = 'Agent working';\s*wrap\.appendChild\(spinner\);\s*\}/);
-  assert.match(index, /spinner\.setAttribute\('aria-label', 'Agent working'\)/);
-  assert.match(index, /spinner\.title = 'Agent working'/);
+  assert.match(index, /@media \(prefers-reduced-motion: reduce\) \{\s*\.session-spinner\s*\{[^}]*animation:\s*none/);
+  assert.match(index, /function agentSessionIconNode\(status\) \{[\s\S]*?status\.icon === 'spinner'[\s\S]*?status\.icon === 'dot'[\s\S]*?status\.glyph[\s\S]*?\}/);
+  assert.match(index, /function agentSessionPillNode\(status\) \{[\s\S]*?session-pill session-tone-/);
+  assert.match(index, /function agentAttachedNode\(status\) \{[\s\S]*?agent-attached/);
+  assert.match(index, /spinner\.setAttribute\('aria-hidden', 'true'\)/);
 });
 
 test('loadTicketComments loads Comments, renders them and only then marks the Ticket read', async () => {
@@ -1670,9 +1709,9 @@ test('frontend markup and wiring show the unread badge beside Title and mark Com
   assert.match(index, /\.title-cell\s*\{[^}]*display:\s*flex/);
   assert.match(index, /\.title-cell-text\s*\{[^}]*text-overflow:\s*ellipsis/);
   assert.match(index, /\.unread-badge\s*\{[^}]*border-radius:\s*999px/);
-  assert.match(index, /function titleCell\(text, tooltip, badge, agentWorking\) \{[\s\S]*?cell\.title = tooltip == null \? text : tooltip;[\s\S]*?\}/);
+  assert.match(index, /function titleCell\(text, tooltip, badge, agentStatus\) \{[\s\S]*?cell\.title = tooltip == null \? text : tooltip;[\s\S]*?\}/);
   assert.match(index, /circle\.className = 'unread-badge'/);
-  assert.match(index, /titleCell\(item\.value, item\.tooltip, item\.unreadBadge, item\.agentWorking\)/);
+  assert.match(index, /titleCell\(item\.value, item\.tooltip, item\.unreadBadge, item\.agentStatus\)/);
   assert.match(index, /TicketboxTicketLogic\.loadTicketComments\(/);
   assert.match(index, /postJson\('\/ticket\/comments\/read', \{ id: id \}\)/);
 });
@@ -1725,4 +1764,259 @@ test('frontend refreshes an open View dialog attachment from the Ticket Attachme
   assert.match(index, /requestData\('\/ticket\/attachment\?id=' \+ encodeURIComponent\(ticketId\)\)/);
   assert.match(index, /openedViewTicket\.agentAttachment = data && data\.agentAttachment \? data\.agentAttachment : null;/);
   assert.match(index, /loadViewAgentAttachment\(openedViewTicket\.id\)/);
+});
+
+test('sessionStatusPresentation maps each known session status to its tone, icon and highlight and rejects unknown values', () => {
+  assert.deepEqual(logic.sessionStatusPresentation('waiting'), { tone: 'waiting', icon: 'alert', glyph: '!', highlight: true });
+  assert.deepEqual(logic.sessionStatusPresentation('working'), { tone: 'working', icon: 'spinner', glyph: '', highlight: false });
+  assert.deepEqual(logic.sessionStatusPresentation('idle'), { tone: 'idle', icon: 'dot', glyph: '', highlight: false });
+  assert.deepEqual(logic.sessionStatusPresentation('error'), { tone: 'error', icon: 'cross', glyph: '\u00d7', highlight: false });
+  assert.equal(logic.sessionStatusPresentation(''), null);
+  assert.equal(logic.sessionStatusPresentation('confused'), null);
+  assert.equal(logic.sessionStatusPresentation(null), null);
+  assert.equal(logic.sessionStatusPresentation(undefined), null);
+});
+
+test('agentSummaryBarView is null outside the Tickets tab or for missing summary data', () => {
+  const data = {
+    attached: 2,
+    states: [
+      { value: 'waiting', label: 'Waiting for Confirmation', count: 1 },
+      { value: 'working', label: 'Working', count: 1 },
+      { value: 'idle', label: 'Idle', count: 0 },
+      { value: 'error', label: 'Error', count: 0 }
+    ]
+  };
+  assert.equal(logic.agentSummaryBarView(logic.TAB_DELETED, data), null);
+  assert.equal(logic.agentSummaryBarView(logic.TAB_HOMES, data), null);
+  assert.equal(logic.agentSummaryBarView(logic.TAB_TICKETS, null), null);
+  assert.equal(logic.agentSummaryBarView(logic.TAB_TICKETS, {}), null);
+  assert.equal(logic.agentSummaryBarView(logic.TAB_TICKETS, { attached: 0, states: [] }), null);
+});
+
+test('agentSummaryBarView keeps server order and labels, maps tone and icon, and highlights only non-zero waiting', () => {
+  const data = {
+    attached: 6,
+    states: [
+      { value: 'waiting', label: 'Waiting for Confirmation', count: 2 },
+      { value: 'working', label: 'Working', count: 1 },
+      { value: 'idle', label: 'Idle', count: 2 },
+      { value: 'error', label: 'Error', count: 1 }
+    ]
+  };
+  assert.deepEqual(logic.agentSummaryBarView(logic.TAB_TICKETS, data), {
+    attached: 6,
+    attachedLabel: '6 Agents Attached',
+    attachedCaption: 'Agents Attached',
+    states: [
+      { value: 'waiting', label: 'Waiting for Confirmation', count: 2, tone: 'waiting', icon: 'alert', glyph: '!', highlight: true, accessibleLabel: 'Waiting for Confirmation: 2' },
+      { value: 'working', label: 'Working', count: 1, tone: 'working', icon: 'spinner', glyph: '', highlight: false, accessibleLabel: 'Working: 1' },
+      { value: 'idle', label: 'Idle', count: 2, tone: 'idle', icon: 'dot', glyph: '', highlight: false, accessibleLabel: 'Idle: 2' },
+      { value: 'error', label: 'Error', count: 1, tone: 'error', icon: 'cross', glyph: '\u00d7', highlight: false, accessibleLabel: 'Error: 1' }
+    ]
+  });
+  const reversed = Object.assign({}, data, { states: data.states.slice().reverse() });
+  assert.deepEqual(logic.agentSummaryBarView(logic.TAB_TICKETS, reversed).states.map((state) => state.value), [
+    'error', 'idle', 'working', 'waiting'
+  ]);
+});
+
+test('agentSummaryBarView models the zero state and keeps all four zero counts', () => {
+  const data = {
+    attached: 0,
+    states: [
+      { value: 'waiting', label: 'Waiting for Confirmation', count: 0 },
+      { value: 'working', label: 'Working', count: 0 },
+      { value: 'idle', label: 'Idle', count: 0 },
+      { value: 'error', label: 'Error', count: 0 }
+    ]
+  };
+  const model = logic.agentSummaryBarView(logic.TAB_TICKETS, data);
+  assert.equal(model.attached, 0);
+  assert.equal(model.attachedLabel, '0 Agents Attached');
+  assert.equal(model.attachedCaption, 'Agents Attached');
+  assert.deepEqual(model.states.map((state) => [state.value, state.count, state.highlight]), [
+    ['waiting', 0, false],
+    ['working', 0, false],
+    ['idle', 0, false],
+    ['error', 0, false]
+  ]);
+});
+
+test('agentSummaryBarView degrades malformed counts and labels without dropping server entries', () => {
+  const model = logic.agentSummaryBarView(logic.TAB_TICKETS, {
+    attached: -3,
+    states: [
+      { value: 'waiting', label: '', count: -1 },
+      { value: 'working', label: 'Working', count: '2' },
+      { value: 'mystery', label: 'Mystery', count: 4 },
+      null
+    ]
+  });
+  assert.equal(model.attached, 0);
+  assert.deepEqual(model.states.map((state) => [state.value, state.label, state.count, state.tone, state.icon]), [
+    ['waiting', 'waiting', 0, 'waiting', 'alert'],
+    ['working', 'Working', 0, 'working', 'spinner'],
+    ['mystery', 'Mystery', 4, 'gray', '']
+  ]);
+});
+
+test('loadAgentSummary degrades a failed summary request to no data and skips non-Tickets tabs', async () => {
+  const originalWarn = console.warn;
+  const warnings = [];
+  console.warn = (...args) => warnings.push(args);
+  try {
+    const failed = await logic.loadAgentSummary(logic.TAB_TICKETS, async () => {
+      throw new Error('summary unavailable');
+    });
+    assert.equal(failed, null);
+  } finally {
+    console.warn = originalWarn;
+  }
+  assert.equal(warnings.length, 1);
+
+  let called = false;
+  const outside = await logic.loadAgentSummary(logic.TAB_DELETED, async () => {
+    called = true;
+    return { attached: 1, states: [] };
+  });
+  assert.equal(outside, null);
+  assert.equal(called, false);
+
+  const data = { attached: 0, states: [] };
+  assert.equal(await logic.loadAgentSummary(logic.TAB_TICKETS, async () => data), data);
+});
+
+test('agentSessionStatusView renders a running known session state as a labeled state pill', () => {
+  const base = {
+    agent: 'opencode',
+    tmuxSession: 'dev',
+    tmuxWindow: 'ticketbox-title',
+    running: true
+  };
+  assert.deepEqual(logic.agentSessionStatusView(Object.assign({}, base, {
+    sessionStatus: 'waiting',
+    sessionStatusLabel: 'Waiting for Confirmation'
+  })), {
+    visible: true,
+    kind: 'pill',
+    value: 'waiting',
+    label: 'Waiting for Confirmation',
+    tone: 'waiting',
+    icon: 'alert',
+    glyph: '!',
+    accessibleLabel: 'Waiting for Confirmation',
+    tooltip: 'Waiting for Confirmation \u00b7 opencode \u00b7 dev:ticketbox-title'
+  });
+  assert.deepEqual(logic.agentSessionStatusView(Object.assign({}, base, {
+    sessionStatus: 'working',
+    sessionStatusLabel: 'Working'
+  })).icon, 'spinner');
+  assert.deepEqual(logic.agentSessionStatusView(Object.assign({}, base, {
+    sessionStatus: 'idle',
+    sessionStatusLabel: 'Idle'
+  })).icon, 'dot');
+  assert.deepEqual(logic.agentSessionStatusView(Object.assign({}, base, {
+    sessionStatus: 'error',
+    sessionStatusLabel: 'Error'
+  })), {
+    visible: true,
+    kind: 'pill',
+    value: 'error',
+    label: 'Error',
+    tone: 'error',
+    icon: 'cross',
+    glyph: '\u00d7',
+    accessibleLabel: 'Error',
+    tooltip: 'Error \u00b7 opencode \u00b7 dev:ticketbox-title'
+  });
+  assert.equal(logic.agentSessionStatusView(Object.assign({}, base, {
+    sessionStatus: 'working',
+    sessionStatusLabel: ''
+  })).label, 'working');
+});
+
+test('agentSessionStatusView keeps a plain Agent Attached indicator for running unknown status and none for stopped or deleted', () => {
+  const runningUnknown = {
+    agent: 'opencode',
+    tmuxSession: 'dev',
+    tmuxWindow: 'win',
+    running: true,
+    sessionStatus: '',
+    sessionStatusLabel: ''
+  };
+  assert.deepEqual(logic.agentSessionStatusView(runningUnknown), {
+    visible: true,
+    kind: 'attached',
+    value: '',
+    label: 'Agent Attached',
+    tone: '',
+    icon: '',
+    glyph: '',
+    accessibleLabel: 'Agent Attached',
+    tooltip: 'opencode \u00b7 dev:win'
+  });
+  assert.equal(logic.agentSessionStatusView(Object.assign({}, runningUnknown, { sessionStatus: 'mystery' })).kind, 'attached');
+  const none = {
+    visible: false,
+    kind: 'none',
+    value: '',
+    label: '',
+    tone: '',
+    icon: '',
+    glyph: '',
+    accessibleLabel: '',
+    tooltip: ''
+  };
+  assert.deepEqual(logic.agentSessionStatusView({
+    agent: 'opencode',
+    running: false,
+    sessionStatus: 'waiting',
+    sessionStatusLabel: 'Waiting for Confirmation'
+  }), none);
+  assert.deepEqual(logic.agentSessionStatusView({
+    agent: 'opencode',
+    running: true,
+    sessionStatus: 'waiting',
+    sessionStatusLabel: 'Waiting for Confirmation'
+  }, true), none);
+  assert.deepEqual(logic.agentSessionStatusView(null), none);
+  assert.deepEqual(logic.agentSessionStatusView(undefined), none);
+});
+
+test('embedded frontend renders the Summary Bar above Tickets filters only and refreshes it alongside list requests', () => {
+  const index = fs.readFileSync(path.join(__dirname, '..', 'internal/static/static/index.htm'), 'utf8');
+  assert.match(
+    index,
+    /<section id="tickets-view">\s*<div id="agent-summary" class="agent-summary" role="status" aria-live="polite" aria-label="Agent summary" hidden><\/div>\s*<div class="filters">/
+  );
+  assert.match(index, /requestData\('\/ticket\/agent-summary'\)/);
+  assert.match(index, /TicketboxTicketLogic\.loadAgentSummary\(state\.tab, function \(\) \{[\s\S]*?requestData\('\/ticket\/agent-summary'\)/);
+  assert.match(index, /TicketboxTicketLogic\.agentSummaryBarView\(state\.tab, agentSummary\)/);
+  assert.match(index, /function loadList\(page\) \{\s*var seq = \+\+listSeq;\s*loadAgentSummary\(\);/);
+  assert.match(index, /function renderTab\(\) \{[\s\S]*?renderAgentSummary\(\);[\s\S]*?\}/);
+  assert.match(index, /function renderAgentSummary\(\) \{[\s\S]*?root\.hidden = !model;[\s\S]*?\}/);
+  assert.match(index, /\.agent-summary-item\.has-count\.is-waiting\s*\{[^}]*background:\s*var\(--session-bg\)/);
+  assert.match(index, /function agentSummaryBarNode\(model\) \{[\s\S]*?model\.states\.forEach\([\s\S]*?var icon = agentSessionIconNode\(state\);[\s\S]*?agentSummaryItem\.appendChild\(icon\);[\s\S]*?agentSummaryItem\.appendChild\(num\);[\s\S]*?agentSummaryItem\.appendChild\(label\);/);
+  assert.doesNotMatch(index, /if \(state\.count > 0\) \{\s*var icon = agentSessionIconNode\(state\)/);
+  assert.match(index, /agentSummaryItem\.setAttribute\('aria-label', state\.accessibleLabel\)/);
+  assert.match(index, /total\.setAttribute\('aria-label', model\.attachedLabel\)/);
+});
+
+test('embedded frontend clears cached Agent summary on tab switch before rendering', () => {
+  const index = fs.readFileSync(path.join(__dirname, '..', 'internal/static/static/index.htm'), 'utf8');
+  assert.match(
+    index,
+    /async function switchTab\(tab\) \{[\s\S]*?state\.tab = tab;[\s\S]*?agentSummary = null;[\s\S]*?renderTab\(\);[\s\S]*?\}/
+  );
+});
+
+test('embedded frontend renders state pills and plain Agent Attached indicators in wide rows, narrow rows, and the View dialog', () => {
+  const index = fs.readFileSync(path.join(__dirname, '..', 'internal/static/static/index.htm'), 'utf8');
+  assert.match(index, /TicketboxTicketLogic\.agentSessionStatusView\(ticket\.agentAttachment, deleted\)/);
+  assert.match(index, /function agentStatusIndicatorNode\(status\) \{[\s\S]*?status\.kind === 'pill'[\s\S]*?agentAttachedNode\(status\)[\s\S]*?\}/);
+  assert.match(index, /wrap\.appendChild\(indicator\);/);
+  assert.match(index, /function narrowAgentIndicator\(ticket, deleted\) \{[\s\S]*?TicketboxTicketLogic\.agentSessionStatusView\(ticket\.agentAttachment, deleted\)/);
+  assert.match(index, /function renderViewAgentStatus\(attachment, view\) \{[\s\S]*?TicketboxTicketLogic\.agentSessionStatusView\(attachment\)[\s\S]*?dd\.appendChild\(agentSessionPillNode\(status\)\)[\s\S]*?dd\.textContent = view\.stateLabel/);
+  assert.match(index, /renderViewAgentStatus\(attachment, view\);/);
 });

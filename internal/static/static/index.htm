@@ -30,6 +30,9 @@
     --danger-text: #b42318;
     --warn-bg: #fff4d6;
     --warn-text: #8a6100;
+    --session-waiting-bg: #fff4d6;
+    --session-waiting-text: #8a6100;
+    --session-waiting-border: #d4a72c;
     --badge-bg: #eef1f4;
     --status-gray-bg: #eef1f4;
     --status-gray-text: #57606a;
@@ -78,6 +81,9 @@
     --danger-text: #ff7b72;
     --warn-bg: #3a2d0c;
     --warn-text: #e3b341;
+    --session-waiting-bg: #3a2d0c;
+    --session-waiting-text: #e3b341;
+    --session-waiting-border: #6b5518;
     --badge-bg: #262c36;
     --status-gray-bg: #262c36;
     --status-gray-text: #c9d1d9;
@@ -207,19 +213,136 @@
     font-weight: 600;
     line-height: 1;
   }
-  .agent-spinner {
+  .agent-summary { min-width: 0; margin-bottom: 12px; }
+  .agent-summary-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    min-width: 0;
+    padding: 8px 12px;
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
+    background: var(--surface);
+  }
+  .agent-summary-total {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 5px;
+    min-width: 0;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .agent-summary-total-num { font-size: 16px; line-height: 1; }
+  .agent-summary-total-label { color: var(--text-muted); font-size: 12px; font-weight: 500; }
+  .agent-summary-items { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
+  .agent-summary-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    color: var(--text-muted);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .agent-summary-item.has-count { color: var(--session-text); }
+  .agent-summary-item.has-count.is-waiting {
+    padding: 1px 8px;
+    border: 1px solid var(--session-border);
+    border-radius: 999px;
+    background: var(--session-bg);
+    font-weight: 600;
+  }
+  .agent-summary-item-num { font-weight: 700; }
+  .session-tone-gray {
+    --session-bg: var(--status-gray-bg);
+    --session-text: var(--status-gray-text);
+    --session-border: var(--status-gray-border);
+  }
+  .session-tone-waiting {
+    --session-bg: var(--session-waiting-bg);
+    --session-text: var(--session-waiting-text);
+    --session-border: var(--session-waiting-border);
+  }
+  .session-tone-working {
+    --session-bg: var(--status-blue-bg);
+    --session-text: var(--status-blue-text);
+    --session-border: var(--status-blue-border);
+  }
+  .session-tone-idle {
+    --session-bg: var(--status-green-bg);
+    --session-text: var(--status-green-text);
+    --session-border: var(--status-green-border);
+  }
+  .session-tone-error {
+    --session-bg: var(--status-red-bg);
+    --session-text: var(--status-red-text);
+    --session-border: var(--status-red-border);
+  }
+  .session-icon {
     flex: none;
-    width: 12px;
-    height: 12px;
-    border: 2px solid var(--border-strong);
-    border-top-color: var(--accent);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: var(--session-text);
+    color: var(--session-bg);
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 1;
+  }
+  .session-spinner {
+    flex: none;
+    width: 11px;
+    height: 11px;
+    border: 2px solid var(--session-border);
+    border-top-color: var(--session-text);
     border-radius: 50%;
     animation: agent-spinner .8s linear infinite;
   }
+  .session-dot {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--session-text);
+  }
   @keyframes agent-spinner { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) {
-    .agent-spinner { animation: none; }
+    .session-spinner { animation: none; }
   }
+  .session-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 1 auto;
+    min-width: 0;
+    padding: 1px 7px;
+    border: 1px solid var(--session-border);
+    border-radius: 999px;
+    background: var(--session-bg);
+    color: var(--session-text);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 16px;
+    white-space: nowrap;
+  }
+  .session-pill.session-tone-waiting { border-width: 1.5px; font-weight: 600; }
+  .session-pill-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .title-cell .session-pill { max-width: 12rem; }
+  .agent-attached {
+    flex: none;
+    min-width: 0;
+    color: var(--text-muted);
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  .title-cell .agent-attached { overflow: hidden; text-overflow: ellipsis; }
+  .narrow-row-meta .session-pill,
+  .narrow-row-meta .agent-attached { max-width: 100%; }
+  #v-agent-running .session-pill { vertical-align: middle; white-space: normal; }
   td.empty { color: var(--text-muted); text-align: center; }
   .ticket-row { cursor: pointer; }
   #ticket-table input[type="checkbox"] { cursor: pointer; }
@@ -816,18 +939,6 @@
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-  .narrow-agent {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    min-width: 0;
-    max-width: 100%;
-    color: var(--text-muted);
-    font-size: 11.5px;
-    white-space: nowrap;
-  }
-  .narrow-agent-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .narrow-agent-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
   .narrow-time {
     min-width: 0;
     max-width: 100%;
@@ -881,6 +992,7 @@
   </div>
 
   <section id="tickets-view">
+  <div id="agent-summary" class="agent-summary" role="status" aria-live="polite" aria-label="Agent summary" hidden></div>
   <div class="filters">
     <input id="filter-q" type="search" placeholder="Search title, home, description" aria-label="Search tickets" autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="off">
     <select id="filter-home" aria-label="Home"></select>
@@ -1253,6 +1365,8 @@
   var spawnSelection = [];
   var spawnPending = false;
   var currentTickets = [];
+  var agentSummary = null;
+  var agentSummarySeq = 0;
   var NARROW_MEDIA_QUERY = '(max-width: 48rem)';
   var narrowMedia = window.matchMedia(NARROW_MEDIA_QUERY);
   var collapsedNarrowGroups = Object.create(null);
@@ -1417,6 +1531,8 @@
     }
     state.tab = tab;
     state.page = 1;
+    agentSummary = null;
+    agentSummarySeq++;
     renderTab();
     if (tab === 'homes') {
       window.clearTimeout(keywordTimer);
@@ -1452,6 +1568,131 @@
     pill.className = 'status-pill status-tone-' + TicketboxTicketLogic.statusTone(status);
     pill.textContent = text;
     return pill;
+  }
+
+  function agentSessionIconNode(status) {
+    if (status.icon === 'spinner') {
+      var spinner = document.createElement('span');
+      spinner.className = 'session-spinner';
+      spinner.setAttribute('aria-hidden', 'true');
+      return spinner;
+    }
+    if (status.icon === 'dot') {
+      var dot = document.createElement('span');
+      dot.className = 'session-dot';
+      dot.setAttribute('aria-hidden', 'true');
+      return dot;
+    }
+    if (status.icon === 'alert' || status.icon === 'cross') {
+      var glyph = document.createElement('span');
+      glyph.className = 'session-icon';
+      glyph.textContent = status.glyph;
+      glyph.setAttribute('aria-hidden', 'true');
+      return glyph;
+    }
+    return null;
+  }
+
+  function agentSessionPillNode(status) {
+    var pill = document.createElement('span');
+    pill.className = 'session-pill session-tone-' + status.tone;
+    pill.setAttribute('role', 'img');
+    pill.setAttribute('aria-label', status.accessibleLabel);
+    pill.title = status.tooltip;
+    var icon = agentSessionIconNode(status);
+    if (icon) {
+      pill.appendChild(icon);
+    }
+    var label = document.createElement('span');
+    label.className = 'session-pill-label';
+    label.textContent = status.label;
+    pill.appendChild(label);
+    return pill;
+  }
+
+  function agentAttachedNode(status) {
+    var node = document.createElement('span');
+    node.className = 'agent-attached';
+    node.textContent = status.label;
+    node.title = status.tooltip;
+    node.setAttribute('aria-label', status.accessibleLabel);
+    return node;
+  }
+
+  function agentStatusIndicatorNode(status) {
+    if (!status || !status.visible) {
+      return null;
+    }
+    if (status.kind === 'pill') {
+      return agentSessionPillNode(status);
+    }
+    return agentAttachedNode(status);
+  }
+
+  function agentSummaryBarNode(model) {
+    var bar = document.createElement('div');
+    bar.className = 'agent-summary-bar';
+    var total = document.createElement('span');
+    total.className = 'agent-summary-total';
+    total.setAttribute('role', 'img');
+    total.setAttribute('aria-label', model.attachedLabel);
+    var totalNum = document.createElement('span');
+    totalNum.className = 'agent-summary-total-num';
+    totalNum.textContent = String(model.attached);
+    total.appendChild(totalNum);
+    var totalLabel = document.createElement('span');
+    totalLabel.className = 'agent-summary-total-label';
+    totalLabel.textContent = model.attachedCaption;
+    total.appendChild(totalLabel);
+    bar.appendChild(total);
+    var items = document.createElement('div');
+    items.className = 'agent-summary-items';
+    model.states.forEach(function (state) {
+      var agentSummaryItem = document.createElement('span');
+      agentSummaryItem.className = 'agent-summary-item session-tone-' + state.tone +
+        (state.count > 0 ? ' has-count' : '') +
+        (state.highlight ? ' is-waiting' : '');
+      agentSummaryItem.setAttribute('role', 'img');
+      agentSummaryItem.setAttribute('aria-label', state.accessibleLabel);
+      var icon = agentSessionIconNode(state);
+      if (icon) {
+        agentSummaryItem.appendChild(icon);
+      }
+      var num = document.createElement('span');
+      num.className = 'agent-summary-item-num';
+      num.textContent = String(state.count);
+      agentSummaryItem.appendChild(num);
+      var label = document.createElement('span');
+      label.className = 'agent-summary-item-label';
+      label.textContent = state.label;
+      agentSummaryItem.appendChild(label);
+      items.appendChild(agentSummaryItem);
+    });
+    bar.appendChild(items);
+    return bar;
+  }
+
+  function renderAgentSummary() {
+    var root = byId('agent-summary');
+    var model = TicketboxTicketLogic.agentSummaryBarView(state.tab, agentSummary);
+    root.textContent = '';
+    root.hidden = !model;
+    if (!model) {
+      return;
+    }
+    root.appendChild(agentSummaryBarNode(model));
+  }
+
+  async function loadAgentSummary() {
+    var seq = ++agentSummarySeq;
+    var data = await TicketboxTicketLogic.loadAgentSummary(state.tab, function () {
+      return requestData('/ticket/agent-summary');
+    });
+    if (seq !== agentSummarySeq) {
+      return;
+    }
+    agentSummary = data;
+    renderAgentSummary();
   }
 
   function targetTakesRemark(value) {
@@ -1498,6 +1739,7 @@
 
   async function loadList(page) {
     var seq = ++listSeq;
+    loadAgentSummary();
     var data;
     try {
       data = await requestData(listUrl(page));
@@ -1589,6 +1831,7 @@
     byId('ticket-table').classList.toggle('deleted', deleted);
     renderCreateAction();
     applyNarrowLayout();
+    renderAgentSummary();
   }
 
   function renderCreateAction() {
@@ -1798,29 +2041,8 @@
   }
 
   function narrowAgentIndicator(ticket, deleted) {
-    if (deleted) {
-      return null;
-    }
-    var view = TicketboxTicketLogic.agentAttachmentView(ticket.agentAttachment);
-    if (!view.visible) {
-      return null;
-    }
-    var wrap = document.createElement('span');
-    wrap.className = 'narrow-agent';
-    if (view.running) {
-      wrap.appendChild(agentSpinnerNode());
-    } else {
-      var dot = document.createElement('span');
-      dot.className = 'narrow-agent-dot';
-      dot.setAttribute('aria-hidden', 'true');
-      wrap.appendChild(dot);
-    }
-    var label = document.createElement('span');
-    label.className = 'narrow-agent-label';
-    label.textContent = view.indicatorLabel;
-    wrap.appendChild(label);
-    wrap.title = view.tooltip;
-    return wrap;
+    var status = TicketboxTicketLogic.agentSessionStatusView(ticket.agentAttachment, deleted);
+    return agentStatusIndicatorNode(status);
   }
 
   function narrowTime(label, value) {
@@ -1849,7 +2071,7 @@
     }
     if (item.kind === TicketboxTicketLogic.CELL_KIND_TEXT) {
       if (item.unreadBadge) {
-        return titleCell(item.value, item.tooltip, item.unreadBadge, item.agentWorking);
+        return titleCell(item.value, item.tooltip, item.unreadBadge, item.agentStatus);
       }
       return cutCell(item.value, item.tooltip);
     }
@@ -1975,14 +2197,6 @@
     return circle;
   }
 
-  function agentSpinnerNode() {
-    var spinner = document.createElement('span');
-    spinner.className = 'agent-spinner';
-    spinner.setAttribute('role', 'img');
-    spinner.setAttribute('aria-label', 'Agent working');
-    return spinner;
-  }
-
   function actionsCell(ticket, deleted) {
     var cell = document.createElement('td');
     var wrap = document.createElement('div');
@@ -2005,7 +2219,7 @@
     return cell;
   }
 
-  function titleCell(text, tooltip, badge, agentWorking) {
+  function titleCell(text, tooltip, badge, agentStatus) {
     var cell = document.createElement('td');
     cell.className = 'cut';
     cell.title = tooltip == null ? text : tooltip;
@@ -2015,10 +2229,9 @@
     label.className = 'title-cell-text';
     label.textContent = text;
     wrap.appendChild(label);
-    if (agentWorking) {
-      var spinner = agentSpinnerNode();
-      spinner.title = 'Agent working';
-      wrap.appendChild(spinner);
+    var indicator = agentStatusIndicatorNode(agentStatus);
+    if (indicator) {
+      wrap.appendChild(indicator);
     }
     if (badge && badge.visible) {
       wrap.appendChild(unreadBadgeNode(badge));
@@ -4266,8 +4479,21 @@
     byId('v-agent-name').textContent = view.agent;
     byId('v-agent-tmux-session').textContent = view.tmuxSession;
     byId('v-agent-tmux-window').textContent = view.tmuxWindow;
-    byId('v-agent-running').textContent = view.stateLabel;
+    renderViewAgentStatus(attachment, view);
     syncAgentShowButton(attachment);
+  }
+
+  function renderViewAgentStatus(attachment, view) {
+    var dd = byId('v-agent-running');
+    dd.textContent = '';
+    dd.removeAttribute('title');
+    var status = TicketboxTicketLogic.agentSessionStatusView(attachment);
+    if (status.visible && status.kind === 'pill') {
+      dd.appendChild(agentSessionPillNode(status));
+      dd.title = status.tooltip;
+      return;
+    }
+    dd.textContent = view.stateLabel;
   }
 
   function syncAgentShowButton(attachment) {

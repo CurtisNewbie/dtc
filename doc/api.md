@@ -17,6 +17,7 @@
 - [GET /ticket/image](#get-ticketimage)
 - [POST /ticket/spawn](#post-ticketspawn)
 - [POST /ticket/agent/show](#post-ticketagentshow)
+- [GET /ticket/agent-summary](#get-ticketagent-summary)
 - [GET /ticket/events](#get-ticketevents)
 - [POST /ticket/create](#post-ticketcreate)
 - [POST /ticket/status](#post-ticketstatus)
@@ -1624,6 +1625,100 @@
   }
   ```
 
+## GET /ticket/agent-summary
+
+- Description: Summarize attached agents by session status across the ticket box
+- JSON Response:
+    - "errorCode": (string) error code
+    - "msg": (string) message
+    - "error": (bool) whether the request was successful
+    - "data": (AgentSummary) response data
+      - "attached": (int) 
+      - "states": ([]spawn.AgentSummaryState) 
+        - "value": (string) 
+        - "label": (string) 
+        - "count": (int) 
+- cURL:
+  ```sh
+  curl -X GET 'http://localhost:7788/ticket/agent-summary'
+  ```
+
+- Miso HTTP Client (experimental, demo may not work):
+  ```go
+  type AgentSummary struct {
+  	Attached int `json:"attached"`
+  	States []AgentSummaryState `json:"states"`
+  }
+
+  type AgentSummaryState struct {
+  	Value string `json:"value"`
+  	Label string `json:"label"`
+  	Count int `json:"count"`
+  }
+
+  // Summarize attached agents by session status across the ticket box
+  func GetAgentSummary(rail miso.Rail) (AgentSummary, error) {
+  	var res miso.GnResp[AgentSummary]
+  	err := miso.NewDynClient(rail, "/ticket/agent-summary", "ticketbox").
+  		Get().
+  		Json(&res)
+  	if err != nil {
+  		var dat AgentSummary
+  		return dat, err
+  	}
+  	return res.Data, nil
+  }
+  ```
+
+- JSON Request / Response Object In TypeScript:
+  ```ts
+  export interface Resp {
+    errorCode?: string;            // error code
+    msg?: string;                  // message
+    error?: boolean;               // whether the request was successful
+    data?: AgentSummary;
+  }
+
+  export interface AgentSummary {
+    attached?: number;
+    states?: AgentSummaryState[];
+  }
+
+  export interface AgentSummaryState {
+    value?: string;
+    label?: string;
+    count?: number;
+  }
+  ```
+
+- Angular HttpClient Demo:
+  ```ts
+  import { MatSnackBar } from "@angular/material/snack-bar";
+  import { HttpClient } from "@angular/common/http";
+
+  constructor(
+    private snackBar: MatSnackBar,
+    private http: HttpClient
+  ) {}
+
+  getAgentSummary() {
+    this.http.get<any>(`/ticketbox/ticket/agent-summary`)
+      .subscribe({
+        next: (resp) => {
+          if (resp.error) {
+            this.snackBar.open(resp.msg, "ok", { duration: 6000 })
+            return;
+          }
+          let dat: AgentSummary = resp.data;
+        },
+        error: (err) => {
+          console.log(err)
+          this.snackBar.open("Request failed, unknown error", "ok", { duration: 3000 })
+        }
+      });
+  }
+  ```
+
 ## GET /ticket/events
 
 - Description: Stream Ticket change signals
@@ -1709,6 +1804,8 @@
         - "tmuxSession": (string) 
         - "tmuxWindow": (string) 
         - "running": (bool) 
+        - "sessionStatus": (string) 
+        - "sessionStatusLabel": (string) 
 - cURL:
   ```sh
   curl -X POST 'http://localhost:7788/ticket/create' \
@@ -1758,6 +1855,8 @@
   	TmuxSession string `json:"tmuxSession"`
   	TmuxWindow string `json:"tmuxWindow"`
   	Running bool `json:"running"`
+  	SessionStatus string `json:"sessionStatus"`
+  	SessionStatusLabel string `json:"sessionStatusLabel"`
   }
 
   // Create a ticket in draft or ready
@@ -1823,6 +1922,8 @@
     tmuxSession?: string;
     tmuxWindow?: string;
     running?: boolean;
+    sessionStatus?: string;
+    sessionStatusLabel?: string;
   }
   ```
 
@@ -1892,6 +1993,8 @@
         - "tmuxSession": (string) 
         - "tmuxWindow": (string) 
         - "running": (bool) 
+        - "sessionStatus": (string) 
+        - "sessionStatusLabel": (string) 
 - cURL:
   ```sh
   curl -X POST 'http://localhost:7788/ticket/status' \
@@ -1939,6 +2042,8 @@
   	TmuxSession string `json:"tmuxSession"`
   	TmuxWindow string `json:"tmuxWindow"`
   	Running bool `json:"running"`
+  	SessionStatus string `json:"sessionStatus"`
+  	SessionStatusLabel string `json:"sessionStatusLabel"`
   }
 
   // Move a ticket to another status
@@ -2002,6 +2107,8 @@
     tmuxSession?: string;
     tmuxWindow?: string;
     running?: boolean;
+    sessionStatus?: string;
+    sessionStatusLabel?: string;
   }
   ```
 
@@ -2073,6 +2180,8 @@
         - "tmuxSession": (string) 
         - "tmuxWindow": (string) 
         - "running": (bool) 
+        - "sessionStatus": (string) 
+        - "sessionStatusLabel": (string) 
 - cURL:
   ```sh
   curl -X POST 'http://localhost:7788/ticket/update' \
@@ -2122,6 +2231,8 @@
   	TmuxSession string `json:"tmuxSession"`
   	TmuxWindow string `json:"tmuxWindow"`
   	Running bool `json:"running"`
+  	SessionStatus string `json:"sessionStatus"`
+  	SessionStatusLabel string `json:"sessionStatusLabel"`
   }
 
   // Edit a ticket title, home and description; omitted or null imageIds keeps attached Ticket Images, [] removes all, a list replaces the ordered set
@@ -2187,6 +2298,8 @@
     tmuxSession?: string;
     tmuxWindow?: string;
     running?: boolean;
+    sessionStatus?: string;
+    sessionStatusLabel?: string;
   }
   ```
 
@@ -2513,6 +2626,8 @@
         - "tmuxSession": (string) 
         - "tmuxWindow": (string) 
         - "running": (bool) 
+        - "sessionStatus": (string) 
+        - "sessionStatusLabel": (string) 
 - cURL:
   ```sh
   curl -X GET 'http://localhost:7788/ticket/attachment?id='
@@ -2529,6 +2644,8 @@
   	TmuxSession string `json:"tmuxSession"`
   	TmuxWindow string `json:"tmuxWindow"`
   	Running bool `json:"running"`
+  	SessionStatus string `json:"sessionStatus"`
+  	SessionStatusLabel string `json:"sessionStatusLabel"`
   }
 
   // Fetch a ticket's current Agent Attachment
@@ -2564,6 +2681,8 @@
     tmuxSession?: string;
     tmuxWindow?: string;
     running?: boolean;
+    sessionStatus?: string;
+    sessionStatusLabel?: string;
   }
   ```
 
@@ -2647,6 +2766,8 @@
           - "tmuxSession": (string) 
           - "tmuxWindow": (string) 
           - "running": (bool) 
+          - "sessionStatus": (string) 
+          - "sessionStatusLabel": (string) 
 - cURL:
   ```sh
   curl -X GET 'http://localhost:7788/ticket/list?page=&size=&q=&home=&status='
@@ -2704,6 +2825,8 @@
   	TmuxSession string `json:"tmuxSession"`
   	TmuxWindow string `json:"tmuxWindow"`
   	Running bool `json:"running"`
+  	SessionStatus string `json:"sessionStatus"`
+  	SessionStatusLabel string `json:"sessionStatusLabel"`
   }
 
   // List tickets, paged and filtered
@@ -2784,6 +2907,8 @@
     tmuxSession?: string;
     tmuxWindow?: string;
     running?: boolean;
+    sessionStatus?: string;
+    sessionStatusLabel?: string;
   }
   ```
 
@@ -2871,6 +2996,8 @@
           - "tmuxSession": (string) 
           - "tmuxWindow": (string) 
           - "running": (bool) 
+          - "sessionStatus": (string) 
+          - "sessionStatusLabel": (string) 
 - cURL:
   ```sh
   curl -X GET 'http://localhost:7788/ticket/deleted?page=&size=&q=&home=&status='
@@ -2928,6 +3055,8 @@
   	TmuxSession string `json:"tmuxSession"`
   	TmuxWindow string `json:"tmuxWindow"`
   	Running bool `json:"running"`
+  	SessionStatus string `json:"sessionStatus"`
+  	SessionStatusLabel string `json:"sessionStatusLabel"`
   }
 
   // List deleted tickets, paged and filtered
@@ -3008,6 +3137,8 @@
     tmuxSession?: string;
     tmuxWindow?: string;
     running?: boolean;
+    sessionStatus?: string;
+    sessionStatusLabel?: string;
   }
   ```
 
@@ -3079,6 +3210,8 @@
         - "tmuxSession": (string) 
         - "tmuxWindow": (string) 
         - "running": (bool) 
+        - "sessionStatus": (string) 
+        - "sessionStatusLabel": (string) 
 - cURL:
   ```sh
   curl -X POST 'http://localhost:7788/ticket/delete' \
@@ -3124,6 +3257,8 @@
   	TmuxSession string `json:"tmuxSession"`
   	TmuxWindow string `json:"tmuxWindow"`
   	Running bool `json:"running"`
+  	SessionStatus string `json:"sessionStatus"`
+  	SessionStatusLabel string `json:"sessionStatusLabel"`
   }
 
   // Delete a ticket
@@ -3185,6 +3320,8 @@
     tmuxSession?: string;
     tmuxWindow?: string;
     running?: boolean;
+    sessionStatus?: string;
+    sessionStatusLabel?: string;
   }
   ```
 
@@ -3252,6 +3389,8 @@
         - "tmuxSession": (string) 
         - "tmuxWindow": (string) 
         - "running": (bool) 
+        - "sessionStatus": (string) 
+        - "sessionStatusLabel": (string) 
 - cURL:
   ```sh
   curl -X POST 'http://localhost:7788/ticket/restore' \
@@ -3297,6 +3436,8 @@
   	TmuxSession string `json:"tmuxSession"`
   	TmuxWindow string `json:"tmuxWindow"`
   	Running bool `json:"running"`
+  	SessionStatus string `json:"sessionStatus"`
+  	SessionStatusLabel string `json:"sessionStatusLabel"`
   }
 
   // Restore a deleted ticket
@@ -3358,6 +3499,8 @@
     tmuxSession?: string;
     tmuxWindow?: string;
     running?: boolean;
+    sessionStatus?: string;
+    sessionStatusLabel?: string;
   }
   ```
 
