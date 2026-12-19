@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"time"
 
+	"github.com/CurtisNewbie/ticketbox/internal/remote"
 	"github.com/CurtisNewbie/ticketbox/internal/spawn"
 	"github.com/CurtisNewbie/ticketbox/internal/ticket"
 	"github.com/curtisnewbie/miso/middleware/sqlite"
@@ -118,9 +120,12 @@ func TicketEvents(inb *miso.Inbound) {
 	}
 
 	ctx := inb.Request().Context()
+	sessionEnded := watchRemoteSession(inb.Rail(), inb.Request())
 	for {
 		select {
 		case <-ctx.Done():
+			return
+		case <-sessionEnded:
 			return
 		case _, ok := <-changes:
 			if !ok || ctx.Err() != nil {
@@ -149,6 +154,53 @@ func TicketEvents(inb *miso.Inbound) {
 			}
 		}
 	}
+}
+
+const remoteExpiryCheckInterval = 200 * time.Millisecond
+
+func watchRemoteSession(rail miso.Rail, r *http.Request) <-chan struct{} {
+	if remote.IsLoopbackRequest(r) {
+		return nil
+	}
+	authSession, ok := remoteAuthSessionFromRequest(r)
+	ended := make(chan struct{})
+	if !ok {
+		rail.Warnf("Missing authenticated Remote Session for event stream")
+		close(ended)
+		return ended
+	}
+	revoked, unsubscribe := remote.SubscribeSessionRevocation(authSession.Session.ID)
+	go func() {
+		defer unsubscribe()
+		defer close(ended)
+		active, err := remote.SessionActive(rail, sqlite.GetDB(), authSession.Token, remoteNow())
+		if err != nil {
+			rail.Warnf("Failed to validate Remote Session for event stream: %v", err)
+			return
+		}
+		if !active {
+			return
+		}
+		expiresAt := authSession.Session.ExpiresAt
+		if remoteNow() >= expiresAt {
+			return
+		}
+		ticker := time.NewTicker(remoteExpiryCheckInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-r.Context().Done():
+				return
+			case <-revoked:
+				return
+			case <-ticker.C:
+				if remoteNow() >= expiresAt {
+					return
+				}
+			}
+		}
+	}()
+	return ended
 }
 
 // misoapi-http: POST /ticket/create

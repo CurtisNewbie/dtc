@@ -27,10 +27,28 @@ func TestOpenUrlExplicitTrue(t *testing.T) {
 
 func TestOpenUrlEnvOverride(t *testing.T) {
 	t.Setenv("MISO_TICKETBOX_OPEN_URL", "true")
+	baseUrl := "http://192.168.1.20:7788"
+	t.Setenv("MISO_TICKETBOX_REMOTE_BASE_URL", baseUrl)
 	prev := miso.GetPropBool(PropOpenUrl)
-	t.Cleanup(func() { miso.SetProp(PropOpenUrl, prev) })
+	prevBaseUrl := miso.GetPropStr(PropRemoteBaseUrl)
+	t.Cleanup(func() {
+		miso.SetProp(PropOpenUrl, prev)
+		miso.SetProp(PropRemoteBaseUrl, prevBaseUrl)
+	})
 	miso.PrepareTestEnv(t)
 	if !miso.GetPropBool(PropOpenUrl) {
 		t.Fatalf("MISO_TICKETBOX_OPEN_URL=true ignored: %s = false, want true", PropOpenUrl)
+	}
+	if got := miso.GetPropStr(PropRemoteBaseUrl); got != baseUrl {
+		t.Fatalf("MISO_TICKETBOX_REMOTE_BASE_URL ignored: %s = %q, want %q", PropRemoteBaseUrl, got, baseUrl)
+	}
+}
+
+func TestRemoteBaseUrlDefaultsEmpty(t *testing.T) {
+	if PropRemoteBaseUrl != "ticketbox.remote.base-url" {
+		t.Fatalf("PropRemoteBaseUrl = %q, want %q", PropRemoteBaseUrl, "ticketbox.remote.base-url")
+	}
+	if got := miso.GetPropStr(PropRemoteBaseUrl); got != "" {
+		t.Fatalf("%s default = %q, want empty", PropRemoteBaseUrl, got)
 	}
 }

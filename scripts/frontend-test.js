@@ -1559,8 +1559,28 @@ test('embedded frontend routes dialog open and close through the shared dialog s
   assert.match(index, /dialogStack\.show\(dialog\)/);
   assert.match(index, /dialogStack\.close\(dialog\)/);
   assert.equal(/\.showModal\(\)/.test(index), false, 'dialog showModal must go through createDialogStack');
-  assert.equal(/\.close\(\)/.test(index), false, 'dialog close must go through createDialogStack');
+  assert.match(index, /ticketEvents\.close\(\)/);
+  const withoutEventStreamClose = index.replace(/ticketEvents\.close\(\)/g, '');
+  assert.equal(/\.close\(\)/.test(withoutEventStreamClose), false, 'only ticketEvents.close() may bypass createDialogStack dialog close');
   assert.match(index, /dialog\.addEventListener\('close', syncDialogScrollLock\)/);
+});
+
+test('View record ID detail shrinks to fit narrow dialogs without horizontal overflow', () => {
+  const index = fs.readFileSync(path.join(__dirname, '..', 'internal/static/static/index.htm'), 'utf8');
+  const cssRule = (selector) => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const match = index.match(new RegExp(escaped + '\\s*\\{([^}]*)\\}'));
+    assert.ok(match, 'missing CSS rule for ' + selector);
+    return match[1];
+  };
+  assert.match(cssRule('.detail'), /grid-template-columns:\s*max-content\s+minmax\(0,\s*1fr\)/);
+  assert.match(cssRule('.detail dd'), /min-width:\s*0/);
+  assert.match(cssRule('.record-id-detail'), /min-width:\s*0/);
+  const valueRule = cssRule('.record-id-value');
+  assert.match(valueRule, /min-width:\s*0/);
+  assert.match(valueRule, /overflow:\s*hidden/);
+  assert.match(valueRule, /text-overflow:\s*ellipsis/);
+  assert.match(valueRule, /white-space:\s*nowrap/);
 });
 
 test('embedded frontend uses the shared cancel helper and captures Escape globally with preventDefault', () => {
@@ -2279,4 +2299,181 @@ test('embedded frontend renders state pills and plain Agent Attached indicators 
   assert.match(index, /function narrowAgentIndicator\(ticket, deleted\) \{[\s\S]*?TicketboxTicketLogic\.agentSessionStatusView\(ticket\.agentAttachment, deleted\)/);
   assert.match(index, /function renderViewAgentStatus\(attachment, view\) \{[\s\S]*?TicketboxTicketLogic\.agentSessionStatusView\(attachment\)[\s\S]*?dd\.appendChild\(agentSessionPillNode\(status\)\)[\s\S]*?dd\.textContent = view\.stateLabel/);
   assert.match(index, /renderViewAgentStatus\(attachment, view\);/);
+});
+
+test('remoteViewState hides the Remote tab for remote sessions and for missing status', () => {
+  assert.equal(logic.TAB_REMOTE, 'remote');
+  const hidden = logic.remoteViewState({ local: false, remoteListening: true, baseUrl: 'http://192.168.1.20:7788', candidates: ['http://192.168.1.20:7788'] });
+  assert.equal(hidden.visible, false);
+  assert.equal(hidden.disabled, true);
+  assert.deepEqual(logic.remoteViewState(null).visible, false);
+  assert.deepEqual(logic.remoteViewState({}).visible, false);
+});
+
+test('remoteViewState disables the Remote tab with a server.host hint when the server is bound to loopback', () => {
+  const state = logic.remoteViewState({
+    local: true,
+    remoteListening: false,
+    baseUrl: 'http://192.168.1.20:7788',
+    candidates: ['http://192.168.1.20:7788']
+  });
+  assert.equal(state.visible, true);
+  assert.equal(state.listening, false);
+  assert.equal(state.disabled, true);
+  assert.ok(state.hint.includes('server.host'));
+  assert.deepEqual(state.candidates, ['http://192.168.1.20:7788']);
+});
+
+test('remoteViewState is enabled only when listening with at least one candidate', () => {
+  const enabled = logic.remoteViewState({
+    local: true,
+    remoteListening: true,
+    baseUrl: 'http://192.168.1.20:7788',
+    candidates: ['http://192.168.1.20:7788', 'http://10.0.0.2:7788', 'http://192.168.1.20:7788', '', 7]
+  });
+  assert.equal(enabled.visible, true);
+  assert.equal(enabled.listening, true);
+  assert.equal(enabled.disabled, false);
+  assert.equal(enabled.hint, '');
+  assert.deepEqual(enabled.candidates, ['http://192.168.1.20:7788', 'http://10.0.0.2:7788']);
+
+  const noCandidates = logic.remoteViewState({ local: true, remoteListening: true, candidates: [] });
+  assert.equal(noCandidates.visible, true);
+  assert.equal(noCandidates.disabled, true);
+  assert.notEqual(noCandidates.hint, '');
+});
+
+test('remoteSelectedBaseUrl keeps a valid selection and falls back to the first candidate', () => {
+  const candidates = ['http://192.168.1.20:7788', 'http://10.0.0.2:7788'];
+  assert.equal(logic.remoteSelectedBaseUrl(candidates, ''), candidates[0]);
+  assert.equal(logic.remoteSelectedBaseUrl(candidates, candidates[1]), candidates[1]);
+  assert.equal(logic.remoteSelectedBaseUrl(candidates, 'http://other:7788'), candidates[0]);
+  assert.equal(logic.remoteSelectedBaseUrl([], candidates[0]), '');
+});
+
+test('remoteLinkPayload sends baseUrl only when selected', () => {
+  assert.deepEqual(logic.remoteLinkPayload(''), {});
+  assert.deepEqual(logic.remoteLinkPayload('http://192.168.1.20:7788'), { baseUrl: 'http://192.168.1.20:7788' });
+});
+
+test('remoteReissueNeeded detects address selection changes while a link issue is pending', () => {
+  assert.equal(logic.remoteReissueNeeded('http://192.168.1.20:7788', 'http://192.168.1.20:7788'), false);
+  assert.equal(logic.remoteReissueNeeded('http://192.168.1.20:7788', 'http://10.0.0.2:7788'), true);
+  assert.equal(logic.remoteReissueNeeded('', 'http://10.0.0.2:7788'), true);
+  assert.equal(logic.remoteReissueNeeded('http://192.168.1.20:7788', ''), true);
+});
+
+test('remote retry delay is bounded and positive after a failed link issue', () => {
+  assert.ok(typeof logic.REMOTE_RETRY_MS === 'number' && isFinite(logic.REMOTE_RETRY_MS));
+  assert.ok(logic.REMOTE_RETRY_MS > 0 && logic.REMOTE_RETRY_MS <= 60000);
+});
+
+test('remoteAutoRefreshDelay refreshes before expiry and immediately once inside the lead window', () => {
+  assert.equal(logic.REMOTE_REFRESH_LEAD_MS, 5000);
+  const expiresAt = 1700000120000;
+  assert.equal(logic.remoteAutoRefreshDelay(expiresAt, expiresAt - 120000), 115000);
+  assert.equal(logic.remoteAutoRefreshDelay(expiresAt, expiresAt - 5001), 1);
+  assert.equal(logic.remoteAutoRefreshDelay(expiresAt, expiresAt - 5000), 0);
+  assert.equal(logic.remoteAutoRefreshDelay(expiresAt, expiresAt + 1), 0);
+  assert.equal(logic.remoteAutoRefreshDelay(null, 0), null);
+  assert.equal(logic.remoteAutoRefreshDelay(undefined, 0), null);
+});
+
+test('remote countdown shows remaining time until link expiry', () => {
+  assert.equal(logic.remoteRemainingSeconds(120000, 0), 120);
+  assert.equal(logic.remoteRemainingSeconds(120000, 119001), 1);
+  assert.equal(logic.remoteRemainingSeconds(120000, 120000), 0);
+  assert.equal(logic.remoteRemainingSeconds(120000, 200000), 0);
+  assert.equal(logic.remoteRemainingSeconds(null, 0), 0);
+  assert.equal(logic.formatRemoteCountdown(120), '2:00');
+  assert.equal(logic.formatRemoteCountdown(65), '1:05');
+  assert.equal(logic.formatRemoteCountdown(0), '0:00');
+  assert.equal(logic.formatRemoteCountdown(-3), '0:00');
+});
+
+test('remoteSignOutVisible shows Sign Out only for remote sessions', () => {
+  assert.equal(logic.remoteSignOutVisible(null), false);
+  assert.equal(logic.remoteSignOutVisible({}), false);
+  assert.equal(logic.remoteSignOutVisible({ local: true }), false);
+  assert.equal(logic.remoteSignOutVisible({ local: false }), true);
+});
+
+test('remoteSessionRows formats created, last seen, device and address in server order', () => {
+  const rows = logic.remoteSessionRows({
+    sessions: [
+      { id: 's1', createdAt: 1700000000000, lastSeenAt: 1700000060000, userAgent: 'Phone A', remoteAddr: '192.168.1.50' },
+      { id: 's2', createdAt: 1699990000000, lastSeenAt: 1699990060000, userAgent: '   ', remoteAddr: '' }
+    ]
+  });
+  assert.deepEqual(rows, [
+    {
+      id: 's1',
+      created: new Date(1700000000000).toLocaleString(),
+      lastSeen: new Date(1700000060000).toLocaleString(),
+      device: 'Phone A',
+      address: '192.168.1.50'
+    },
+    {
+      id: 's2',
+      created: new Date(1699990000000).toLocaleString(),
+      lastSeen: new Date(1699990060000).toLocaleString(),
+      device: 'Unknown Device',
+      address: 'Unknown Address'
+    }
+  ]);
+  assert.deepEqual(logic.remoteSessionRows(null), []);
+  assert.deepEqual(logic.remoteSessionRows({ sessions: [null, { userAgent: 'no id' }] }), []);
+});
+
+test('remoteRevokeConfirm names the session target and consequence', () => {
+  const confirm = logic.remoteRevokeConfirm({ id: 's1', device: 'Phone A', address: '192.168.1.50' });
+  assert.equal(confirm.title, 'Revoke Remote Session');
+  assert.equal(confirm.okLabel, 'Revoke');
+  assert.match(confirm.message, /Phone A/);
+  assert.match(confirm.message, /192\.168\.1\.50/);
+  assert.match(confirm.message, /loses access immediately/i);
+});
+
+test('remoteRevokeAllConfirm names the session count and consequence', () => {
+  const many = logic.remoteRevokeAllConfirm(2);
+  assert.equal(many.title, 'Revoke All Remote Sessions');
+  assert.equal(many.okLabel, 'Revoke All');
+  assert.match(many.message, /2 active Remote Sessions/);
+  assert.match(many.message, /Every remote device loses access immediately/i);
+  const one = logic.remoteRevokeAllConfirm(1);
+  assert.match(one.message, /1 active Remote Session\b/);
+  const none = logic.remoteRevokeAllConfirm(null);
+  assert.match(none.message, /0 active Remote Sessions/);
+});
+
+test('remoteSignOutConfirm names revocation and lost access', () => {
+  const confirm = logic.remoteSignOutConfirm();
+  assert.equal(confirm.title, 'Sign Out');
+  assert.equal(confirm.okLabel, 'Sign Out');
+  assert.match(confirm.message, /Remote Session is revoked/i);
+  assert.match(confirm.message, /loses access immediately/i);
+});
+
+test('remoteAuthTransition signs out on 401, sign-out and a 401 event-error probe only', () => {
+  const active = { signedOut: false, showNotice: false, hideApp: false, closeEvents: false };
+  const signedOut = { signedOut: true, showNotice: true, hideApp: true, closeEvents: true };
+  assert.equal(logic.REMOTE_SIGNED_OUT_MESSAGE, 'Remote session ended. Scan a new QR code from the local Ticketbox app.');
+  assert.deepEqual(logic.remoteAuthTransition({ signedOut: false }, { type: 'request', status: 401 }), signedOut);
+  assert.deepEqual(logic.remoteAuthTransition({ signedOut: false }, { type: 'sign-out' }), signedOut);
+  assert.deepEqual(logic.remoteAuthTransition({ signedOut: false }, { type: 'event-error-probe', status: 401 }), signedOut);
+  assert.deepEqual(logic.remoteAuthTransition({ signedOut: false }, { type: 'request', status: 200 }), active);
+  assert.deepEqual(logic.remoteAuthTransition({ signedOut: false }, { type: 'request', status: 403 }), active);
+  assert.deepEqual(logic.remoteAuthTransition({ signedOut: false }, { type: 'event-error-probe', status: 200 }), active);
+  assert.deepEqual(logic.remoteAuthTransition({ signedOut: false }, { type: 'event-error-probe', status: null }), active);
+  assert.deepEqual(logic.remoteAuthTransition({ signedOut: true }, { type: 'event-error-probe', status: null }), signedOut);
+});
+
+test('embedded page carries the themed signed-out notice and probes the event stream on error', () => {
+  const index = fs.readFileSync(path.join(__dirname, '..', 'internal/static/static/index.htm'), 'utf8');
+  assert.match(index, /id="signed-out-notice"[^>]*\bhidden\b/);
+  assert.match(index, /Remote session ended\. Scan a new QR code from the local Ticketbox app\./);
+  assert.match(index, /\.signed-out-notice\s*\{[^}]*var\(--surface\)/);
+  assert.match(index, /function applyRemoteAuthEvent\(event\)/);
+  assert.match(index, /function probeRemoteSessionAfterEventError\(\) \{[\s\S]*?fetch\('\/remote\/status'/);
+  assert.match(index, /ticketEvents\.addEventListener\('error', probeRemoteSessionAfterEventError\)/);
 });

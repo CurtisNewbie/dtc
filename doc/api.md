@@ -15,6 +15,14 @@
 - [POST /home-option/delete](#post-home-optiondelete)
 - [POST /ticket/image](#post-ticketimage)
 - [GET /ticket/image](#get-ticketimage)
+- [GET /remote/status](#get-remotestatus)
+- [POST /remote/link](#post-remotelink)
+- [GET /remote/link/qr](#get-remotelinkqr)
+- [GET /remote/connect](#get-remoteconnect)
+- [GET /remote/sessions](#get-remotesessions)
+- [POST /remote/sessions/revoke](#post-remotesessionsrevoke)
+- [POST /remote/sessions/revoke-all](#post-remotesessionsrevoke-all)
+- [POST /remote/session/sign-out](#post-remotesessionsign-out)
 - [POST /ticket/spawn](#post-ticketspawn)
 - [POST /ticket/agent/show](#post-ticketagentshow)
 - [GET /ticket/agent-summary](#get-ticketagent-summary)
@@ -1420,6 +1428,599 @@
     this.http.get<any>(`/ticketbox/ticket/image?id=${id}`)
       .subscribe({
         next: () => {
+        },
+        error: (err) => {
+          console.log(err)
+          this.snackBar.open("Request failed, unknown error", "ok", { duration: 3000 })
+        }
+      });
+  }
+  ```
+
+## GET /remote/status
+
+- Description: Describe local or remote access status and One-time Link origin candidates
+- JSON Response:
+    - "errorCode": (string) error code
+    - "msg": (string) message
+    - "error": (bool) whether the request was successful
+    - "data": (RemoteStatusRes) response data
+      - "local": (bool) 
+      - "remoteListening": (bool) 
+      - "baseUrl": (string) 
+      - "candidates": ([]string) 
+- cURL:
+  ```sh
+  curl -X GET 'http://localhost:7788/remote/status'
+  ```
+
+- Miso HTTP Client (experimental, demo may not work):
+  ```go
+  type RemoteStatusRes struct {
+  	Local bool `json:"local"`
+  	RemoteListening bool `json:"remoteListening"`
+  	BaseUrl string `json:"baseUrl"`
+  	Candidates []string `json:"candidates"`
+  }
+
+  // Describe local or remote access status and One-time Link origin candidates
+  func RemoteStatus(rail miso.Rail) (RemoteStatusRes, error) {
+  	var res miso.GnResp[RemoteStatusRes]
+  	err := miso.NewDynClient(rail, "/remote/status", "ticketbox").
+  		Get().
+  		Json(&res)
+  	if err != nil {
+  		var dat RemoteStatusRes
+  		return dat, err
+  	}
+  	return res.Data, nil
+  }
+  ```
+
+- JSON Request / Response Object In TypeScript:
+  ```ts
+  export interface Resp {
+    errorCode?: string;            // error code
+    msg?: string;                  // message
+    error?: boolean;               // whether the request was successful
+    data?: RemoteStatusRes;
+  }
+
+  export interface RemoteStatusRes {
+    local?: boolean;
+    remoteListening?: boolean;
+    baseUrl?: string;
+    candidates?: string[];
+  }
+  ```
+
+- Angular HttpClient Demo:
+  ```ts
+  import { MatSnackBar } from "@angular/material/snack-bar";
+  import { HttpClient } from "@angular/common/http";
+
+  constructor(
+    private snackBar: MatSnackBar,
+    private http: HttpClient
+  ) {}
+
+  remoteStatus() {
+    this.http.get<any>(`/ticketbox/remote/status`)
+      .subscribe({
+        next: (resp) => {
+          if (resp.error) {
+            this.snackBar.open(resp.msg, "ok", { duration: 6000 })
+            return;
+          }
+          let dat: RemoteStatusRes = resp.data;
+        },
+        error: (err) => {
+          console.log(err)
+          this.snackBar.open("Request failed, unknown error", "ok", { duration: 3000 })
+        }
+      });
+  }
+  ```
+
+## POST /remote/link
+
+- Description: Issue a two-minute single-use One-time Link from a chosen origin candidate
+- JSON Request:
+    - "baseUrl": (string) 
+- JSON Response:
+    - "errorCode": (string) error code
+    - "msg": (string) message
+    - "error": (bool) whether the request was successful
+    - "data": (RemoteLinkRes) response data
+      - "url": (string) 
+      - "expiresAt": (int64) 
+- cURL:
+  ```sh
+  curl -X POST 'http://localhost:7788/remote/link' \
+    -H 'Content-Type: application/json' \
+    -d '{"baseUrl":""}'
+  ```
+
+- Miso HTTP Client (experimental, demo may not work):
+  ```go
+  type RemoteLinkReq struct {
+  	BaseUrl string `json:"baseUrl"`
+  }
+
+  type RemoteLinkRes struct {
+  	URL string `json:"url"`
+  	ExpiresAt int64 `json:"expiresAt"`
+  }
+
+  // Issue a two-minute single-use One-time Link from a chosen origin candidate
+  func RemoteLink(rail miso.Rail, req RemoteLinkReq) (RemoteLinkRes, error) {
+  	var res miso.GnResp[RemoteLinkRes]
+  	err := miso.NewDynClient(rail, "/remote/link", "ticketbox").
+  		PostJson(req).
+  		Json(&res)
+  	if err != nil {
+  		var dat RemoteLinkRes
+  		return dat, err
+  	}
+  	return res.Data, nil
+  }
+  ```
+
+- JSON Request / Response Object In TypeScript:
+  ```ts
+  export interface RemoteLinkReq {
+    baseUrl?: string;
+  }
+
+  export interface Resp {
+    errorCode?: string;            // error code
+    msg?: string;                  // message
+    error?: boolean;               // whether the request was successful
+    data?: RemoteLinkRes;
+  }
+
+  export interface RemoteLinkRes {
+    url?: string;
+    expiresAt?: number;
+  }
+  ```
+
+- Angular HttpClient Demo:
+  ```ts
+  import { MatSnackBar } from "@angular/material/snack-bar";
+  import { HttpClient } from "@angular/common/http";
+
+  constructor(
+    private snackBar: MatSnackBar,
+    private http: HttpClient
+  ) {}
+
+  remoteLink() {
+    let req: RemoteLinkReq | null = null;
+    this.http.post<any>(`/ticketbox/remote/link`, req)
+      .subscribe({
+        next: (resp) => {
+          if (resp.error) {
+            this.snackBar.open(resp.msg, "ok", { duration: 6000 })
+            return;
+          }
+          let dat: RemoteLinkRes = resp.data;
+        },
+        error: (err) => {
+          console.log(err)
+          this.snackBar.open("Request failed, unknown error", "ok", { duration: 3000 })
+        }
+      });
+  }
+  ```
+
+## GET /remote/link/qr
+
+- Description: Render the current active One-time Link as an SVG QR code
+- cURL:
+  ```sh
+  curl -X GET 'http://localhost:7788/remote/link/qr'
+  ```
+
+- Miso HTTP Client (experimental, demo may not work):
+  ```go
+  // Render the current active One-time Link as an SVG QR code
+  func RemoteLinkQR(rail miso.Rail) error {
+  	var res miso.GnResp[any]
+  	err := miso.NewDynClient(rail, "/remote/link/qr", "ticketbox").
+  		Get().
+  		Json(&res)
+  	if err != nil {
+  		return err
+  	}
+  	return nil
+  }
+  ```
+
+- Angular HttpClient Demo:
+  ```ts
+  import { MatSnackBar } from "@angular/material/snack-bar";
+  import { HttpClient } from "@angular/common/http";
+
+  constructor(
+    private snackBar: MatSnackBar,
+    private http: HttpClient
+  ) {}
+
+  remoteLinkQR() {
+    this.http.get<any>(`/ticketbox/remote/link/qr`)
+      .subscribe({
+        next: () => {
+        },
+        error: (err) => {
+          console.log(err)
+          this.snackBar.open("Request failed, unknown error", "ok", { duration: 3000 })
+        }
+      });
+  }
+  ```
+
+## GET /remote/connect
+
+- Description: Exchange a One-time Link token for a Remote Session cookie and redirect to the web page
+- Query Parameter:
+  - "token": One-time Link token
+- cURL:
+  ```sh
+  curl -X GET 'http://localhost:7788/remote/connect?token='
+  ```
+
+- Miso HTTP Client (experimental, demo may not work):
+  ```go
+  // Exchange a One-time Link token for a Remote Session cookie and redirect to the web page
+  func RemoteConnect(rail miso.Rail, token string) error {
+  	var res miso.GnResp[any]
+  	err := miso.NewDynClient(rail, "/remote/connect", "ticketbox").
+  		AddQuery("token", token).
+  		Get().
+  		Json(&res)
+  	if err != nil {
+  		return err
+  	}
+  	return nil
+  }
+  ```
+
+- Angular HttpClient Demo:
+  ```ts
+  import { MatSnackBar } from "@angular/material/snack-bar";
+  import { HttpClient } from "@angular/common/http";
+
+  constructor(
+    private snackBar: MatSnackBar,
+    private http: HttpClient
+  ) {}
+
+  remoteConnect() {
+    let token: any | null = null;
+    this.http.get<any>(`/ticketbox/remote/connect?token=${token}`)
+      .subscribe({
+        next: () => {
+        },
+        error: (err) => {
+          console.log(err)
+          this.snackBar.open("Request failed, unknown error", "ok", { duration: 3000 })
+        }
+      });
+  }
+  ```
+
+## GET /remote/sessions
+
+- Description: List unexpired Remote Sessions newest first
+- JSON Response:
+    - "errorCode": (string) error code
+    - "msg": (string) message
+    - "error": (bool) whether the request was successful
+    - "data": (RemoteSessionsRes) response data
+      - "sessions": ([]web.RemoteSessionRes) 
+        - "id": (string) 
+        - "createdAt": (int64) 
+        - "lastSeenAt": (int64) 
+        - "userAgent": (string) 
+        - "remoteAddr": (string) 
+- cURL:
+  ```sh
+  curl -X GET 'http://localhost:7788/remote/sessions'
+  ```
+
+- Miso HTTP Client (experimental, demo may not work):
+  ```go
+  type RemoteSessionsRes struct {
+  	Sessions []RemoteSessionRes `json:"sessions"`
+  }
+
+  type RemoteSessionRes struct {
+  	ID string `json:"id"`
+  	CreatedAt int64 `json:"createdAt"`
+  	LastSeenAt int64 `json:"lastSeenAt"`
+  	UserAgent string `json:"userAgent"`
+  	RemoteAddr string `json:"remoteAddr"`
+  }
+
+  // List unexpired Remote Sessions newest first
+  func RemoteSessions(rail miso.Rail) (RemoteSessionsRes, error) {
+  	var res miso.GnResp[RemoteSessionsRes]
+  	err := miso.NewDynClient(rail, "/remote/sessions", "ticketbox").
+  		Get().
+  		Json(&res)
+  	if err != nil {
+  		var dat RemoteSessionsRes
+  		return dat, err
+  	}
+  	return res.Data, nil
+  }
+  ```
+
+- JSON Request / Response Object In TypeScript:
+  ```ts
+  export interface Resp {
+    errorCode?: string;            // error code
+    msg?: string;                  // message
+    error?: boolean;               // whether the request was successful
+    data?: RemoteSessionsRes;
+  }
+
+  export interface RemoteSessionsRes {
+    sessions?: RemoteSessionRes[];
+  }
+
+  export interface RemoteSessionRes {
+    id?: string;
+    createdAt?: number;
+    lastSeenAt?: number;
+    userAgent?: string;
+    remoteAddr?: string;
+  }
+  ```
+
+- Angular HttpClient Demo:
+  ```ts
+  import { MatSnackBar } from "@angular/material/snack-bar";
+  import { HttpClient } from "@angular/common/http";
+
+  constructor(
+    private snackBar: MatSnackBar,
+    private http: HttpClient
+  ) {}
+
+  remoteSessions() {
+    this.http.get<any>(`/ticketbox/remote/sessions`)
+      .subscribe({
+        next: (resp) => {
+          if (resp.error) {
+            this.snackBar.open(resp.msg, "ok", { duration: 6000 })
+            return;
+          }
+          let dat: RemoteSessionsRes = resp.data;
+        },
+        error: (err) => {
+          console.log(err)
+          this.snackBar.open("Request failed, unknown error", "ok", { duration: 3000 })
+        }
+      });
+  }
+  ```
+
+## POST /remote/sessions/revoke
+
+- Description: Revoke one Remote Session by id
+- JSON Request:
+    - "id": (string) 
+- JSON Response:
+    - "errorCode": (string) error code
+    - "msg": (string) message
+    - "error": (bool) whether the request was successful
+    - "data": (EmptyRes) response data
+- cURL:
+  ```sh
+  curl -X POST 'http://localhost:7788/remote/sessions/revoke' \
+    -H 'Content-Type: application/json' \
+    -d '{"id":""}'
+  ```
+
+- Miso HTTP Client (experimental, demo may not work):
+  ```go
+  type RemoteSessionRevokeReq struct {
+  	ID string `json:"id"`
+  }
+
+  type EmptyRes struct {
+  }
+
+  // Revoke one Remote Session by id
+  func RemoteRevokeSession(rail miso.Rail, req RemoteSessionRevokeReq) (EmptyRes, error) {
+  	var res miso.GnResp[EmptyRes]
+  	err := miso.NewDynClient(rail, "/remote/sessions/revoke", "ticketbox").
+  		PostJson(req).
+  		Json(&res)
+  	if err != nil {
+  		var dat EmptyRes
+  		return dat, err
+  	}
+  	return res.Data, nil
+  }
+  ```
+
+- JSON Request / Response Object In TypeScript:
+  ```ts
+  export interface RemoteSessionRevokeReq {
+    id?: string;
+  }
+
+  export interface Resp {
+    errorCode?: string;            // error code
+    msg?: string;                  // message
+    error?: boolean;               // whether the request was successful
+    data?: EmptyRes;               // response data
+  }
+  ```
+
+- Angular HttpClient Demo:
+  ```ts
+  import { MatSnackBar } from "@angular/material/snack-bar";
+  import { HttpClient } from "@angular/common/http";
+
+  constructor(
+    private snackBar: MatSnackBar,
+    private http: HttpClient
+  ) {}
+
+  remoteRevokeSession() {
+    let req: RemoteSessionRevokeReq | null = null;
+    this.http.post<any>(`/ticketbox/remote/sessions/revoke`, req)
+      .subscribe({
+        next: (resp) => {
+          if (resp.error) {
+            this.snackBar.open(resp.msg, "ok", { duration: 6000 })
+            return;
+          }
+          let dat: EmptyRes = resp.data;
+        },
+        error: (err) => {
+          console.log(err)
+          this.snackBar.open("Request failed, unknown error", "ok", { duration: 3000 })
+        }
+      });
+  }
+  ```
+
+## POST /remote/sessions/revoke-all
+
+- Description: Revoke every Remote Session
+- JSON Response:
+    - "errorCode": (string) error code
+    - "msg": (string) message
+    - "error": (bool) whether the request was successful
+    - "data": (EmptyRes) response data
+- cURL:
+  ```sh
+  curl -X POST 'http://localhost:7788/remote/sessions/revoke-all'
+  ```
+
+- Miso HTTP Client (experimental, demo may not work):
+  ```go
+  type EmptyRes struct {
+  }
+
+  // Revoke every Remote Session
+  func RemoteRevokeAllSessions(rail miso.Rail) (EmptyRes, error) {
+  	var res miso.GnResp[EmptyRes]
+  	err := miso.NewDynClient(rail, "/remote/sessions/revoke-all", "ticketbox").
+  		Post(nil).
+  		Json(&res)
+  	if err != nil {
+  		var dat EmptyRes
+  		return dat, err
+  	}
+  	return res.Data, nil
+  }
+  ```
+
+- JSON Request / Response Object In TypeScript:
+  ```ts
+  export interface Resp {
+    errorCode?: string;            // error code
+    msg?: string;                  // message
+    error?: boolean;               // whether the request was successful
+    data?: EmptyRes;               // response data
+  }
+  ```
+
+- Angular HttpClient Demo:
+  ```ts
+  import { MatSnackBar } from "@angular/material/snack-bar";
+  import { HttpClient } from "@angular/common/http";
+
+  constructor(
+    private snackBar: MatSnackBar,
+    private http: HttpClient
+  ) {}
+
+  remoteRevokeAllSessions() {
+    this.http.post<any>(`/ticketbox/remote/sessions/revoke-all`, null)
+      .subscribe({
+        next: (resp) => {
+          if (resp.error) {
+            this.snackBar.open(resp.msg, "ok", { duration: 6000 })
+            return;
+          }
+          let dat: EmptyRes = resp.data;
+        },
+        error: (err) => {
+          console.log(err)
+          this.snackBar.open("Request failed, unknown error", "ok", { duration: 3000 })
+        }
+      });
+  }
+  ```
+
+## POST /remote/session/sign-out
+
+- Description: Sign out the current Remote Session and clear its cookie
+- JSON Response:
+    - "errorCode": (string) error code
+    - "msg": (string) message
+    - "error": (bool) whether the request was successful
+    - "data": (EmptyRes) response data
+- cURL:
+  ```sh
+  curl -X POST 'http://localhost:7788/remote/session/sign-out'
+  ```
+
+- Miso HTTP Client (experimental, demo may not work):
+  ```go
+  type EmptyRes struct {
+  }
+
+  // Sign out the current Remote Session and clear its cookie
+  func RemoteSignOut(rail miso.Rail) (EmptyRes, error) {
+  	var res miso.GnResp[EmptyRes]
+  	err := miso.NewDynClient(rail, "/remote/session/sign-out", "ticketbox").
+  		Post(nil).
+  		Json(&res)
+  	if err != nil {
+  		var dat EmptyRes
+  		return dat, err
+  	}
+  	return res.Data, nil
+  }
+  ```
+
+- JSON Request / Response Object In TypeScript:
+  ```ts
+  export interface Resp {
+    errorCode?: string;            // error code
+    msg?: string;                  // message
+    error?: boolean;               // whether the request was successful
+    data?: EmptyRes;               // response data
+  }
+  ```
+
+- Angular HttpClient Demo:
+  ```ts
+  import { MatSnackBar } from "@angular/material/snack-bar";
+  import { HttpClient } from "@angular/common/http";
+
+  constructor(
+    private snackBar: MatSnackBar,
+    private http: HttpClient
+  ) {}
+
+  remoteSignOut() {
+    this.http.post<any>(`/ticketbox/remote/session/sign-out`, null)
+      .subscribe({
+        next: (resp) => {
+          if (resp.error) {
+            this.snackBar.open(resp.msg, "ok", { duration: 6000 })
+            return;
+          }
+          let dat: EmptyRes = resp.data;
         },
         error: (err) => {
           console.log(err)

@@ -16,6 +16,7 @@ import (
 
 	"github.com/CurtisNewbie/ticketbox/internal/editdraft"
 	"github.com/CurtisNewbie/ticketbox/internal/homeoption"
+	"github.com/CurtisNewbie/ticketbox/internal/remote"
 	"github.com/CurtisNewbie/ticketbox/internal/ticket"
 	"github.com/curtisnewbie/miso/middleware/sqlite"
 	"github.com/curtisnewbie/miso/miso"
@@ -55,6 +56,9 @@ func prepare(t *testing.T) *gorm.DB {
 		if err := homeoption.AutoMigrate(testDB); err != nil {
 			t.Fatalf("migrate homeoption: %v", err)
 		}
+		if err := remote.AutoMigrate(testDB); err != nil {
+			t.Fatalf("migrate remote: %v", err)
+		}
 	})
 	if err := testDB.Exec("DELETE FROM " + ticket.TableTicket).Error; err != nil {
 		t.Fatalf("clear tickets: %v", err)
@@ -71,6 +75,9 @@ func prepare(t *testing.T) *gorm.DB {
 	if err := testDB.Exec("DELETE FROM " + homeoption.TableHomeOption).Error; err != nil {
 		t.Fatalf("clear home options: %v", err)
 	}
+	if err := testDB.Exec("DELETE FROM " + remote.TableRemoteSession).Error; err != nil {
+		t.Fatalf("clear remote sessions: %v", err)
+	}
 	return testDB
 }
 
@@ -84,6 +91,7 @@ func newRouter() *gin.Engine {
 func serve(t *testing.T, engine *gin.Engine, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.RemoteAddr = "127.0.0.1:12345"
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -154,9 +162,9 @@ func TestCreateTicketEndpointRejectsInvalidRequest(t *testing.T) {
 	engine := newRouter()
 
 	cases := map[string]string{
-		"blank title":         `{"title":"  ","home":"ticketbox","description":"d","status":"draft"}`,
-		"unknown status":      `{"title":"t","home":"ticketbox","description":"d","status":"done"}`,
-		"missing home":        `{"title":"t","description":"d","status":"draft"}`,
+		"blank title":    `{"title":"  ","home":"ticketbox","description":"d","status":"draft"}`,
+		"unknown status": `{"title":"t","home":"ticketbox","description":"d","status":"done"}`,
+		"missing home":   `{"title":"t","description":"d","status":"draft"}`,
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -176,7 +184,6 @@ func TestCreateTicketEndpointRejectsInvalidRequest(t *testing.T) {
 	}
 }
 
-
 func TestCreateTicketEndpointAllowsEmptyDescription(t *testing.T) {
 	prepare(t)
 	engine := newRouter()
@@ -194,7 +201,6 @@ func TestCreateTicketEndpointAllowsEmptyDescription(t *testing.T) {
 		}
 	}
 }
-
 
 func TestTicketListStatusesCarryDefaultFlag(t *testing.T) {
 	prepare(t)

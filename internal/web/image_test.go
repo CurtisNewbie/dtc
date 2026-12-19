@@ -62,6 +62,7 @@ func uploadMultipart(t *testing.T, engine *gin.Engine, partName, filename string
 		t.Fatalf("close multipart writer: %v", err)
 	}
 	req := httptest.NewRequest(http.MethodPost, "/ticket/image", &buf)
+	req.RemoteAddr = "127.0.0.1:12345"
 	req.Header.Set("Content-Type", w.FormDataContentType())
 	rec := httptest.NewRecorder()
 	engine.ServeHTTP(rec, req)

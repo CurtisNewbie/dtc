@@ -26,6 +26,7 @@ internal/server/        // bootstrap wiring, callbacks, version
 internal/config/        // props and defaults; sqlite path
 internal/ticket/        // ticket model, queries, transitions
 internal/homeoption/    // Home Option model, queries and CRUD
+internal/remote/        // Remote access: One-time Links, QR origins, Remote Session storage and revocation
 internal/web/           // handlers and misoapi-generated registration
 internal/static/        // embedded frontend shown by the desktop app
 doc/agents/             // workflow docs

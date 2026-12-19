@@ -14,6 +14,13 @@
   var TAB_TICKETS = 'tickets';
   var TAB_DELETED = 'deleted';
   var TAB_HOMES = 'homes';
+  var TAB_REMOTE = 'remote';
+  var REMOTE_REFRESH_LEAD_MS = 5000;
+  var REMOTE_RETRY_MS = 5000;
+  var REMOTE_DISABLED_HINT = 'Remote access is disabled while server.host is loopback. Set server.host to 0.0.0.0 and restart.';
+  var REMOTE_NO_CANDIDATES_HINT = 'No LAN address is available for Remote access.';
+  var REMOTE_SIGNED_OUT_MESSAGE = 'Remote session ended. Scan a new QR code from the local Ticketbox app.';
+  var REMOTE_UNAUTHORIZED_STATUS = 401;
   var TRIGGER_EVENT = 'event';
   var TRIGGER_OPEN = 'open';
   var THEME_KEY = 'ticketbox.theme';
@@ -1368,6 +1375,149 @@
     };
   }
 
+  function remoteCandidates(status) {
+    if (!status || !Array.isArray(status.candidates)) {
+      return [];
+    }
+    var result = [];
+    status.candidates.forEach(function (candidate) {
+      if (typeof candidate === 'string' && candidate && result.indexOf(candidate) === -1) {
+        result.push(candidate);
+      }
+    });
+    return result;
+  }
+
+  function remoteViewState(status) {
+    if (!status || typeof status.local !== 'boolean') {
+      return { visible: false, listening: false, disabled: true, hint: '', candidates: [] };
+    }
+    var candidates = remoteCandidates(status);
+    if (!status.local) {
+      return { visible: false, listening: false, disabled: true, hint: '', candidates: candidates };
+    }
+    var listening = status.remoteListening === true;
+    if (!listening) {
+      return { visible: true, listening: false, disabled: true, hint: REMOTE_DISABLED_HINT, candidates: candidates };
+    }
+    if (candidates.length === 0) {
+      return { visible: true, listening: true, disabled: true, hint: REMOTE_NO_CANDIDATES_HINT, candidates: candidates };
+    }
+    return { visible: true, listening: true, disabled: false, hint: '', candidates: candidates };
+  }
+
+  function remoteSelectedBaseUrl(candidates, selected) {
+    if (typeof selected === 'string' && selected && candidates.indexOf(selected) !== -1) {
+      return selected;
+    }
+    return candidates.length > 0 ? candidates[0] : '';
+  }
+
+  function remoteLinkPayload(baseUrl) {
+    return baseUrl ? { baseUrl: baseUrl } : {};
+  }
+
+  function remoteReissueNeeded(issuedBaseUrl, currentBaseUrl) {
+    return issuedBaseUrl !== currentBaseUrl;
+  }
+
+  function remoteAutoRefreshDelay(expiresAt, now) {
+    if (typeof expiresAt !== 'number' || !isFinite(expiresAt)) {
+      return null;
+    }
+    var delay = expiresAt - now - REMOTE_REFRESH_LEAD_MS;
+    return delay > 0 ? delay : 0;
+  }
+
+  function remoteRemainingSeconds(expiresAt, now) {
+    if (typeof expiresAt !== 'number' || !isFinite(expiresAt)) {
+      return 0;
+    }
+    var ms = expiresAt - now;
+    return ms > 0 ? Math.ceil(ms / 1000) : 0;
+  }
+
+  function formatRemoteCountdown(seconds) {
+    if (typeof seconds !== 'number' || !isFinite(seconds) || seconds < 0) {
+      seconds = 0;
+    }
+    var whole = Math.floor(seconds);
+    var minutes = Math.floor(whole / 60);
+    var rest = whole % 60;
+    return minutes + ':' + (rest < 10 ? '0' : '') + rest;
+  }
+
+  function remoteSignOutVisible(status) {
+    return !!status && status.local === false;
+  }
+
+  function remoteSessionRows(data) {
+    var sessions = Array.isArray(data) ? data : (data && Array.isArray(data.sessions) ? data.sessions : []);
+    var rows = [];
+    sessions.forEach(function (session) {
+      if (!session || typeof session.id !== 'string' || !session.id) {
+        return;
+      }
+      var device = typeof session.userAgent === 'string' ? session.userAgent.trim() : '';
+      var address = typeof session.remoteAddr === 'string' ? session.remoteAddr.trim() : '';
+      rows.push({
+        id: session.id,
+        created: formatTime(session.createdAt),
+        lastSeen: formatTime(session.lastSeenAt),
+        device: device || 'Unknown Device',
+        address: address || 'Unknown Address'
+      });
+    });
+    return rows;
+  }
+
+  function remoteSessionTarget(session) {
+    var device = session && typeof session.device === 'string' && session.device.trim() ? session.device.trim() : 'Unknown Device';
+    var address = session && typeof session.address === 'string' && session.address.trim() ? session.address.trim() : 'Unknown Address';
+    return device + ' at ' + address;
+  }
+
+  function remoteRevokeConfirm(session) {
+    return {
+      title: 'Revoke Remote Session',
+      okLabel: 'Revoke',
+      message: 'Revoke the Remote Session for ' + remoteSessionTarget(session) + '? That device loses access immediately.'
+    };
+  }
+
+  function remoteRevokeAllConfirm(count) {
+    var n = typeof count === 'number' && isFinite(count) && count > 0 ? Math.floor(count) : 0;
+    var noun = n === 1 ? 'active Remote Session' : 'active Remote Sessions';
+    return {
+      title: 'Revoke All Remote Sessions',
+      okLabel: 'Revoke All',
+      message: 'Revoke all ' + n + ' ' + noun + '? Every remote device loses access immediately.'
+    };
+  }
+
+  function remoteSignOutConfirm() {
+    return {
+      title: 'Sign Out',
+      okLabel: 'Sign Out',
+      message: 'Sign out this remote device? Its Remote Session is revoked and this device loses access immediately.'
+    };
+  }
+
+  function remoteAuthTransition(current, event) {
+    var alreadySignedOut = !!(current && current.signedOut);
+    var type = event && event.type;
+    var triggered = type === 'sign-out' ||
+      (type === 'request' && event.status === REMOTE_UNAUTHORIZED_STATUS) ||
+      (type === 'event-error-probe' && event.status === REMOTE_UNAUTHORIZED_STATUS);
+    var signedOut = alreadySignedOut || triggered;
+    return {
+      signedOut: signedOut,
+      showNotice: signedOut,
+      hideApp: signedOut,
+      closeEvents: signedOut
+    };
+  }
+
   return {
     OP_EQ: OP_EQ,
     OP_DEL: OP_DEL,
@@ -1377,6 +1527,9 @@
     TAB_TICKETS: TAB_TICKETS,
     TAB_DELETED: TAB_DELETED,
     TAB_HOMES: TAB_HOMES,
+    TAB_REMOTE: TAB_REMOTE,
+    REMOTE_REFRESH_LEAD_MS: REMOTE_REFRESH_LEAD_MS,
+    REMOTE_RETRY_MS: REMOTE_RETRY_MS,
     TRIGGER_EVENT: TRIGGER_EVENT,
     TRIGGER_OPEN: TRIGGER_OPEN,
     THEME_KEY: THEME_KEY,
@@ -1487,6 +1640,21 @@
     resolveTheme: resolveTheme,
     toggleTheme: toggleTheme,
     themeLabel: themeLabel,
-    statusTone: statusTone
+    statusTone: statusTone,
+    remoteViewState: remoteViewState,
+    remoteSelectedBaseUrl: remoteSelectedBaseUrl,
+    remoteLinkPayload: remoteLinkPayload,
+    remoteReissueNeeded: remoteReissueNeeded,
+    remoteAutoRefreshDelay: remoteAutoRefreshDelay,
+    remoteRemainingSeconds: remoteRemainingSeconds,
+    formatRemoteCountdown: formatRemoteCountdown,
+    remoteSignOutVisible: remoteSignOutVisible,
+    remoteSessionRows: remoteSessionRows,
+    remoteRevokeConfirm: remoteRevokeConfirm,
+    remoteRevokeAllConfirm: remoteRevokeAllConfirm,
+    remoteSignOutConfirm: remoteSignOutConfirm,
+    REMOTE_SIGNED_OUT_MESSAGE: REMOTE_SIGNED_OUT_MESSAGE,
+    REMOTE_UNAUTHORIZED_STATUS: REMOTE_UNAUTHORIZED_STATUS,
+    remoteAuthTransition: remoteAuthTransition
   };
 });

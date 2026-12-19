@@ -3,11 +3,13 @@ package server
 import (
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/CurtisNewbie/ticketbox/internal/config"
 	"github.com/CurtisNewbie/ticketbox/internal/editdraft"
 	"github.com/CurtisNewbie/ticketbox/internal/homeoption"
+	"github.com/CurtisNewbie/ticketbox/internal/remote"
 	"github.com/CurtisNewbie/ticketbox/internal/static"
 	"github.com/CurtisNewbie/ticketbox/internal/ticket"
 	"github.com/CurtisNewbie/ticketbox/internal/web"
@@ -39,7 +41,10 @@ func init() {
 			if err := editdraft.AutoMigrate(sqlite.GetDB()); err != nil {
 				return err
 			}
-			return homeoption.AutoMigrate(sqlite.GetDB())
+			if err := homeoption.AutoMigrate(sqlite.GetDB()); err != nil {
+				return err
+			}
+			return remote.AutoMigrate(sqlite.GetDB())
 		},
 		Condition: func(rail miso.Rail) (bool, error) {
 			return miso.GetPropStr(sqlite.PropSqliteFile) != "", nil
@@ -59,6 +64,15 @@ func init() {
 	// log app's name on startup
 	miso.PreServerBootstrap(func(rail miso.Rail) error {
 		rail.Infof("%v version: %v", miso.GetPropStr(miso.PropAppName), Version)
+		return nil
+	})
+
+	miso.PreServerBootstrap(func(rail miso.Rail) error {
+		if raw := strings.TrimSpace(miso.GetPropStr(config.PropRemoteBaseUrl)); raw != "" {
+			if _, ok := remote.NormalizeBaseUrl(raw); !ok {
+				rail.Warnf("Ignoring invalid %s %q, using auto-detected LAN addresses", config.PropRemoteBaseUrl, raw)
+			}
+		}
 		return nil
 	})
 }
