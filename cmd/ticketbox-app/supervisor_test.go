@@ -99,10 +99,11 @@ func serveOK(addr string) {
 	}
 }
 
-func TestDefaultOptionsUseFixedBackendURLAndSiblingBinary(t *testing.T) {
+func TestDefaultOptionsUseDefaultBackendURLAndSiblingBinary(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("TICKETBOX_URL", "http://127.0.0.1:9999")
+	t.Setenv("MISO_SERVER_PORT", "")
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -125,6 +126,18 @@ func TestDefaultOptionsUseFixedBackendURLAndSiblingBinary(t *testing.T) {
 	}
 	if opts.shutdownTimeout != 30*time.Second {
 		t.Fatalf("default shutdownTimeout = %v, want 30s", opts.shutdownTimeout)
+	}
+}
+
+func TestDefaultOptionsUseServerPortFromEnv(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("MISO_SERVER_PORT", "17788")
+	opts, err := defaultSupervisorOptions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opts.url != "http://127.0.0.1:17788" {
+		t.Fatalf("url = %q, want http://127.0.0.1:17788", opts.url)
 	}
 }
 

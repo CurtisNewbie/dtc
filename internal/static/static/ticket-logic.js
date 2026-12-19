@@ -716,6 +716,77 @@
     return !!dialog && pressTarget === dialog && releaseTarget === dialog;
   }
 
+  function createDialogStack(env) {
+    var stack = [];
+    var scrollY = null;
+
+    function prune() {
+      for (var i = stack.length - 1; i >= 0; i--) {
+        if (!stack[i].open) {
+          stack.splice(i, 1);
+        }
+      }
+    }
+
+    function topmost() {
+      prune();
+      return stack.length > 0 ? stack[stack.length - 1] : null;
+    }
+
+    function sync() {
+      prune();
+      var top = topmost();
+      if (top) {
+        if (scrollY === null) {
+          scrollY = env.getScrollY();
+        }
+        env.lock();
+        return;
+      }
+      env.unlock();
+      if (scrollY !== null) {
+        var y = scrollY;
+        scrollY = null;
+        env.scrollTo(y);
+      }
+    }
+
+    return {
+      show: function (dialog) {
+        if (!dialog.open) {
+          dialog.showModal();
+          stack.push(dialog);
+        }
+        sync();
+      },
+      close: function (dialog) {
+        if (dialog.open) {
+          dialog.close();
+        }
+        sync();
+      },
+      sync: sync,
+      topmost: topmost
+    };
+  }
+
+  function dialogBlocksCancel(dialogId, pending) {
+    var state = pending || {};
+    if (dialogId === 'home-option-dialog') {
+      return !!state.homeOptionPending;
+    }
+    if (dialogId === 'create-dialog') {
+      return !!state.createSubmitPending;
+    }
+    if (dialogId === 'edit-dialog') {
+      return !!(state.ticketSavePending || state.viewActionPending);
+    }
+    if (dialogId === 'view-dialog') {
+      return !!state.viewActionPending;
+    }
+    return false;
+  }
+
   function escapeKeyAction(isEscape, handled, dialogOpen, blocksCancel) {
     if (!isEscape) {
       return 'ignore';
@@ -1359,6 +1430,8 @@
     autoRefreshEligible: autoRefreshEligible,
     refreshErrorVisible: refreshErrorVisible,
     backdropCloseEligible: backdropCloseEligible,
+    createDialogStack: createDialogStack,
+    dialogBlocksCancel: dialogBlocksCancel,
     escapeKeyAction: escapeKeyAction,
     formatTime: formatTime,
     formatShortTime: formatShortTime,

@@ -763,6 +763,186 @@ test('escapeKeyAction ignores non-Escape, consumes handled or unclosable Escape,
   assert.equal(logic.escapeKeyAction(true, false, true, false), 'close');
 });
 
+function fakeDialog(id) {
+  return {
+    id,
+    open: false,
+    showCalls: 0,
+    closeCalls: 0,
+    showModal() {
+      this.open = true;
+      this.showCalls++;
+    },
+    close() {
+      this.open = false;
+      this.closeCalls++;
+    }
+  };
+}
+
+function makeDialogStackHarness(initialScrollY) {
+  let currentScrollY = initialScrollY;
+  let locked = false;
+  let lockCalls = 0;
+  let unlockCalls = 0;
+  const scrollCalls = [];
+  const stack = logic.createDialogStack({
+    lock() {
+      locked = true;
+      lockCalls++;
+    },
+    unlock() {
+      locked = false;
+      unlockCalls++;
+    },
+    getScrollY() {
+      return currentScrollY;
+    },
+    scrollTo(y) {
+      scrollCalls.push(y);
+      currentScrollY = y;
+    }
+  });
+  return {
+    stack,
+    get locked() { return locked; },
+    get scrollY() { return currentScrollY; },
+    get lockCalls() { return lockCalls; },
+    get unlockCalls() { return unlockCalls; },
+    scrollCalls,
+    setScrollY(y) { currentScrollY = y; }
+  };
+}
+
+test('dialog stack captures scroll and locks on open, stays locked through nested opens and inner close, then unlocks and restores on last close', () => {
+  const harness = makeDialogStackHarness(120);
+  const create = fakeDialog('create-dialog');
+  const picker = fakeDialog('new-picker-dialog');
+
+  harness.stack.show(create);
+  assert.equal(create.open, true);
+  assert.equal(create.showCalls, 1);
+  assert.equal(harness.locked, true);
+  assert.equal(harness.lockCalls, 1);
+  assert.equal(harness.stack.topmost(), create);
+
+  harness.setScrollY(40);
+  harness.stack.show(picker);
+  assert.equal(picker.open, true);
+  assert.equal(harness.locked, true);
+  assert.equal(harness.unlockCalls, 0);
+  assert.deepEqual(harness.scrollCalls, []);
+  assert.equal(harness.stack.topmost(), picker);
+
+  harness.stack.close(picker);
+  assert.equal(picker.open, false);
+  assert.equal(harness.locked, true);
+  assert.equal(harness.unlockCalls, 0);
+  assert.deepEqual(harness.scrollCalls, []);
+  assert.equal(harness.stack.topmost(), create);
+
+  harness.stack.close(create);
+  assert.equal(create.open, false);
+  assert.equal(harness.locked, false);
+  assert.equal(harness.unlockCalls, 1);
+  assert.deepEqual(harness.scrollCalls, [120]);
+  assert.equal(harness.stack.topmost(), null);
+
+  harness.setScrollY(260);
+  const view = fakeDialog('view-dialog');
+  harness.stack.show(view);
+  assert.equal(harness.locked, true);
+  assert.deepEqual(harness.scrollCalls, [120]);
+  harness.stack.close(view);
+  assert.equal(harness.locked, false);
+  assert.deepEqual(harness.scrollCalls, [120, 260]);
+});
+
+test('dialog stack ignores show and close calls that would duplicate state changes', () => {
+  const harness = makeDialogStackHarness(50);
+  const dialog = fakeDialog('confirm-dialog');
+  harness.stack.show(dialog);
+  harness.stack.show(dialog);
+  assert.equal(dialog.showCalls, 1);
+  harness.stack.close(dialog);
+  harness.stack.close(dialog);
+  assert.equal(dialog.closeCalls, 1);
+  assert.equal(harness.locked, false);
+  assert.deepEqual(harness.scrollCalls, [50]);
+});
+
+test('Escape closes the topmost dialog only when closable and leaves it open when blocked or already handled', () => {
+  const harness = makeDialogStackHarness(80);
+  const create = fakeDialog('create-dialog');
+  const picker = fakeDialog('new-picker-dialog');
+  harness.stack.show(create);
+  harness.stack.show(picker);
+
+  function pressEscape(handled, blocksCancel) {
+    const topmost = harness.stack.topmost();
+    const action = logic.escapeKeyAction(true, handled, !!topmost, topmost ? blocksCancel : false);
+    if (action === 'close') {
+      harness.stack.close(topmost);
+    }
+    return action;
+  }
+
+  assert.equal(pressEscape(false, false), 'close');
+  assert.equal(picker.open, false);
+  assert.equal(create.open, true);
+  assert.equal(harness.stack.topmost(), create);
+  assert.equal(harness.locked, true);
+
+  assert.equal(pressEscape(false, true), 'consume');
+  assert.equal(create.open, true);
+  assert.equal(pressEscape(true, false), 'consume');
+  assert.equal(create.open, true);
+
+  harness.stack.close(create);
+  assert.equal(pressEscape(false, false), 'consume');
+  assert.equal(harness.locked, false);
+});
+
+test('dialogBlocksCancel blocks only pending Home Option, Create, Edit and View dialogs', () => {
+  const pending = {
+    homeOptionPending: true,
+    createSubmitPending: true,
+    ticketSavePending: true,
+    viewActionPending: true
+  };
+  assert.equal(logic.dialogBlocksCancel('home-option-dialog', pending), true);
+  assert.equal(logic.dialogBlocksCancel('create-dialog', pending), true);
+  assert.equal(logic.dialogBlocksCancel('edit-dialog', pending), true);
+  assert.equal(logic.dialogBlocksCancel('view-dialog', pending), true);
+  assert.equal(logic.dialogBlocksCancel('confirm-dialog', pending), false);
+  assert.equal(logic.dialogBlocksCancel('new-picker-dialog', pending), false);
+  assert.equal(logic.dialogBlocksCancel('image-preview-dialog', pending), false);
+  assert.equal(logic.dialogBlocksCancel('unknown-dialog', pending), false);
+  assert.equal(logic.dialogBlocksCancel(null, pending), false);
+});
+
+test('dialogBlocksCancel applies only the pending flags that belong to each dialog', () => {
+  const flags = (overrides) => Object.assign({
+    homeOptionPending: false,
+    createSubmitPending: false,
+    ticketSavePending: false,
+    viewActionPending: false
+  }, overrides);
+  assert.equal(logic.dialogBlocksCancel('home-option-dialog', flags({ homeOptionPending: true })), true);
+  assert.equal(logic.dialogBlocksCancel('home-option-dialog', flags({ createSubmitPending: true })), false);
+  assert.equal(logic.dialogBlocksCancel('create-dialog', flags({ createSubmitPending: true })), true);
+  assert.equal(logic.dialogBlocksCancel('create-dialog', flags({ homeOptionPending: true })), false);
+  assert.equal(logic.dialogBlocksCancel('edit-dialog', flags({ ticketSavePending: true })), true);
+  assert.equal(logic.dialogBlocksCancel('edit-dialog', flags({ viewActionPending: true })), true);
+  assert.equal(logic.dialogBlocksCancel('edit-dialog', flags({ createSubmitPending: true })), false);
+  assert.equal(logic.dialogBlocksCancel('view-dialog', flags({ viewActionPending: true })), true);
+  assert.equal(logic.dialogBlocksCancel('view-dialog', flags({ ticketSavePending: true })), false);
+  assert.equal(logic.dialogBlocksCancel('home-option-dialog', null), false);
+  assert.equal(logic.dialogBlocksCancel('create-dialog', undefined), false);
+  assert.equal(logic.dialogBlocksCancel('edit-dialog', null), false);
+  assert.equal(logic.dialogBlocksCancel('view-dialog', null), false);
+});
+
 test('ticketImages normalizes metadata, preserves order and skips invalid entries', () => {
   const raw = [
     { id: 'img-1', filename: 'one.png', contentType: 'image/png', size: 12, url: '/ticket/image?id=img-1' },
@@ -1370,60 +1550,35 @@ test('defaultNewTicketStatus selects the server-marked default among creatable s
   assert.equal(logic.defaultNewTicketStatus(null), '');
 });
 
-test('embedded frontend updates one shared dialog scroll lock on every dialog open and close path', () => {
+test('embedded frontend routes dialog open and close through the shared dialog stack helper', () => {
   const index = fs.readFileSync(path.join(__dirname, '..', 'internal/static/static/index.htm'), 'utf8');
   assert.match(index, /html\.dialog-scroll-locked\s*\{[^}]*overflow:\s*hidden/);
   assert.match(index, /html\.dialog-scroll-locked body\s*\{[^}]*overflow:\s*hidden/);
   assert.match(index, /\.dialog-body\s*\{[^}]*overflow-y:\s*auto/);
-  assert.match(
-    index,
-    /function pruneOpenDialogStack\(\) \{\s*for \(var i = openDialogStack\.length - 1; i >= 0; i--\) \{\s*if \(!openDialogStack\[i\]\.open\) \{\s*openDialogStack\.splice\(i, 1\);\s*\}\s*\}\s*\}/
-  );
-  assert.match(
-    index,
-    /function topmostOpenDialog\(\) \{\s*return openDialogStack\.length > 0 \? openDialogStack\[openDialogStack\.length - 1\] : null;\s*\}/
-  );
-  assert.match(
-    index,
-    /function syncDialogScrollLock\(\) \{\s*pruneOpenDialogStack\(\);\s*var topmost = topmostOpenDialog\(\);[\s\S]*?window\.scrollY[\s\S]*?classList\.add\('dialog-scroll-locked'\)[\s\S]*?window\.scrollTo\(0,\s*y\)/
-  );
-  assert.match(
-    index,
-    /function showDialog\(dialog\) \{[\s\S]*?dialog\.showModal\(\);\s*openDialogStack\.push\(dialog\);[\s\S]*?syncDialogScrollLock\(\);/
-  );
-  assert.match(
-    index,
-    /function closeDialogElement\(dialog\) \{[\s\S]*?dialog\.close\(\);[\s\S]*?syncDialogScrollLock\(\);/
-  );
-  assert.equal([...index.matchAll(/\.showModal\(\)/g)].length, 1);
-  assert.equal([...index.matchAll(/\.close\(\)/g)].length, 1);
-  assert.match(
-    index,
-    /Array\.prototype\.forEach\.call\(document\.querySelectorAll\('dialog'\), function \(dialog\) \{\s*dialog\.addEventListener\('close', syncDialogScrollLock\);\s*\}\);/
-  );
+  assert.match(index, /TicketboxTicketLogic\.createDialogStack\(/);
+  assert.match(index, /dialogStack\.show\(dialog\)/);
+  assert.match(index, /dialogStack\.close\(dialog\)/);
+  assert.equal(/\.showModal\(\)/.test(index), false, 'dialog showModal must go through createDialogStack');
+  assert.equal(/\.close\(\)/.test(index), false, 'dialog close must go through createDialogStack');
+  assert.match(index, /dialog\.addEventListener\('close', syncDialogScrollLock\)/);
 });
 
-test('embedded frontend captures Escape globally with preventDefault and closes the topmost dialog through the shared close path', () => {
+test('embedded frontend uses the shared cancel helper and captures Escape globally with preventDefault', () => {
   const index = fs.readFileSync(path.join(__dirname, '..', 'internal/static/static/index.htm'), 'utf8');
-  assert.match(
-    index,
-    /function dialogBlocksCancel\(dialog\) \{[\s\S]*?dialog === byId\('home-option-dialog'\)[\s\S]*?homeOptionPending[\s\S]*?dialog === byId\('create-dialog'\)[\s\S]*?createSubmitPending[\s\S]*?dialog === byId\('edit-dialog'\)[\s\S]*?ticketSavePending \|\| viewActionPending[\s\S]*?dialog === byId\('view-dialog'\)[\s\S]*?viewActionPending[\s\S]*?\}/
-  );
-  assert.match(
-    index,
-    /window\.addEventListener\('keydown', function \(event\) \{\s*var topmost = topmostOpenDialog\(\);\s*var action = TicketboxTicketLogic\.escapeKeyAction\(\s*event\.key === 'Escape',\s*event\.defaultPrevented,\s*!!topmost,\s*topmost \? dialogBlocksCancel\(topmost\) : false\s*\);\s*if \(action === 'ignore'\) \{\s*return;\s*\}\s*event\.preventDefault\(\);\s*if \(action === 'close'\) \{\s*closeDialogElement\(topmost\);\s*\}\s*\}\);/
-  );
+  assert.match(index, /TicketboxTicketLogic\.dialogBlocksCancel\(/);
+  assert.match(index, /window\.addEventListener\('keydown', function \(event\) \{[\s\S]*?TicketboxTicketLogic\.escapeKeyAction\(/);
+  assert.match(index, /window\.addEventListener\('keydown', function \(event\) \{[\s\S]*?event\.preventDefault\(\);[\s\S]*?closeDialogElement\(topmost\)/);
 });
 
 test('embedded frontend reuses dialogBlocksCancel for the home option cancel guard', () => {
   const index = fs.readFileSync(path.join(__dirname, '..', 'internal/static/static/index.htm'), 'utf8');
   assert.match(
     index,
-    /byId\('home-option-dialog'\)\.addEventListener\('cancel', function \(event\) \{\s*if \(dialogBlocksCancel\(byId\('home-option-dialog'\)\)\) \{\s*event\.preventDefault\(\);\s*\}\s*\}\);/
+    /byId\('home-option-dialog'\)\.addEventListener\('cancel',[\s\S]*?dialogBlocksCancel\(byId\('home-option-dialog'\)\)[\s\S]*?event\.preventDefault\(\)/
   );
   assert.match(
     index,
-    /bindBackdropClose\('home-option-dialog', closeHomeOptionDialog, function \(\) \{\s*return !dialogBlocksCancel\(byId\('home-option-dialog'\)\);\s*\}\);/
+    /bindBackdropClose\('home-option-dialog', closeHomeOptionDialog, function \(\) \{[\s\S]*?!dialogBlocksCancel\(byId\('home-option-dialog'\)\)/
   );
 });
 

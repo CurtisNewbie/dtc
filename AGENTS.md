@@ -50,7 +50,12 @@ commands — including commits, whose hook runs `./scripts/check.sh` — with
 `Ticketbox.app` is the desktop app. On launch it starts its bundled ticketbox backend, which writes output to
 `~/.ticketbox/ticketbox.log` with rotation (10 MiB per file, at most 3 backups, backups older than 30 days
 deleted), and closing the app stops that backend. If `http://127.0.0.1:7788` already responds, the
-app shows a local error page naming the URL instead of starting a second backend.
+app shows a local error page naming the URL instead of starting a second backend. The app uses
+`MISO_SERVER_PORT` (default `7788`) for the backend URL and passes the environment to the backend.
+
+To run the desktop app against isolated data, build it with `./scripts/build-app.sh`, then run
+`HOME=<tmp> MISO_SERVER_PORT=17788 bin/Ticketbox.app/Contents/MacOS/ticketbox-app`. The separate port avoids a
+clash with the installed app on `7788`, and the SQLite file and log stay under `<tmp>/.ticketbox/`.
 
 After merging a change into `main`, install the new build and restart the desktop app so the user can
 review it: quit Ticketbox, run `./scripts/install.sh`, then `open /Applications/Ticketbox.app`.

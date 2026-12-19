@@ -19,7 +19,8 @@ import (
 )
 
 const (
-	backendURL      = "http://127.0.0.1:7788"
+	backendHost     = "127.0.0.1"
+	defaultPort     = "7788"
 	probeTimeout    = 2 * time.Second
 	readyTimeout    = 10 * time.Second
 	pollInterval    = 100 * time.Millisecond
@@ -61,6 +62,13 @@ func newSupervisor(opts supervisorOptions) *supervisor {
 	return &supervisor{opts: opts}
 }
 
+func backendPort() string {
+	if port := os.Getenv("MISO_SERVER_PORT"); port != "" {
+		return port
+	}
+	return defaultPort
+}
+
 func defaultSupervisorOptions() (supervisorOptions, error) {
 	exe, err := os.Executable()
 	if err != nil {
@@ -71,7 +79,7 @@ func defaultSupervisorOptions() (supervisorOptions, error) {
 		return supervisorOptions{}, errs.Wrapf(err, "resolve home directory")
 	}
 	return supervisorOptions{
-		url:             backendURL,
+		url:             "http://" + backendHost + ":" + backendPort(),
 		binaryPath:      filepath.Join(filepath.Dir(exe), "ticketbox"),
 		logPath:         filepath.Join(home, ".ticketbox", "ticketbox.log"),
 		probeTimeout:    probeTimeout,

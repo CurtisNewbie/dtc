@@ -3,6 +3,19 @@ set -eu
 
 cd "$(dirname "$0")/.."
 
+run_frontend_tests() {
+	frontend_log=$(mktemp)
+	trap 'rm -f "$frontend_log"' 0 1 2 15
+	frontend_status=0
+	node --test scripts/frontend-test.js >"$frontend_log" 2>&1 || frontend_status=$?
+	if [ "$frontend_status" -ne 0 ]; then
+		cat "$frontend_log" >&2
+	fi
+	rm -f "$frontend_log"
+	trap - 0 1 2 15
+	return "$frontend_status"
+}
+
 go build ./...
 go test ./...
 bash scripts/build-app-test.sh
@@ -35,7 +48,7 @@ scripts.forEach((m, i) => new vm.Script(m[1], { filename: "index.htm#script" + i
 '
 	node scripts/check-status-tones.js
 	node scripts/check-input-attributes.js
-	node --test scripts/frontend-test.js
+	run_frontend_tests || exit $?
 else
 	echo "node not found; skipping frontend checks" >&2
 fi

@@ -1369,8 +1369,6 @@
   var currentTickets = [];
   var agentSummary = null;
   var agentSummarySeq = 0;
-  var openDialogStack = [];
-  var dialogScrollY = null;
   var NARROW_MEDIA_QUERY = '(max-width: 48rem)';
   var narrowMedia = window.matchMedia(NARROW_MEDIA_QUERY);
   var collapsedNarrowGroups = Object.create(null);
@@ -1504,65 +1502,44 @@
     return document.getElementById(id);
   }
 
-  function pruneOpenDialogStack() {
-    for (var i = openDialogStack.length - 1; i >= 0; i--) {
-      if (!openDialogStack[i].open) {
-        openDialogStack.splice(i, 1);
-      }
+  var dialogStack = TicketboxTicketLogic.createDialogStack({
+    lock: function () {
+      document.documentElement.classList.add('dialog-scroll-locked');
+    },
+    unlock: function () {
+      document.documentElement.classList.remove('dialog-scroll-locked');
+    },
+    getScrollY: function () {
+      return window.scrollY || 0;
+    },
+    scrollTo: function (y) {
+      window.scrollTo(0, y);
     }
+  });
+
+  function syncDialogScrollLock() {
+    dialogStack.sync();
   }
 
   function topmostOpenDialog() {
-    return openDialogStack.length > 0 ? openDialogStack[openDialogStack.length - 1] : null;
-  }
-
-  function syncDialogScrollLock() {
-    pruneOpenDialogStack();
-    var topmost = topmostOpenDialog();
-    if (topmost) {
-      if (dialogScrollY === null) {
-        dialogScrollY = window.scrollY || 0;
-      }
-      document.documentElement.classList.add('dialog-scroll-locked');
-      return;
-    }
-    document.documentElement.classList.remove('dialog-scroll-locked');
-    if (dialogScrollY !== null) {
-      var y = dialogScrollY;
-      dialogScrollY = null;
-      window.scrollTo(0, y);
-    }
+    return dialogStack.topmost();
   }
 
   function showDialog(dialog) {
-    if (!dialog.open) {
-      dialog.showModal();
-      openDialogStack.push(dialog);
-    }
-    syncDialogScrollLock();
+    dialogStack.show(dialog);
   }
 
   function closeDialogElement(dialog) {
-    if (dialog.open) {
-      dialog.close();
-    }
-    syncDialogScrollLock();
+    dialogStack.close(dialog);
   }
 
   function dialogBlocksCancel(dialog) {
-    if (dialog === byId('home-option-dialog')) {
-      return homeOptionPending;
-    }
-    if (dialog === byId('create-dialog')) {
-      return createSubmitPending;
-    }
-    if (dialog === byId('edit-dialog')) {
-      return ticketSavePending || viewActionPending;
-    }
-    if (dialog === byId('view-dialog')) {
-      return viewActionPending;
-    }
-    return false;
+    return TicketboxTicketLogic.dialogBlocksCancel(dialog ? dialog.id : '', {
+      homeOptionPending: homeOptionPending,
+      createSubmitPending: createSubmitPending,
+      ticketSavePending: ticketSavePending,
+      viewActionPending: viewActionPending
+    });
   }
 
   function autoGrowTextarea(textarea) {
