@@ -110,3 +110,9 @@ _Avoid_: Invite link, magic link, login URL, token URL
 A 24-hour authenticated session for **Remote access**, carried by an HttpOnly cookie and revocable
 from the local Remote tab or by signing out on the remote device.
 _Avoid_: Login, device login, login token, remote key
+
+**Remote access switch**:
+The local-only setting that enables **Remote access**; off by default, and while off only **Local
+access** is accepted, with all **Remote Sessions** revoked and the active **One-time Link**
+invalidated.
+_Avoid_: Remote toggle, LAN mode, bind switch

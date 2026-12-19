@@ -44,8 +44,8 @@ func (RemoteSession) TableName() string {
 }
 
 func AutoMigrate(db *gorm.DB) error {
-	if err := db.AutoMigrate(&RemoteSession{}); err != nil {
-		return errs.Wrapf(err, "failed to migrate remote_session table")
+	if err := db.AutoMigrate(&RemoteSession{}, &RemoteSetting{}); err != nil {
+		return errs.Wrapf(err, "failed to migrate remote access tables")
 	}
 	return nil
 }

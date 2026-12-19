@@ -2328,17 +2328,33 @@ test('remoteViewState is enabled only when listening with at least one candidate
   const enabled = logic.remoteViewState({
     local: true,
     remoteListening: true,
+    enabled: true,
     baseUrl: 'http://192.168.1.20:7788',
     candidates: ['http://192.168.1.20:7788', 'http://10.0.0.2:7788', 'http://192.168.1.20:7788', '', 7]
   });
   assert.equal(enabled.visible, true);
   assert.equal(enabled.listening, true);
+  assert.equal(enabled.enabled, true);
   assert.equal(enabled.disabled, false);
   assert.equal(enabled.hint, '');
   assert.deepEqual(enabled.candidates, ['http://192.168.1.20:7788', 'http://10.0.0.2:7788']);
 
-  const noCandidates = logic.remoteViewState({ local: true, remoteListening: true, candidates: [] });
+  const off = logic.remoteViewState({
+    local: true,
+    remoteListening: true,
+    enabled: false,
+    baseUrl: 'http://192.168.1.20:7788',
+    candidates: ['http://192.168.1.20:7788']
+  });
+  assert.equal(off.visible, true);
+  assert.equal(off.listening, true);
+  assert.equal(off.enabled, false);
+  assert.equal(off.disabled, false);
+  assert.equal(off.hint, '');
+
+  const noCandidates = logic.remoteViewState({ local: true, remoteListening: true, enabled: true, candidates: [] });
   assert.equal(noCandidates.visible, true);
+  assert.equal(noCandidates.enabled, false);
   assert.equal(noCandidates.disabled, true);
   assert.notEqual(noCandidates.hint, '');
 });
@@ -2369,15 +2385,30 @@ test('remote retry delay is bounded and positive after a failed link issue', () 
 });
 
 test('remoteLinkUsedRefreshEligible refreshes only an active enabled local Remote tab', () => {
-  const enabled = { visible: true, disabled: false };
+  const enabled = { visible: true, disabled: false, enabled: true };
   assert.equal(logic.remoteLinkUsedRefreshEligible(logic.TAB_REMOTE, enabled, false), true);
   assert.equal(logic.remoteLinkUsedRefreshEligible(logic.TAB_REMOTE, enabled, true), false);
-  assert.equal(logic.remoteLinkUsedRefreshEligible(logic.TAB_REMOTE, { visible: true, disabled: true }, false), false);
-  assert.equal(logic.remoteLinkUsedRefreshEligible(logic.TAB_REMOTE, { visible: false, disabled: false }, false), false);
+  assert.equal(logic.remoteLinkUsedRefreshEligible(logic.TAB_REMOTE, { visible: true, disabled: false, enabled: false }, false), false);
+  assert.equal(logic.remoteLinkUsedRefreshEligible(logic.TAB_REMOTE, { visible: true, disabled: true, enabled: true }, false), false);
+  assert.equal(logic.remoteLinkUsedRefreshEligible(logic.TAB_REMOTE, { visible: false, disabled: false, enabled: true }, false), false);
   assert.equal(logic.remoteLinkUsedRefreshEligible(logic.TAB_TICKETS, enabled, false), false);
   assert.equal(logic.remoteLinkUsedRefreshEligible(logic.TAB_REMOTE, null, false), false);
   const index = fs.readFileSync(path.join(__dirname, '..', 'internal/static/static/index.htm'), 'utf8');
   assert.match(index, /ticketEvents\.addEventListener\('remote-link-used', function \(\) \{[\s\S]*?issueRemoteLink\(remoteState\.seq\)/);
+});
+
+test('remoteToggleConfirm asks before enabling or disabling Remote access', () => {
+  const enable = logic.remoteToggleConfirm(true);
+  assert.equal(enable.title, 'Enable Remote Access');
+  assert.equal(enable.okLabel, 'Enable');
+  assert.ok(enable.message.includes('local network'));
+  const disable = logic.remoteToggleConfirm(false);
+  assert.equal(disable.title, 'Disable Remote Access');
+  assert.equal(disable.okLabel, 'Disable');
+  assert.ok(disable.message.includes('revoked'));
+  const index = fs.readFileSync(path.join(__dirname, '..', 'internal/static/static/index.htm'), 'utf8');
+  assert.match(index, /id="remote-enabled-toggle"/);
+  assert.match(index, /remote-enabled-toggle'\)\.addEventListener\('change', toggleRemoteAccess\)/);
 });
 
 test('remoteAutoRefreshDelay refreshes before expiry and immediately once inside the lead window', () => {

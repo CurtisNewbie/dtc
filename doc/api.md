@@ -16,6 +16,7 @@
 - [POST /ticket/image](#post-ticketimage)
 - [GET /ticket/image](#get-ticketimage)
 - [GET /remote/status](#get-remotestatus)
+- [POST /remote/enabled](#post-remoteenabled)
 - [POST /remote/link](#post-remotelink)
 - [GET /remote/link/qr](#get-remotelinkqr)
 - [GET /remote/connect](#get-remoteconnect)
@@ -1447,6 +1448,7 @@
     - "data": (RemoteStatusRes) response data
       - "local": (bool) 
       - "remoteListening": (bool) 
+      - "enabled": (bool) 
       - "baseUrl": (string) 
       - "candidates": ([]string) 
 - cURL:
@@ -1459,6 +1461,7 @@
   type RemoteStatusRes struct {
   	Local bool `json:"local"`
   	RemoteListening bool `json:"remoteListening"`
+  	Enabled bool `json:"enabled"`
   	BaseUrl string `json:"baseUrl"`
   	Candidates []string `json:"candidates"`
   }
@@ -1489,6 +1492,7 @@
   export interface RemoteStatusRes {
     local?: boolean;
     remoteListening?: boolean;
+    enabled?: boolean;
     baseUrl?: string;
     candidates?: string[];
   }
@@ -1513,6 +1517,89 @@
             return;
           }
           let dat: RemoteStatusRes = resp.data;
+        },
+        error: (err) => {
+          console.log(err)
+          this.snackBar.open("Request failed, unknown error", "ok", { duration: 3000 })
+        }
+      });
+  }
+  ```
+
+## POST /remote/enabled
+
+- Description: Enable or disable Remote access (loopback only)
+- JSON Request:
+    - "enabled": (bool) 
+- JSON Response:
+    - "errorCode": (string) error code
+    - "msg": (string) message
+    - "error": (bool) whether the request was successful
+    - "data": (EmptyRes) response data
+- cURL:
+  ```sh
+  curl -X POST 'http://localhost:7788/remote/enabled' \
+    -H 'Content-Type: application/json' \
+    -d '{"enabled":false}'
+  ```
+
+- Miso HTTP Client (experimental, demo may not work):
+  ```go
+  type RemoteEnabledReq struct {
+  	Enabled bool `json:"enabled"`
+  }
+
+  type EmptyRes struct {
+  }
+
+  // Enable or disable Remote access (loopback only)
+  func RemoteSetEnabled(rail miso.Rail, req RemoteEnabledReq) (EmptyRes, error) {
+  	var res miso.GnResp[EmptyRes]
+  	err := miso.NewDynClient(rail, "/remote/enabled", "ticketbox").
+  		PostJson(req).
+  		Json(&res)
+  	if err != nil {
+  		var dat EmptyRes
+  		return dat, err
+  	}
+  	return res.Data, nil
+  }
+  ```
+
+- JSON Request / Response Object In TypeScript:
+  ```ts
+  export interface RemoteEnabledReq {
+    enabled?: boolean;
+  }
+
+  export interface Resp {
+    errorCode?: string;            // error code
+    msg?: string;                  // message
+    error?: boolean;               // whether the request was successful
+    data?: EmptyRes;               // response data
+  }
+  ```
+
+- Angular HttpClient Demo:
+  ```ts
+  import { MatSnackBar } from "@angular/material/snack-bar";
+  import { HttpClient } from "@angular/common/http";
+
+  constructor(
+    private snackBar: MatSnackBar,
+    private http: HttpClient
+  ) {}
+
+  remoteSetEnabled() {
+    let req: RemoteEnabledReq | null = null;
+    this.http.post<any>(`/ticketbox/remote/enabled`, req)
+      .subscribe({
+        next: (resp) => {
+          if (resp.error) {
+            this.snackBar.open(resp.msg, "ok", { duration: 6000 })
+            return;
+          }
+          let dat: EmptyRes = resp.data;
         },
         error: (err) => {
           console.log(err)

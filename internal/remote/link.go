@@ -33,6 +33,12 @@ func NewLinkStore() *LinkStore {
 	return &LinkStore{}
 }
 
+func (s *LinkStore) Clear() {
+	s.mu.Lock()
+	s.active = nil
+	s.mu.Unlock()
+}
+
 func (s *LinkStore) Issue(origin string, nowMillis int64) (IssuedLink, error) {
 	token, err := randomToken()
 	if err != nil {

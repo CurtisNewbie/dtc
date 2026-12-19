@@ -20,6 +20,7 @@ const (
 	remoteLinkPath              = "/remote/link"
 	remoteLinkQRPath            = "/remote/link/qr"
 	remoteConnectPath           = "/remote/connect"
+	remoteEnabledPath           = "/remote/enabled"
 	remoteSessionsPath          = "/remote/sessions"
 	remoteSessionsRevokePath    = "/remote/sessions/revoke"
 	remoteSessionsRevokeAllPath = "/remote/sessions/revoke-all"
@@ -51,8 +52,13 @@ func remoteAuthSessionFromRequest(r *http.Request) (remoteAuthSession, bool) {
 type RemoteStatusRes struct {
 	Local           bool     `json:"local"`
 	RemoteListening bool     `json:"remoteListening"`
+	Enabled         bool     `json:"enabled"`
 	BaseUrl         string   `json:"baseUrl"`
 	Candidates      []string `json:"candidates"`
+}
+
+type RemoteEnabledReq struct {
+	Enabled bool `json:"enabled"`
 }
 
 type RemoteLinkReq struct {
@@ -83,6 +89,10 @@ type RemoteSessionRevokeReq struct {
 // misoapi-http: GET /remote/status
 // misoapi-desc: Describe local or remote access status and One-time Link origin candidates
 func RemoteStatus(inb *miso.Inbound) (RemoteStatusRes, error) {
+	enabled, err := remote.RemoteEnabled(inb.Rail(), sqlite.GetDB())
+	if err != nil {
+		return RemoteStatusRes{}, err
+	}
 	candidates := remote.Candidates(inb.Rail())
 	if candidates == nil {
 		candidates = []string{}
@@ -94,9 +104,25 @@ func RemoteStatus(inb *miso.Inbound) (RemoteStatusRes, error) {
 	return RemoteStatusRes{
 		Local:           remote.IsLoopbackRequest(inb.Request()),
 		RemoteListening: remote.RemoteListening(),
+		Enabled:         enabled,
 		BaseUrl:         baseUrl,
 		Candidates:      candidates,
 	}, nil
+}
+
+// misoapi-http: POST /remote/enabled
+// misoapi-desc: Enable or disable Remote access (loopback only)
+func RemoteSetEnabled(inb *miso.Inbound, req RemoteEnabledReq) (EmptyRes, error) {
+	if err := remote.SetRemoteEnabled(inb.Rail(), sqlite.GetDB(), req.Enabled); err != nil {
+		return EmptyRes{}, err
+	}
+	if !req.Enabled {
+		if err := remote.RevokeAllSessions(inb.Rail(), sqlite.GetDB()); err != nil {
+			return EmptyRes{}, err
+		}
+		remoteLinks.Clear()
+	}
+	return EmptyRes{}, nil
 }
 
 // misoapi-http: POST /remote/link
@@ -104,6 +130,13 @@ func RemoteStatus(inb *miso.Inbound) (RemoteStatusRes, error) {
 func RemoteLink(inb *miso.Inbound, req RemoteLinkReq) (RemoteLinkRes, error) {
 	if !remote.RemoteListening() {
 		return RemoteLinkRes{}, errs.NewErrfCode(remote.ErrCodeRemoteUnavailable, "Remote access is unavailable while server.host is loopback")
+	}
+	enabled, err := remote.RemoteEnabled(inb.Rail(), sqlite.GetDB())
+	if err != nil {
+		return RemoteLinkRes{}, err
+	}
+	if !enabled {
+		return RemoteLinkRes{}, errs.NewErrfCode(remote.ErrCodeRemoteUnavailable, "Remote access is disabled")
 	}
 	candidates := remote.Candidates(inb.Rail())
 	if len(candidates) == 0 {
@@ -270,6 +303,17 @@ func authorizeRemoteRequest(c *gin.Context) bool {
 	if remote.IsLoopbackRequest(r) {
 		return true
 	}
+	rail := miso.BuildRail(c)
+	enabled, err := remote.RemoteEnabled(rail, sqlite.GetDB())
+	if err != nil {
+		rail.Warnf("Remote access setting read failed: %v", err)
+		c.AbortWithStatus(http.StatusUnauthorized)
+		return false
+	}
+	if !enabled {
+		c.AbortWithStatus(http.StatusUnauthorized)
+		return false
+	}
 	if r.Method == http.MethodGet && r.URL.Path == remoteConnectPath {
 		return true
 	}
@@ -277,9 +321,9 @@ func authorizeRemoteRequest(c *gin.Context) bool {
 	if cookie, err := r.Cookie(remote.SessionCookieName); err == nil {
 		token = cookie.Value
 	}
-	session, ok, err := remote.Authenticate(miso.BuildRail(c), sqlite.GetDB(), token, remoteNow())
+	session, ok, err := remote.Authenticate(rail, sqlite.GetDB(), token, remoteNow())
 	if err != nil {
-		miso.BuildRail(c).Warnf("Remote Session validation failed: %v", err)
+		rail.Warnf("Remote Session validation failed: %v", err)
 		c.AbortWithStatus(http.StatusUnauthorized)
 		return false
 	}
@@ -288,7 +332,7 @@ func authorizeRemoteRequest(c *gin.Context) bool {
 		return false
 	}
 	if isLocalOnlyRequest(r) {
-		c.AbortWithStatusJSON(http.StatusForbidden, miso.ErrorRespWCode(remote.ErrCodeLocalOnly, "Only local access can manage One-time Links and Remote Sessions"))
+		c.AbortWithStatusJSON(http.StatusForbidden, miso.ErrorRespWCode(remote.ErrCodeLocalOnly, "Only local access can manage Remote access, One-time Links and Remote Sessions"))
 		return false
 	}
 	if isMutatingMethod(r.Method) && !sameOrigin(r) {
@@ -301,6 +345,8 @@ func authorizeRemoteRequest(c *gin.Context) bool {
 
 func isLocalOnlyRequest(r *http.Request) bool {
 	switch {
+	case r.Method == http.MethodPost && r.URL.Path == remoteEnabledPath:
+		return true
 	case r.Method == http.MethodPost && r.URL.Path == remoteLinkPath:
 		return true
 	case r.Method == http.MethodGet && r.URL.Path == remoteLinkQRPath:

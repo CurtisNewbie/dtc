@@ -78,6 +78,9 @@ func prepare(t *testing.T) *gorm.DB {
 	if err := testDB.Exec("DELETE FROM " + remote.TableRemoteSession).Error; err != nil {
 		t.Fatalf("clear remote sessions: %v", err)
 	}
+	if err := testDB.Exec("DELETE FROM " + remote.TableRemoteSetting).Error; err != nil {
+		t.Fatalf("clear remote setting: %v", err)
+	}
 	return testDB
 }
 

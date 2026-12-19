@@ -1390,20 +1390,20 @@
 
   function remoteViewState(status) {
     if (!status || typeof status.local !== 'boolean') {
-      return { visible: false, listening: false, disabled: true, hint: '', candidates: [] };
+      return { visible: false, listening: false, enabled: false, disabled: true, hint: '', candidates: [] };
     }
     var candidates = remoteCandidates(status);
     if (!status.local) {
-      return { visible: false, listening: false, disabled: true, hint: '', candidates: candidates };
+      return { visible: false, listening: false, enabled: false, disabled: true, hint: '', candidates: candidates };
     }
     var listening = status.remoteListening === true;
     if (!listening) {
-      return { visible: true, listening: false, disabled: true, hint: REMOTE_DISABLED_HINT, candidates: candidates };
+      return { visible: true, listening: false, enabled: false, disabled: true, hint: REMOTE_DISABLED_HINT, candidates: candidates };
     }
     if (candidates.length === 0) {
-      return { visible: true, listening: true, disabled: true, hint: REMOTE_NO_CANDIDATES_HINT, candidates: candidates };
+      return { visible: true, listening: true, enabled: false, disabled: true, hint: REMOTE_NO_CANDIDATES_HINT, candidates: candidates };
     }
-    return { visible: true, listening: true, disabled: false, hint: '', candidates: candidates };
+    return { visible: true, listening: true, enabled: status.enabled === true, disabled: false, hint: '', candidates: candidates };
   }
 
   function remoteSelectedBaseUrl(candidates, selected) {
@@ -1422,7 +1422,7 @@
   }
 
   function remoteLinkUsedRefreshEligible(tab, view, signedOut) {
-    return tab === TAB_REMOTE && !signedOut && !!view && view.visible === true && view.disabled === false;
+    return tab === TAB_REMOTE && !signedOut && !!view && view.visible === true && view.disabled === false && view.enabled === true;
   }
 
   function remoteAutoRefreshDelay(expiresAt, now) {
@@ -1504,6 +1504,21 @@
       title: 'Sign Out',
       okLabel: 'Sign Out',
       message: 'Sign out this remote device? Its Remote Session is revoked and this device loses access immediately.'
+    };
+  }
+
+  function remoteToggleConfirm(enabled) {
+    if (enabled) {
+      return {
+        title: 'Enable Remote Access',
+        okLabel: 'Enable',
+        message: 'Allow Remote access on the local network? Remote devices need a One-time Link to sign in.'
+      };
+    }
+    return {
+      title: 'Disable Remote Access',
+      okLabel: 'Disable',
+      message: 'Disable Remote access? Every Remote Session is revoked and the active One-time Link is invalidated immediately.'
     };
   }
 
@@ -1657,6 +1672,7 @@
     remoteRevokeConfirm: remoteRevokeConfirm,
     remoteRevokeAllConfirm: remoteRevokeAllConfirm,
     remoteSignOutConfirm: remoteSignOutConfirm,
+    remoteToggleConfirm: remoteToggleConfirm,
     REMOTE_SIGNED_OUT_MESSAGE: REMOTE_SIGNED_OUT_MESSAGE,
     REMOTE_UNAUTHORIZED_STATUS: REMOTE_UNAUTHORIZED_STATUS,
     remoteAuthTransition: remoteAuthTransition,

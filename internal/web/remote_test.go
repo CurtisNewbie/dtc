@@ -80,6 +80,9 @@ const (
 func resetRemoteTest(t *testing.T, host string, port int, baseUrl string) *int64 {
 	t.Helper()
 	prepare(t)
+	if err := remote.SetRemoteEnabled(miso.EmptyRail(), testDB, true); err != nil {
+		t.Fatalf("enable remote access: %v", err)
+	}
 	prevLinks := remoteLinks
 	remoteLinks = remote.NewLinkStore()
 	t.Cleanup(func() { remoteLinks = prevLinks })
@@ -1280,6 +1283,87 @@ func TestRemoteLinkExchangeEmitsRemoteLinkUsedEvent(t *testing.T) {
 		t.Fatalf("reused exchange status = %d, want 401", reused.Code)
 	}
 	assertNoTicketEvent(t, sub, 100*time.Millisecond)
+}
+
+func TestRemoteAccessDisabledByDefaultRejectsNonLoopback(t *testing.T) {
+	resetRemoteTest(t, "0.0.0.0", 17788, remoteTestBaseUrl)
+	if err := testDB.Exec("DELETE FROM remote_setting").Error; err != nil {
+		t.Fatalf("clear remote setting: %v", err)
+	}
+	engine := newRouter()
+
+	rec := serveRemote(t, engine, http.MethodGet, "/remote/status", "127.0.0.1:50000", "", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("loopback /remote/status = %d body %q, want 200", rec.Code, rec.Body.String())
+	}
+	status := decodeRemoteResp[RemoteStatusRes](t, rec)
+	if status.Error || status.Data.Enabled {
+		t.Fatalf("default remote status = %+v, want enabled false", status)
+	}
+	for _, path := range []string{"/ticket/list", "/static/index.htm", "/remote/connect?token=abc"} {
+		rec := serveRemote(t, engine, http.MethodGet, path, "192.168.1.50:5555", "", nil)
+		if rec.Code != http.StatusUnauthorized || rec.Body.Len() != 0 {
+			t.Fatalf("disabled remote GET %s = %d body %q, want 401 empty", path, rec.Code, rec.Body.String())
+		}
+	}
+	if rec := serveRemote(t, engine, http.MethodGet, "/ticket/list", "127.0.0.1:50000", "", nil); rec.Code != http.StatusOK {
+		t.Fatalf("loopback /ticket/list while disabled = %d, want 200", rec.Code)
+	}
+	rec = serveRemote(t, engine, http.MethodPost, "/remote/link", "127.0.0.1:50000", `{}`, nil)
+	linkResp := decodeRemoteResp[RemoteLinkRes](t, rec)
+	if !linkResp.Error || linkResp.ErrorCode != remote.ErrCodeRemoteUnavailable {
+		t.Fatalf("POST /remote/link while disabled = %+v, want error %s", linkResp, remote.ErrCodeRemoteUnavailable)
+	}
+}
+
+func TestRemoteEnabledToggleControlsAccessAndRevokesSessions(t *testing.T) {
+	resetRemoteTest(t, "0.0.0.0", 17788, remoteTestBaseUrl)
+	engine := newRouter()
+
+	rec := serveRemote(t, engine, http.MethodPost, "/remote/enabled", "127.0.0.1:50000", `{"enabled":false}`, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("disable status = %d body %q, want 200", rec.Code, rec.Body.String())
+	}
+	rec = serveRemote(t, engine, http.MethodPost, "/remote/enabled", "127.0.0.1:50000", `{"enabled":true}`, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("enable status = %d body %q, want 200", rec.Code, rec.Body.String())
+	}
+	rec = serveRemote(t, engine, http.MethodGet, "/remote/status", "127.0.0.1:50000", "", nil)
+	status := decodeRemoteResp[RemoteStatusRes](t, rec)
+	if status.Error || !status.Data.Enabled {
+		t.Fatalf("remote status after enable = %+v, want enabled true", status)
+	}
+
+	cookie := createRemoteSessionAt(t, engine, func() *int64 { n := remoteTestNow; return &n }(), remoteTestNow, "192.168.1.50:5555", "Phone")
+	if rec := serveRemote(t, engine, http.MethodGet, "/ticket/list", "192.168.1.50:5555", "", map[string]string{"Cookie": cookie}); rec.Code != http.StatusOK {
+		t.Fatalf("enabled remote request = %d body %q, want 200", rec.Code, rec.Body.String())
+	}
+	rec = serveRemote(t, engine, http.MethodPost, "/remote/enabled", "192.168.1.50:5555", `{"enabled":false}`, map[string]string{"Cookie": cookie})
+	if rec.Code != http.StatusForbidden || rec.Body.Len() == 0 || !strings.Contains(rec.Body.String(), remote.ErrCodeLocalOnly) {
+		t.Fatalf("remote toggle endpoint = %d body %q, want 403 %s", rec.Code, rec.Body.String(), remote.ErrCodeLocalOnly)
+	}
+
+	_, token := issueRemoteLink(t, engine, "")
+	rec = serveRemote(t, engine, http.MethodPost, "/remote/enabled", "127.0.0.1:50000", `{"enabled":false}`, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("disable status = %d body %q, want 200", rec.Code, rec.Body.String())
+	}
+	if sessions := listRemoteSessions(t, engine); len(sessions) != 0 {
+		t.Fatalf("sessions after disable = %d, want 0", len(sessions))
+	}
+	rec = serveRemote(t, engine, http.MethodGet, "/ticket/list", "192.168.1.50:5555", "", map[string]string{"Cookie": cookie})
+	if rec.Code != http.StatusUnauthorized || rec.Body.Len() != 0 {
+		t.Fatalf("disabled remote request = %d body %q, want 401 empty", rec.Code, rec.Body.String())
+	}
+	rec = exchangeRemoteLink(t, engine, token, "192.168.1.50:5555", "Phone")
+	if rec.Code != http.StatusUnauthorized || rec.Body.Len() != 0 {
+		t.Fatalf("disabled link exchange = %d body %q, want 401 empty", rec.Code, rec.Body.String())
+	}
+	rec = serveRemote(t, engine, http.MethodGet, "/remote/status", "127.0.0.1:50000", "", nil)
+	status = decodeRemoteResp[RemoteStatusRes](t, rec)
+	if status.Error || status.Data.Enabled {
+		t.Fatalf("remote status after disable = %+v, want enabled false", status)
+	}
 }
 
 func TestExpiredRemoteSessionClosesOpenEventStream(t *testing.T) {
