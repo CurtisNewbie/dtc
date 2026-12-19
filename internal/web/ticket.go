@@ -93,6 +93,8 @@ func TicketEvents(inb *miso.Inbound) {
 	defer unsubscribeAgent()
 	agentStateChanges, unsubscribeAgentState := ticket.SubscribeAgentAttachmentStateChanges()
 	defer unsubscribeAgentState()
+	linkUsed, unsubscribeLinkUsed := remote.SubscribeLinkUsed()
+	defer unsubscribeLinkUsed()
 
 	w := inb.Writer()
 	w.Header().Set("Content-Type", "text/event-stream")
@@ -151,6 +153,17 @@ func TicketEvents(inb *miso.Inbound) {
 			}
 			if !writeAgentAttachmentsChanged(ticketIds) {
 				return
+			}
+		case _, ok := <-linkUsed:
+			if !ok || ctx.Err() != nil {
+				return
+			}
+			if _, err := w.Write([]byte("event: " + remote.EventLinkUsed + "\ndata: used\n\n")); err != nil {
+				inb.Rail().Warnf("failed to write remote link used event: %v", err)
+				return
+			}
+			if flusher != nil {
+				flusher.Flush()
 			}
 		}
 	}

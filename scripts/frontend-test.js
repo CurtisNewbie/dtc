@@ -2368,6 +2368,18 @@ test('remote retry delay is bounded and positive after a failed link issue', () 
   assert.ok(logic.REMOTE_RETRY_MS > 0 && logic.REMOTE_RETRY_MS <= 60000);
 });
 
+test('remoteLinkUsedRefreshEligible refreshes only an active enabled local Remote tab', () => {
+  const enabled = { visible: true, disabled: false };
+  assert.equal(logic.remoteLinkUsedRefreshEligible(logic.TAB_REMOTE, enabled, false), true);
+  assert.equal(logic.remoteLinkUsedRefreshEligible(logic.TAB_REMOTE, enabled, true), false);
+  assert.equal(logic.remoteLinkUsedRefreshEligible(logic.TAB_REMOTE, { visible: true, disabled: true }, false), false);
+  assert.equal(logic.remoteLinkUsedRefreshEligible(logic.TAB_REMOTE, { visible: false, disabled: false }, false), false);
+  assert.equal(logic.remoteLinkUsedRefreshEligible(logic.TAB_TICKETS, enabled, false), false);
+  assert.equal(logic.remoteLinkUsedRefreshEligible(logic.TAB_REMOTE, null, false), false);
+  const index = fs.readFileSync(path.join(__dirname, '..', 'internal/static/static/index.htm'), 'utf8');
+  assert.match(index, /ticketEvents\.addEventListener\('remote-link-used', function \(\) \{[\s\S]*?issueRemoteLink\(remoteState\.seq\)/);
+});
+
 test('remoteAutoRefreshDelay refreshes before expiry and immediately once inside the lead window', () => {
   assert.equal(logic.REMOTE_REFRESH_LEAD_MS, 5000);
   const expiresAt = 1700000120000;

@@ -1421,6 +1421,10 @@
     return issuedBaseUrl !== currentBaseUrl;
   }
 
+  function remoteLinkUsedRefreshEligible(tab, view, signedOut) {
+    return tab === TAB_REMOTE && !signedOut && !!view && view.visible === true && view.disabled === false;
+  }
+
   function remoteAutoRefreshDelay(expiresAt, now) {
     if (typeof expiresAt !== 'number' || !isFinite(expiresAt)) {
       return null;
@@ -1655,6 +1659,7 @@
     remoteSignOutConfirm: remoteSignOutConfirm,
     REMOTE_SIGNED_OUT_MESSAGE: REMOTE_SIGNED_OUT_MESSAGE,
     REMOTE_UNAUTHORIZED_STATUS: REMOTE_UNAUTHORIZED_STATUS,
-    remoteAuthTransition: remoteAuthTransition
+    remoteAuthTransition: remoteAuthTransition,
+    remoteLinkUsedRefreshEligible: remoteLinkUsedRefreshEligible
   };
 });

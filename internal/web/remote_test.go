@@ -1233,6 +1233,55 @@ func TestRemoteSignOutClosesOwnOpenEventStream(t *testing.T) {
 	}
 }
 
+func expectRemoteEvent(t *testing.T, sub *ticketSubscriber, wantEvent string) {
+	t.Helper()
+	timeout := time.After(2 * time.Second)
+	event := ""
+	for {
+		select {
+		case line, ok := <-sub.lines:
+			if !ok {
+				t.Fatalf("SSE stream closed before %s event", wantEvent)
+			}
+			switch {
+			case strings.HasPrefix(line, "event:"):
+				event = strings.TrimSpace(strings.TrimPrefix(line, "event:"))
+			case strings.HasPrefix(line, "data:"):
+			case line == "" && event != "":
+				if event != wantEvent {
+					t.Fatalf("event = %q, want %q", event, wantEvent)
+				}
+				return
+			}
+		case <-timeout:
+			t.Fatalf("timed out waiting for %s event", wantEvent)
+		}
+	}
+}
+
+func TestRemoteLinkExchangeEmitsRemoteLinkUsedEvent(t *testing.T) {
+	resetRemoteTest(t, "0.0.0.0", 17788, remoteTestBaseUrl)
+	engine := newRouter()
+	srv := httptest.NewServer(engine)
+	t.Cleanup(srv.Close)
+	sub := openTicketEvents(t, srv.URL)
+
+	_, token := issueRemoteLink(t, engine, "")
+	assertNoTicketEvent(t, sub, 100*time.Millisecond)
+	rec := exchangeRemoteLink(t, engine, token, "192.168.1.50:5555", "Phone")
+	if rec.Code != http.StatusFound {
+		t.Fatalf("exchange status = %d body %q, want 302", rec.Code, rec.Body.String())
+	}
+	expectRemoteEvent(t, sub, "remote-link-used")
+	assertNoTicketEvent(t, sub, 50*time.Millisecond)
+
+	reused := exchangeRemoteLink(t, engine, token, "192.168.1.50:5555", "Phone")
+	if reused.Code != http.StatusUnauthorized {
+		t.Fatalf("reused exchange status = %d, want 401", reused.Code)
+	}
+	assertNoTicketEvent(t, sub, 100*time.Millisecond)
+}
+
 func TestExpiredRemoteSessionClosesOpenEventStream(t *testing.T) {
 	now := resetRemoteTest(t, "0.0.0.0", 17788, remoteTestBaseUrl)
 	engine := newRouter()

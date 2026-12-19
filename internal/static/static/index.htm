@@ -6322,6 +6322,11 @@
       }
     });
     ticketEvents.addEventListener('error', probeRemoteSessionAfterEventError);
+    ticketEvents.addEventListener('remote-link-used', function () {
+      if (TicketboxTicketLogic.remoteLinkUsedRefreshEligible(state.tab, remoteState.view, remoteAuth.signedOut)) {
+        issueRemoteLink(remoteState.seq);
+      }
+    });
     loadRemoteStatusVisibility();
     refresh(1);
   }

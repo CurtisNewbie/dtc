@@ -82,5 +82,6 @@ func (s *LinkStore) Exchange(rail miso.Rail, db *gorm.DB, token string, nowMilli
 		return RemoteSession{}, "", false, err
 	}
 	s.active = nil
+	notifyLinkUsed()
 	return session, sessionToken, true, nil
 }
