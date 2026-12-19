@@ -100,19 +100,19 @@ test('embedded ticket table passes item.tooltip to cutCell and titleCell and the
   );
 });
 
-test('default list page size is 15 and URL builders emit it', () => {
-  assert.equal(logic.DEFAULT_LIST_PAGE_SIZE, 15);
+test('default list page size is 10 and URL builders emit it', () => {
+  assert.equal(logic.DEFAULT_LIST_PAGE_SIZE, 10);
   assert.equal(
     logic.ticketListUrl(logic.TAB_TICKETS, 1, logic.DEFAULT_LIST_PAGE_SIZE, '', [], ''),
-    '/ticket/list?page=1&size=15'
+    '/ticket/list?page=1&size=10'
   );
   assert.equal(
     logic.ticketListUrl(logic.TAB_DELETED, 1, logic.DEFAULT_LIST_PAGE_SIZE, '', [], ''),
-    '/ticket/deleted?page=1&size=15'
+    '/ticket/deleted?page=1&size=10'
   );
   assert.equal(
     logic.homeOptionListUrl(1, logic.DEFAULT_LIST_PAGE_SIZE, ''),
-    '/home-option/list?page=1&size=15'
+    '/home-option/list?page=1&size=10'
   );
 });
 
@@ -755,6 +755,14 @@ test('backdropCloseEligible accepts only a press and release that both target th
   assert.equal(logic.backdropCloseEligible(dialog, dialog, null), false);
 });
 
+test('escapeKeyAction ignores non-Escape, consumes handled or unclosable Escape, and closes only a closable dialog', () => {
+  assert.equal(logic.escapeKeyAction(false, false, true, false), 'ignore');
+  assert.equal(logic.escapeKeyAction(true, true, true, false), 'consume');
+  assert.equal(logic.escapeKeyAction(true, false, false, false), 'consume');
+  assert.equal(logic.escapeKeyAction(true, false, true, true), 'consume');
+  assert.equal(logic.escapeKeyAction(true, false, true, false), 'close');
+});
+
 test('ticketImages normalizes metadata, preserves order and skips invalid entries', () => {
   const raw = [
     { id: 'img-1', filename: 'one.png', contentType: 'image/png', size: 12, url: '/ticket/image?id=img-1' },
@@ -1360,6 +1368,79 @@ test('defaultNewTicketStatus selects the server-marked default among creatable s
   assert.equal(logic.defaultNewTicketStatus([{ value: 'followed', label: 'Followed', creatable: false, default: false }]), '');
   assert.equal(logic.defaultNewTicketStatus([]), '');
   assert.equal(logic.defaultNewTicketStatus(null), '');
+});
+
+test('embedded frontend updates one shared dialog scroll lock on every dialog open and close path', () => {
+  const index = fs.readFileSync(path.join(__dirname, '..', 'internal/static/static/index.htm'), 'utf8');
+  assert.match(index, /html\.dialog-scroll-locked\s*\{[^}]*overflow:\s*hidden/);
+  assert.match(index, /html\.dialog-scroll-locked body\s*\{[^}]*overflow:\s*hidden/);
+  assert.match(index, /\.dialog-body\s*\{[^}]*overflow-y:\s*auto/);
+  assert.match(
+    index,
+    /function pruneOpenDialogStack\(\) \{\s*for \(var i = openDialogStack\.length - 1; i >= 0; i--\) \{\s*if \(!openDialogStack\[i\]\.open\) \{\s*openDialogStack\.splice\(i, 1\);\s*\}\s*\}\s*\}/
+  );
+  assert.match(
+    index,
+    /function topmostOpenDialog\(\) \{\s*return openDialogStack\.length > 0 \? openDialogStack\[openDialogStack\.length - 1\] : null;\s*\}/
+  );
+  assert.match(
+    index,
+    /function syncDialogScrollLock\(\) \{\s*pruneOpenDialogStack\(\);\s*var topmost = topmostOpenDialog\(\);[\s\S]*?window\.scrollY[\s\S]*?classList\.add\('dialog-scroll-locked'\)[\s\S]*?window\.scrollTo\(0,\s*y\)/
+  );
+  assert.match(
+    index,
+    /function showDialog\(dialog\) \{[\s\S]*?dialog\.showModal\(\);\s*openDialogStack\.push\(dialog\);[\s\S]*?syncDialogScrollLock\(\);/
+  );
+  assert.match(
+    index,
+    /function closeDialogElement\(dialog\) \{[\s\S]*?dialog\.close\(\);[\s\S]*?syncDialogScrollLock\(\);/
+  );
+  assert.equal([...index.matchAll(/\.showModal\(\)/g)].length, 1);
+  assert.equal([...index.matchAll(/\.close\(\)/g)].length, 1);
+  assert.match(
+    index,
+    /Array\.prototype\.forEach\.call\(document\.querySelectorAll\('dialog'\), function \(dialog\) \{\s*dialog\.addEventListener\('close', syncDialogScrollLock\);\s*\}\);/
+  );
+});
+
+test('embedded frontend captures Escape globally with preventDefault and closes the topmost dialog through the shared close path', () => {
+  const index = fs.readFileSync(path.join(__dirname, '..', 'internal/static/static/index.htm'), 'utf8');
+  assert.match(
+    index,
+    /function dialogBlocksCancel\(dialog\) \{[\s\S]*?dialog === byId\('home-option-dialog'\)[\s\S]*?homeOptionPending[\s\S]*?dialog === byId\('create-dialog'\)[\s\S]*?createSubmitPending[\s\S]*?dialog === byId\('edit-dialog'\)[\s\S]*?ticketSavePending \|\| viewActionPending[\s\S]*?dialog === byId\('view-dialog'\)[\s\S]*?viewActionPending[\s\S]*?\}/
+  );
+  assert.match(
+    index,
+    /window\.addEventListener\('keydown', function \(event\) \{\s*var topmost = topmostOpenDialog\(\);\s*var action = TicketboxTicketLogic\.escapeKeyAction\(\s*event\.key === 'Escape',\s*event\.defaultPrevented,\s*!!topmost,\s*topmost \? dialogBlocksCancel\(topmost\) : false\s*\);\s*if \(action === 'ignore'\) \{\s*return;\s*\}\s*event\.preventDefault\(\);\s*if \(action === 'close'\) \{\s*closeDialogElement\(topmost\);\s*\}\s*\}\);/
+  );
+});
+
+test('embedded frontend reuses dialogBlocksCancel for the home option cancel guard', () => {
+  const index = fs.readFileSync(path.join(__dirname, '..', 'internal/static/static/index.htm'), 'utf8');
+  assert.match(
+    index,
+    /byId\('home-option-dialog'\)\.addEventListener\('cancel', function \(event\) \{\s*if \(dialogBlocksCancel\(byId\('home-option-dialog'\)\)\) \{\s*event\.preventDefault\(\);\s*\}\s*\}\);/
+  );
+  assert.match(
+    index,
+    /bindBackdropClose\('home-option-dialog', closeHomeOptionDialog, function \(\) \{\s*return !dialogBlocksCancel\(byId\('home-option-dialog'\)\);\s*\}\);/
+  );
+});
+
+test('embedded frontend keeps existing Escape consumers ahead of dialog closing', () => {
+  const index = fs.readFileSync(path.join(__dirname, '..', 'internal/static/static/index.htm'), 'utf8');
+  assert.match(
+    index,
+    /document\.addEventListener\('keydown', function \(event\) \{\s*if \(event\.key !== 'Escape' \|\| byId\('status-menu'\)\.hidden\) \{\s*return;\s*\}\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*setStatusMenu\(false\);\s*byId\('status-toggle'\)\.focus\(\);\s*\}\);/
+  );
+  assert.match(
+    index,
+    /function onCreateStatusTriggerKeydown\(event\) \{\s*if \(event\.key === 'Escape'\) \{\s*if \(byId\('f-status-options'\)\.hidden\) \{\s*return;\s*\}\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*setCreateStatusMenu\(false\);\s*byId\('f-status-trigger'\)\.focus\(\);\s*return;\s*\}/
+  );
+  assert.match(
+    index,
+    /if \(action === 'close'\) \{\s*if \(instance\.list\.hidden\) \{\s*return;\s*\}\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*closeHomeAutocomplete\(instance\);\s*return;\s*\}/
+  );
 });
 
 test('View description fits text from a one-line floor without 16rem minimum while Create and Edit keep 16rem minimum', () => {

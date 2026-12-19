@@ -27,7 +27,7 @@
     closed: 'red'
   };
   var CONTEXT_LINES = 3;
-  var DEFAULT_LIST_PAGE_SIZE = 15;
+  var DEFAULT_LIST_PAGE_SIZE = 10;
   var HOME_AUTOCOMPLETE_PAGE_SIZE = 10;
   var SPAWN_AGENT_OPTIONS = ['opencode'];
   var SPAWN_DEFAULT_AGENT = SPAWN_AGENT_OPTIONS[0];
@@ -716,6 +716,16 @@
     return !!dialog && pressTarget === dialog && releaseTarget === dialog;
   }
 
+  function escapeKeyAction(isEscape, handled, dialogOpen, blocksCancel) {
+    if (!isEscape) {
+      return 'ignore';
+    }
+    if (handled || !dialogOpen || blocksCancel) {
+      return 'consume';
+    }
+    return 'close';
+  }
+
   function creatableStatusOptions(statuses) {
     if (!Array.isArray(statuses)) {
       return [];
@@ -1349,6 +1359,7 @@
     autoRefreshEligible: autoRefreshEligible,
     refreshErrorVisible: refreshErrorVisible,
     backdropCloseEligible: backdropCloseEligible,
+    escapeKeyAction: escapeKeyAction,
     formatTime: formatTime,
     formatShortTime: formatShortTime,
     commentPanel: commentPanel,

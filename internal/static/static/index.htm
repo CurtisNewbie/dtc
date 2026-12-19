@@ -119,6 +119,8 @@
     color: var(--text);
     background: var(--bg);
   }
+  html.dialog-scroll-locked { overflow: hidden; }
+  html.dialog-scroll-locked body { overflow: hidden; }
   main { max-width: 1600px; margin: 0 auto; padding: 24px; }
   .main-header { display: flex; justify-content: flex-end; margin-bottom: 8px; }
   #theme-toggle::before { content: var(--theme-label); }
@@ -1367,6 +1369,8 @@
   var currentTickets = [];
   var agentSummary = null;
   var agentSummarySeq = 0;
+  var openDialogStack = [];
+  var dialogScrollY = null;
   var NARROW_MEDIA_QUERY = '(max-width: 48rem)';
   var narrowMedia = window.matchMedia(NARROW_MEDIA_QUERY);
   var collapsedNarrowGroups = Object.create(null);
@@ -1498,6 +1502,67 @@
 
   function byId(id) {
     return document.getElementById(id);
+  }
+
+  function pruneOpenDialogStack() {
+    for (var i = openDialogStack.length - 1; i >= 0; i--) {
+      if (!openDialogStack[i].open) {
+        openDialogStack.splice(i, 1);
+      }
+    }
+  }
+
+  function topmostOpenDialog() {
+    return openDialogStack.length > 0 ? openDialogStack[openDialogStack.length - 1] : null;
+  }
+
+  function syncDialogScrollLock() {
+    pruneOpenDialogStack();
+    var topmost = topmostOpenDialog();
+    if (topmost) {
+      if (dialogScrollY === null) {
+        dialogScrollY = window.scrollY || 0;
+      }
+      document.documentElement.classList.add('dialog-scroll-locked');
+      return;
+    }
+    document.documentElement.classList.remove('dialog-scroll-locked');
+    if (dialogScrollY !== null) {
+      var y = dialogScrollY;
+      dialogScrollY = null;
+      window.scrollTo(0, y);
+    }
+  }
+
+  function showDialog(dialog) {
+    if (!dialog.open) {
+      dialog.showModal();
+      openDialogStack.push(dialog);
+    }
+    syncDialogScrollLock();
+  }
+
+  function closeDialogElement(dialog) {
+    if (dialog.open) {
+      dialog.close();
+    }
+    syncDialogScrollLock();
+  }
+
+  function dialogBlocksCancel(dialog) {
+    if (dialog === byId('home-option-dialog')) {
+      return homeOptionPending;
+    }
+    if (dialog === byId('create-dialog')) {
+      return createSubmitPending;
+    }
+    if (dialog === byId('edit-dialog')) {
+      return ticketSavePending || viewActionPending;
+    }
+    if (dialog === byId('view-dialog')) {
+      return viewActionPending;
+    }
+    return false;
   }
 
   function autoGrowTextarea(textarea) {
@@ -2516,18 +2581,13 @@
       byId('home-option-name').maxLength = homeState.maxNameLen;
     }
     var dialog = byId('home-option-dialog');
-    if (!dialog.open) {
-      dialog.showModal();
-    }
+    showDialog(dialog);
     byId('home-option-name').focus();
   }
 
   function closeHomeOptionDialog() {
     editingHomeOption = null;
-    var dialog = byId('home-option-dialog');
-    if (dialog.open) {
-      dialog.close();
-    }
+    closeDialogElement(byId('home-option-dialog'));
   }
 
   async function submitHomeOption(event) {
@@ -3002,14 +3062,14 @@
     createImageFlow.reset([]);
     renderNewTicketChip();
     byId('page-error').hidden = true;
-    byId('create-dialog').showModal();
+    showDialog(byId('create-dialog'));
     autoGrowDescription('f-description');
     byId('f-home').focus();
   }
 
   function closeDialog() {
     setCreateStatusMenu(false);
-    byId('create-dialog').close();
+    closeDialogElement(byId('create-dialog'));
   }
 
   function bindBackdropClose(id, close, guard) {
@@ -4113,7 +4173,7 @@
 
   function openNewEditPicker() {
     selectedNewEditId = null;
-    byId('new-picker-dialog').showModal();
+    showDialog(byId('new-picker-dialog'));
     renderNewEditPicker();
   }
 
@@ -4187,7 +4247,7 @@
     closeHomeAutocomplete(homeAutocompletes.create);
     createNewEditId = edit.recordId;
     byId('form-error').hidden = true;
-    byId('new-picker-dialog').close();
+    closeDialogElement(byId('new-picker-dialog'));
     renderNewTicketChip();
   }
 
@@ -4357,14 +4417,14 @@
     byId('confirm-ok').className = danger ? 'danger' : 'primary';
     byId('confirm-remark').value = '';
     byId('confirm-remark-field').hidden = !withRemark;
-    byId('confirm-dialog').showModal();
+    showDialog(byId('confirm-dialog'));
     return new Promise(function (resolve) { pendingConfirm = resolve; });
   }
 
   function answerConfirm(answer) {
     var resolve = pendingConfirm;
     pendingConfirm = null;
-    byId('confirm-dialog').close();
+    closeDialogElement(byId('confirm-dialog'));
     if (resolve) {
       resolve(answer);
     }
@@ -4377,9 +4437,7 @@
     showError('v-error', '');
     renderViewTicket(ticket);
     var dialog = byId('view-dialog');
-    if (!dialog.open) {
-      dialog.showModal();
-    }
+    showDialog(dialog);
     autoGrowDescription('v-description');
     loadViewComments(ticket.id);
   }
@@ -4556,9 +4614,7 @@
     setTicketReview(false);
     renderEditTicket(ticket);
     var dialog = byId('edit-dialog');
-    if (!dialog.open) {
-      dialog.showModal();
-    }
+    showDialog(dialog);
     autoGrowDescription('t-edit-description');
     mergeTicketEditForOpen(ticket);
   }
@@ -4615,7 +4671,7 @@
   function closeView() {
     viewCommentsSeq++;
     viewAttachmentSeq++;
-    byId('view-dialog').close();
+    closeDialogElement(byId('view-dialog'));
   }
 
   async function showAgent() {
@@ -4684,7 +4740,7 @@
   }
 
   function closeEdit() {
-    byId('edit-dialog').close();
+    closeDialogElement(byId('edit-dialog'));
   }
 
   function setViewActionPending(pending) {
@@ -4938,16 +4994,11 @@
     img.src = image.url;
     img.alt = image.filename || 'Ticket Image';
     var dialog = byId('image-preview-dialog');
-    if (!dialog.open) {
-      dialog.showModal();
-    }
+    showDialog(dialog);
   }
 
   function closeImagePreview() {
-    var dialog = byId('image-preview-dialog');
-    if (dialog.open) {
-      dialog.close();
-    }
+    closeDialogElement(byId('image-preview-dialog'));
   }
 
   function renderViewImages(images) {
@@ -5295,7 +5346,7 @@
     byId('home-option-form').addEventListener('submit', submitHomeOption);
     byId('home-option-cancel').addEventListener('click', closeHomeOptionDialog);
     byId('home-option-dialog').addEventListener('cancel', function (event) {
-      if (homeOptionPending) {
+      if (dialogBlocksCancel(byId('home-option-dialog'))) {
         event.preventDefault();
       }
     });
@@ -5321,8 +5372,26 @@
       if (event.key !== 'Escape' || byId('status-menu').hidden) {
         return;
       }
+      event.preventDefault();
+      event.stopPropagation();
       setStatusMenu(false);
       byId('status-toggle').focus();
+    });
+    window.addEventListener('keydown', function (event) {
+      var topmost = topmostOpenDialog();
+      var action = TicketboxTicketLogic.escapeKeyAction(
+        event.key === 'Escape',
+        event.defaultPrevented,
+        !!topmost,
+        topmost ? dialogBlocksCancel(topmost) : false
+      );
+      if (action === 'ignore') {
+        return;
+      }
+      event.preventDefault();
+      if (action === 'close') {
+        closeDialogElement(topmost);
+      }
     });
     document.addEventListener('keydown', function (event) {
       if (!TicketboxTicketLogic.matchesCtrlJ(event)) {
@@ -5362,14 +5431,19 @@
     byId('next').addEventListener('click', function () { refresh(state.page + 1); });
     byId('cancel').addEventListener('click', closeDialog);
     byId('create-unsaved-edit-open').addEventListener('click', openNewEditPicker);
-    byId('new-picker-close').addEventListener('click', function () { byId('new-picker-dialog').close(); });
+    byId('new-picker-close').addEventListener('click', function () { closeDialogElement(byId('new-picker-dialog')); });
     byId('new-picker-resume').addEventListener('click', resumeNewTicketEdit);
     byId('new-picker-discard').addEventListener('click', discardSelectedNewTicketEdit);
     bindBackdropClose('create-dialog', closeDialog);
     bindBackdropClose('view-dialog', closeView);
     bindBackdropClose('edit-dialog', closeEdit);
-    bindBackdropClose('home-option-dialog', closeHomeOptionDialog, function () { return !homeOptionPending; });
-    bindBackdropClose('new-picker-dialog', function () { byId('new-picker-dialog').close(); });
+    bindBackdropClose('home-option-dialog', closeHomeOptionDialog, function () {
+      return !dialogBlocksCancel(byId('home-option-dialog'));
+    });
+    bindBackdropClose('new-picker-dialog', function () { closeDialogElement(byId('new-picker-dialog')); });
+    Array.prototype.forEach.call(document.querySelectorAll('dialog'), function (dialog) {
+      dialog.addEventListener('close', syncDialogScrollLock);
+    });
     byId('ticket-unsaved-edit-resume').addEventListener('click', resumeTicketEdit);
     byId('ticket-unsaved-edit-discard').addEventListener('click', discardTicketEdit);
     byId('t-diff-toggle').addEventListener('click', function () {
